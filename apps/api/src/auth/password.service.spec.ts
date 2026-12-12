@@ -1,5 +1,15 @@
-import { randomBytes, scryptSync } from 'node:crypto';
-import { PasswordService, SCRYPT_KEYLEN } from './password.service';
+import { randomBytes, scrypt, type ScryptOptions, scryptSync, timingSafeEqual } from 'node:crypto';
+import { PasswordService, SCRYPT_KEYLEN, SCRYPT_PARAMS } from './password.service';
+
+// Call-through spies on the primitives, so the tests below can count the work done per check.
+jest.mock('node:crypto', () => {
+  const actual = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+  return {
+    ...actual,
+    scrypt: jest.fn(actual.scrypt),
+    timingSafeEqual: jest.fn(actual.timingSafeEqual),
+  };
+});
 
 describe('PasswordService', () => {
   const service = new PasswordService();
@@ -39,17 +49,53 @@ describe('PasswordService', () => {
     await expect(service.verify('secret123', null)).resolves.toBe(false);
   });
 
-  it('spends scrypt time on a null hash like on a real check', async () => {
-    const stored = await service.hash('secret123');
-    const time = async (fn: () => Promise<unknown>) => {
-      const start = process.hrtime.bigint();
-      await fn();
-      return Number(process.hrtime.bigint() - start) / 1e6;
-    };
-    const real = await time(() => service.verify('wrong1234', stored));
-    const dummy = await time(() => service.verify('wrong1234', null));
-    // Generous bound: the dummy path must not be an instant return.
-    expect(dummy).toBeGreaterThan(real / 5);
+  describe('constant work for unknown accounts (no timing oracle)', () => {
+    // Deterministic instead of wall-clock: the dummy path must run exactly the same scrypt
+    // computation (same N, r, p, key length) and the same timingSafeEqual as a real check.
+    let stored: string;
+    beforeAll(async () => {
+      stored = await service.hash('secret123');
+    });
+
+    beforeEach(() => {
+      jest.mocked(scrypt).mockClear();
+      jest.mocked(timingSafeEqual).mockClear();
+    });
+
+    function onlyScryptCall() {
+      const spy = jest.mocked(scrypt);
+      expect(spy).toHaveBeenCalledTimes(1);
+      const [password, , keylen, options] = spy.mock.calls[0] as unknown as [
+        string,
+        Buffer,
+        number,
+        ScryptOptions,
+      ];
+      return { password, keylen, options };
+    }
+
+    it('a real check runs one scrypt with the stored parameters and one timingSafeEqual', async () => {
+      await expect(service.verify('wrong1234', stored)).resolves.toBe(false);
+      expect(onlyScryptCall()).toEqual({
+        password: 'wrong1234',
+        keylen: SCRYPT_KEYLEN,
+        options: expect.objectContaining(SCRYPT_PARAMS),
+      });
+      expect(timingSafeEqual).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['null hash (unknown e-mail / Google-only account)', null],
+      ['malformed hash', 'scrypt$garbage'],
+    ])('%s runs the same scrypt and timingSafeEqual', async (_label, hash) => {
+      await expect(service.verify('wrong1234', hash)).resolves.toBe(false);
+      expect(onlyScryptCall()).toEqual({
+        password: 'wrong1234',
+        keylen: SCRYPT_KEYLEN,
+        options: expect.objectContaining(SCRYPT_PARAMS),
+      });
+      expect(timingSafeEqual).toHaveBeenCalledTimes(1);
+    });
   });
 
   it.each([

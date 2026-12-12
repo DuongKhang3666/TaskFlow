@@ -96,7 +96,8 @@ export class AuthService {
     if (!user || !valid) {
       throw invalidCredentials();
     }
-    return this.issueSession(user, meta);
+    // The password is re-checked under the user lock: a Google link may have disabled it meanwhile.
+    return this.issueSession(user, meta, { requirePassword: true });
   }
 
   /** US-DEMO-01: only with DEMO_MODE=true and a seeded DEMO_USER_EMAIL user. */
@@ -129,16 +130,23 @@ export class AuthService {
     };
   }
 
-  /** US-AUTH-04: idempotent. */
+  /**
+   * US-AUTH-04: idempotent. Ends the whole refresh family of the cookie (Q19), so a token rotated
+   * by a refresh running in parallel cannot outlive the logout.
+   */
   async logout(rawToken: string | null): Promise<void> {
     if (rawToken) {
-      await this.refreshTokens.revoke(rawToken);
+      await this.refreshTokens.revokeFamilyOf(rawToken);
     }
   }
 
   /** New refresh family + access token for a login (password, Google or demo). */
-  async issueSession(user: UserWithAccounts, meta: SessionMeta): Promise<IssuedSession> {
-    const { token } = await this.refreshTokens.issue(user.id, meta);
+  async issueSession(
+    user: UserWithAccounts,
+    meta: SessionMeta,
+    opts: { requirePassword?: boolean } = {},
+  ): Promise<IssuedSession> {
+    const { token } = await this.refreshTokens.issue(user.id, meta, opts);
     return {
       body: { accessToken: await this.accessTokens.sign(user), user: toUserDto(user) },
       refreshToken: token,

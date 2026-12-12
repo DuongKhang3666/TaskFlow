@@ -76,7 +76,7 @@ function setup(env: Record<string, string> = {}) {
   const refreshTokens = {
     issue: jest.fn().mockResolvedValue({ token: 'raw-refresh', expiresAt: NOW, familyId: 'f1' }),
     rotate: jest.fn(),
-    revoke: jest.fn(),
+    revokeFamilyOf: jest.fn().mockResolvedValue(1),
     revokeAllForUser: jest.fn().mockResolvedValue(2),
   };
   const accessTokens = { sign: jest.fn().mockResolvedValue('access-token') };
@@ -278,7 +278,7 @@ describe('AuthService.register', () => {
         user: { id: user.id, email: user.email, name: 'An' },
       }),
     );
-    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta);
+    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta, {});
     expect(session.refreshToken).toBe('raw-refresh');
     expect(session.body.accessToken).toBe('access-token');
     expect(session.body.user).toMatchObject({
@@ -315,7 +315,7 @@ describe('AuthService.login', () => {
     const session = await service.login(input, meta);
 
     expect(passwords.verify).toHaveBeenCalledWith('secret123', user.passwordHash);
-    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta);
+    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta, { requirePassword: true });
     expect(session.body.user.id).toBe(user.id);
   });
 
@@ -360,7 +360,7 @@ describe('AuthService.demoLogin', () => {
     const session = await service.demoLogin(meta);
 
     expect(prisma.user.findUnique.mock.calls[0][0].where).toEqual({ email: 'demo@taskflow.test' });
-    expect(refreshTokens.issue).toHaveBeenCalledWith(demo.id, meta);
+    expect(refreshTokens.issue).toHaveBeenCalledWith(demo.id, meta, {});
     expect(session.body.user.email).toBe('demo@taskflow.test');
   });
 });
@@ -389,6 +389,12 @@ describe('AuthService.refresh / logout', () => {
   it('logout without a cookie is a no-op', async () => {
     const { service, refreshTokens } = setup();
     await service.logout(null);
-    expect(refreshTokens.revoke).not.toHaveBeenCalled();
+    expect(refreshTokens.revokeFamilyOf).not.toHaveBeenCalled();
+  });
+
+  it('logout revokes the whole refresh family of the cookie (Q19)', async () => {
+    const { service, refreshTokens } = setup();
+    await service.logout('current');
+    expect(refreshTokens.revokeFamilyOf).toHaveBeenCalledWith('current');
   });
 });

@@ -114,11 +114,12 @@ describe('AuthController (HTTP)', () => {
   });
 
   const http = () => request(app.getHttpServer());
+  /** Every POST /auth/* needs an allowed Origin (Q20), as a browser on the web app sends it. */
+  const post = (path: string) => http().post(`/api/v1/auth/${path}`).set('Origin', WEB);
 
   describe('POST /auth/register', () => {
     it('201 + AuthResponse + tf_refresh cookie with the spec flags', async () => {
-      const res = await http()
-        .post('/api/v1/auth/register')
+      const res = await post('register')
         .send({ name: 'An', email: '  An@Example.com ', password: 'secret123', locale: 'en' })
         .expect(201);
 
@@ -137,8 +138,7 @@ describe('AuthController (HTTP)', () => {
     });
 
     it('400 VALIDATION_ERROR with details[].path, service not called', async () => {
-      const res = await http()
-        .post('/api/v1/auth/register')
+      const res = await post('register')
         .send({ name: '', email: 'nope', password: 'short' })
         .expect(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
@@ -150,8 +150,7 @@ describe('AuthController (HTTP)', () => {
 
     it('maps EMAIL_TAKEN to 409', async () => {
       auth.register.mockRejectedValueOnce(new AppError(ErrorCode.EMAIL_TAKEN));
-      const res = await http()
-        .post('/api/v1/auth/register')
+      const res = await post('register')
         .send({ name: 'An', email: 'an@example.com', password: 'secret123' })
         .expect(409);
       expect(res.body.error.code).toBe('EMAIL_TAKEN');
@@ -162,10 +161,10 @@ describe('AuthController (HTTP)', () => {
     it('200 + cookie; rate limited per IP with Retry-After (THROTTLE_LOGIN_PER_MIN)', async () => {
       const body = { email: 'an@example.com', password: 'secret123' };
       for (let i = 0; i < 3; i += 1) {
-        const ok = await http().post('/api/v1/auth/login').send(body).expect(200);
+        const ok = await post('login').send(body).expect(200);
         expect(cookieNamed(ok, 'tf_refresh')).toBeDefined();
       }
-      const limited = await http().post('/api/v1/auth/login').send(body).expect(429);
+      const limited = await post('login').send(body).expect(429);
       expect(limited.body.error.code).toBe('RATE_LIMITED');
       expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
       expect(auth.login).toHaveBeenCalledTimes(3);
@@ -173,30 +172,14 @@ describe('AuthController (HTTP)', () => {
   });
 
   describe('POST /auth/refresh', () => {
-    const refresh = (origin?: string, cookie = `tf_refresh=${RAW_REFRESH}`) => {
-      const req = http().post('/api/v1/auth/refresh').set('Cookie', cookie);
-      return origin ? req.set('Origin', origin) : req;
-    };
+    const refresh = (origin: string, cookie = `tf_refresh=${RAW_REFRESH}`) =>
+      http().post('/api/v1/auth/refresh').set('Cookie', cookie).set('Origin', origin);
 
     it('rotates: reads the cookie, answers 200 with a new cookie', async () => {
       const res = await refresh(WEB).expect(200);
       expect(auth.refresh).toHaveBeenCalledWith(RAW_REFRESH, expect.any(Object));
       expect(res.body).toEqual(session.body);
       expect(cookieNamed(res, 'tf_refresh')).toContain(`tf_refresh=${session.refreshToken}`);
-    });
-
-    it('accepts every origin of CORS_ORIGINS', async () => {
-      await refresh('http://127.0.0.1:5173').expect(200);
-    });
-
-    it.each([
-      ['missing', undefined],
-      ['foreign', 'https://evil.example'],
-    ])('403 FORBIDDEN for a %s Origin, cookie untouched', async (_label, origin) => {
-      const res = await refresh(origin).expect(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
-      expect(auth.refresh).not.toHaveBeenCalled();
-      expect(cookieNamed(res, 'tf_refresh')).toBeUndefined();
     });
 
     it.each([ErrorCode.REFRESH_TOKEN_INVALID, ErrorCode.REFRESH_TOKEN_REUSED])(
@@ -244,16 +227,11 @@ describe('AuthController (HTTP)', () => {
       await http().post('/api/v1/auth/logout').set('Origin', WEB).expect(204);
       expect(auth.logout).toHaveBeenCalledWith(null);
     });
-
-    it('checks the Origin header', async () => {
-      await http().post('/api/v1/auth/logout').set('Origin', 'https://evil.example').expect(403);
-      expect(auth.logout).not.toHaveBeenCalled();
-    });
   });
 
   it('POST /auth/demo-login maps NOT_FOUND to 404', async () => {
     auth.demoLogin.mockRejectedValueOnce(AppError.notFound());
-    await http().post('/api/v1/auth/demo-login').expect(404);
+    await post('demo-login').expect(404);
   });
 
   it('GET /auth/google -> 302 /login?error=OAUTH_DISABLED when Google is not configured', async () => {
@@ -266,6 +244,65 @@ describe('AuthController (HTTP)', () => {
     const res = await http().get('/api/v1/auth/google/callback?code=c&state=s').expect(302);
     expect(res.headers.location).toBe(`${WEB}/login?error=OAUTH_DISABLED`);
     expect(auth.handleGoogleProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthController Origin check on every POST /auth/* (Q20)', () => {
+  let app: INestApplication;
+  let auth: ReturnType<typeof authMock>;
+
+  beforeAll(async () => {
+    // Own app instance so these requests do not consume the login rate limit of the suite above.
+    ({ app, auth } = await createApp());
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const http = () => request(app.getHttpServer());
+
+  const routes = [
+    ['register', { name: 'An', email: 'an@example.com', password: 'secret123' }],
+    ['login', { email: 'an@example.com', password: 'secret123' }],
+    ['demo-login', undefined],
+    ['refresh', undefined],
+    ['logout', undefined],
+  ] as const;
+  const services = {
+    register: 'register',
+    login: 'login',
+    'demo-login': 'demoLogin',
+    refresh: 'refresh',
+    logout: 'logout',
+  } as const;
+
+  describe.each(routes)('POST /auth/%s', (path, body) => {
+    it.each([
+      ['missing', undefined],
+      ['foreign', 'https://evil.example'],
+      ['look-alike', 'http://localhost:5173.evil.example'],
+      ['null', 'null'],
+    ])('%s Origin -> 403 FORBIDDEN, service not called, no cookie', async (_label, origin) => {
+      const req = http().post(`/api/v1/auth/${path}`).set('Cookie', `tf_refresh=${RAW_REFRESH}`);
+      const res = await (origin ? req.set('Origin', origin) : req).send(body).expect(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(auth[services[path]]).not.toHaveBeenCalled();
+      expect(cookieNamed(res, 'tf_refresh')).toBeUndefined();
+    });
+
+    it('accepts another origin of CORS_ORIGINS, case-insensitively', async () => {
+      const res = await http()
+        .post(`/api/v1/auth/${path}`)
+        .set('Origin', 'HTTP://127.0.0.1:5173')
+        .send(body);
+      expect(res.status).toBeLessThan(300);
+      expect(auth[services[path]]).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
