@@ -113,6 +113,15 @@ interface Chain {
 
 const chains = new Map<string, Chain>();
 
+/**
+ * True while this tab has an optimistic mutation of `entityId` in flight. The realtime sync then
+ * leaves the entity alone (a foreign event would overwrite the optimistic value and the answer
+ * would move it again: flicker) and refetches the board once the mutations settled (spec 5.6).
+ */
+export function isEntityInFlight(entityId: string): boolean {
+  return chains.has(entityId);
+}
+
 /** Call in `onMutate`. */
 export function beginMutation(entityId: string, mutationId: string): void {
   const chain = chains.get(entityId);
