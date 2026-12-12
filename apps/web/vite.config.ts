@@ -17,5 +17,7 @@ export default defineConfig({
   },
   build: {
     sourcemap: true,
+    // Raw size only warns; the real budget is < 300 KB gzip for the initial JS (spec 10.2).
+    chunkSizeWarningLimit: 800,
   },
 });
