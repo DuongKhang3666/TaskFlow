@@ -12,10 +12,11 @@
     "test": "node -e \"process.exit(0)\""
   },
   "dependencies": {
-    "@taskflow/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
+    "@taskflow/shared": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-hook-form": "^7.93.0",
     "react-router": "^8.5.4",
     "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"
