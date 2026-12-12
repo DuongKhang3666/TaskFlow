@@ -122,7 +122,8 @@ jobs:
     env:
       TAG: ${{ needs.meta.outputs.tag }}
       IMAGE_PREFIX: ${{ needs.meta.outputs.prefix }}
-      # Set the repository variable SMOKE_HEALTH_ONLY=true while the API does not implement the whole scenario.
+      # Full scenario by default (needs the API origin in CORS_ORIGINS of infra/fake-vps/.env.ci). Set the repository
+      # variable SMOKE_HEALTH_ONLY=true only as an emergency switch to fall back to /health + /config.
       SMOKE_ARGS: ${{ vars.SMOKE_HEALTH_ONLY == 'true' && '--health-only' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

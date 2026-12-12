@@ -7,12 +7,14 @@
 # Scenario: health -> config -> register a random user -> workspace -> board -> 2 lists -> 2 cards ->
 # move cards -> verify order on GET /boards/:id -> delete the workspace.
 # --health-only stops after /health and /config (use it while other endpoints are not deployed yet).
+# Mutating requests send `Origin: <origin of the base URL>`: the API rejects POST /auth/* without an Origin that is
+# listed in its CORS_ORIGINS (403), so CORS_ORIGINS must contain the origin you pass here.
 # TLS verification is skipped (curl -k) when the host is localhost / 127.0.0.1 (Caddy's internal CA).
 # Requires: bash, curl, node (JSON parsing). Every request has a timeout, so the script never hangs.
 set -euo pipefail
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -32,6 +34,8 @@ done
 [ -n "$BASE_URL" ] || usage
 BASE_URL="${BASE_URL%/}"
 API="$BASE_URL/api/v1"
+# scheme://host[:port] of the base URL (what a browser would send as Origin).
+ORIGIN="$(printf '%s' "$BASE_URL" | sed -E 's#^([a-zA-Z][a-zA-Z0-9+.-]*://[^/]+).*#\1#')"
 
 command -v curl >/dev/null || { echo "smoke: curl is required" >&2; exit 2; }
 command -v node >/dev/null || { echo "smoke: node is required (JSON parsing)" >&2; exit 2; }
@@ -63,6 +67,7 @@ request() {
   local method="$1" path="$2" expected="$3" data="${4:-}"
   local args=("${CURL_OPTS[@]}" --request "$method" --output "$BODY_FILE" --write-out '%{http_code}')
   [ -n "$TOKEN" ] && args+=(--header "Authorization: Bearer $TOKEN")
+  [ "$method" != "GET" ] && args+=(--header "Origin: $ORIGIN")
   [ -n "$data" ] && args+=(--header 'Content-Type: application/json' --data "$data")
   : >"$BODY_FILE"
   if ! STATUS="$(curl "${args[@]}" "$API$path")"; then
@@ -98,7 +103,7 @@ cards_in_list() {
 cleanup_workspace() {
   if [ -n "$WORKSPACE_ID" ] && [ -n "$TOKEN" ]; then
     curl "${CURL_OPTS[@]}" --output /dev/null --request DELETE \
-      --header "Authorization: Bearer $TOKEN" "$API/workspaces/$WORKSPACE_ID" >/dev/null 2>&1 || true
+      --header "Authorization: Bearer $TOKEN" --header "Origin: $ORIGIN" "$API/workspaces/$WORKSPACE_ID" >/dev/null 2>&1 || true
     WORKSPACE_ID=""
   fi
 }
