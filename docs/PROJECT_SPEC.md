@@ -1569,13 +1569,13 @@ interface Paginated<T> { items: T[]; nextCursor: string | null }
 
 | Method | Path | Quyền | Schema / Request | Response | Lỗi riêng |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | Public, rate limit 5/phút/IP | `registerSchema` `{ name, email, password, locale? }` | `201 AuthResponse` + cookie | `409 EMAIL_TAKEN` |
-| POST | `/auth/demo-login` | Public, chỉ khi `DEMO_MODE=true`, 20/phút/IP | — | `200 AuthResponse` + cookie (user `DEMO_USER_EMAIL`) | `404 NOT_FOUND` (khi tắt demo hoặc chưa seed) |
-| POST | `/auth/login` | Public, 10/phút/IP | `loginSchema` `{ email, password }` | `200 AuthResponse` + cookie | `401 INVALID_CREDENTIALS` |
+| POST | `/auth/register` | Public, rate limit 5/phút/IP | `registerSchema` `{ name, email, password, locale? }` | `201 AuthResponse` + cookie | `409 EMAIL_TAKEN`, `403 FORBIDDEN` (Origin) |
+| POST | `/auth/demo-login` | Public, chỉ khi `DEMO_MODE=true`, 20/phút/IP | — | `200 AuthResponse` + cookie (user `DEMO_USER_EMAIL`) | `404 NOT_FOUND` (khi tắt demo hoặc chưa seed), `403 FORBIDDEN` (Origin) |
+| POST | `/auth/login` | Public, 10/phút/IP | `loginSchema` `{ email, password }` | `200 AuthResponse` + cookie | `401 INVALID_CREDENTIALS`, `403 FORBIDDEN` (Origin) |
 | POST | `/auth/refresh` | Public (cookie `tf_refresh`), 30/phút/IP | — | `200 AuthResponse` + cookie mới | `401 REFRESH_TOKEN_INVALID`, `401 REFRESH_TOKEN_ROTATED`, `401 REFRESH_TOKEN_REUSED`, `403 FORBIDDEN` (Origin thiếu/không thuộc `CORS_ORIGINS`) |
 | POST | `/auth/logout` | Public (cookie) | — | `204` + xoá cookie | `403 FORBIDDEN` (Origin thiếu/không thuộc `CORS_ORIGINS`); còn lại idempotent |
 | GET | `/auth/google` | Public | — | `302` → Google; `302` → `${WEB_URL}/login?error=OAUTH_DISABLED` khi chưa cấu hình Google | — |
-| GET | `/auth/google/callback` | Public | `code`, `state` (query) | `302` → `${WEB_URL}/auth/callback` hoặc `${WEB_URL}/login?error=OAUTH_FAILED\|OAUTH_EMAIL_UNVERIFIED` | (qua redirect) |
+| GET | `/auth/google/callback` | Public | `code`, `state` (query) | `302` → `${WEB_URL}/auth/callback` hoặc `${WEB_URL}/login?error=OAUTH_FAILED\|OAUTH_EMAIL_UNVERIFIED\|OAUTH_DISABLED` | (qua redirect) |
 | GET | `/users/me` | User | — | `200 UserDto` | — |
 | PATCH | `/users/me` | User | `updateMeSchema` `{ name?, locale? }` | `200 UserDto` | — |
 
@@ -2409,3 +2409,5 @@ Không còn câu hỏi mở (2026-12-12). Câu hỏi mới phát sinh khi code �
 | Q17 | Dev compose tên file | Giữ `docker-compose.yml` như mục 12.2 | Thống nhất với lệnh `docker compose up -d` trong tài liệu |
 | Q18 | Refresh/logout: Origin sai và token bị revoke không có successor | Origin thiếu/lạ → `403 FORBIDDEN`; token revoke bởi logout → `401 REFRESH_TOKEN_INVALID` | S4 không nêu mã lỗi; US-AUTH-04 AC2 yêu cầu INVALID sau logout |
 | Q19 | Logout có thu hồi cả family? / form resolver / vị trí provider | Logout thu hồi **cả family**; web dùng `zodFormResolver` tự viết; AuthProvider/SocketProvider trong `AppRoot` | Chặn race logout ↔ refresh đang chạy (token C2 sống sót); không thêm dependency; AuthProvider cần router |
+| Q20 | Login CSRF; callback khi tắt Google | Kiểm tra `Origin` (403 FORBIDDEN) cho **mọi** `POST /auth/*` (register, login, demo-login, refresh, logout); callback khi chưa cấu hình Google → `?error=OAUTH_DISABLED` | Chặn ép đăng nhập vào tài khoản kẻ tấn công/demo; mã lỗi đã có sẵn |
+| Q21 | Image API < 250 MB (12.4) | Chấp nhận ~400 MB; build dùng `pnpm deploy --legacy` | Base `node:24-alpine` đã 244 MB; Prisma CLI (cần cho `migrate deploy`) ~60 MB |
