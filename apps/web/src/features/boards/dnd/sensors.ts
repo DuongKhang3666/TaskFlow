@@ -1,0 +1,91 @@
+import {
+  type CollisionDetection,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
+  rectIntersection,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+
+/** `data` attached to every draggable/droppable of the board. */
+export type DragData =
+  { type: 'list'; listId: string; title: string } | { type: 'card'; listId: string; title: string };
+
+export function dragData(value: { data: { current?: Record<string, unknown> } }): DragData | null {
+  const data = value.data.current as DragData | undefined;
+  return data?.type === 'list' || data?.type === 'card' ? data : null;
+}
+
+/**
+ * Mouse/pen only: touch is handled by `TouchSensor` with a 200 ms press delay (US-BOARD-04 AC6),
+ * so a finger can still scroll the board horizontally without starting a drag.
+ */
+class MousePenSensor extends PointerSensor {
+  static override activators: typeof PointerSensor.activators = [
+    {
+      eventName: 'onPointerDown',
+      handler: ({ nativeEvent: event }, { onActivation }) => {
+        if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch') {
+          return false;
+        }
+        onActivation?.({ event });
+        return true;
+      },
+    },
+  ];
+}
+
+/** Pointer (5 px to start, so clicks still work), touch (200 ms hold) and keyboard sensors. */
+export function useBoardSensors() {
+  return useSensors(
+    useSensor(MousePenSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+}
+
+/**
+ * Lists collide only with lists. Cards prefer the card under the pointer, else the list under the
+ * pointer (then the closest card inside it, or the list itself when it is empty). Keyboard drags
+ * have no pointer and fall back to rectangle intersection.
+ */
+export const boardCollisionDetection: CollisionDetection = (args) => {
+  const activeType = (args.active.data.current as DragData | undefined)?.type;
+  const ofType = (type: DragData['type']) =>
+    args.droppableContainers.filter(
+      (container) => (container.data.current as DragData | undefined)?.type === type,
+    );
+
+  if (activeType === 'list') {
+    return closestCenter({ ...args, droppableContainers: ofType('list') });
+  }
+
+  const pointerHits = pointerWithin(args);
+  const hits = pointerHits.length > 0 ? pointerHits : rectIntersection(args);
+  const typeOf = (id: string | number) =>
+    (
+      args.droppableContainers.find((container) => container.id === id)?.data.current as
+        DragData | undefined
+    )?.type;
+
+  // The active card itself counts: hovering its own placeholder means "stay here".
+  const cardHit = hits.find((hit) => typeOf(hit.id) === 'card');
+  if (cardHit) {
+    return [cardHit];
+  }
+  const listHit = hits.find((hit) => typeOf(hit.id) === 'list');
+  if (!listHit) {
+    return [];
+  }
+  const cardsInList = ofType('card').filter(
+    (container) => (container.data.current as DragData | undefined)?.listId === listHit.id,
+  );
+  if (cardsInList.length === 0) {
+    return [listHit];
+  }
+  return closestCenter({ ...args, droppableContainers: cardsInList });
+};
