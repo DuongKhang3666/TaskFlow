@@ -18,6 +18,8 @@ import { createMutationId } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import { cn } from '../../lib/cn';
 import { useCurrentUser } from '../auth/AuthProvider';
+import type { BoardJoinState } from '../realtime/board-rooms';
+import { useBoardRealtime } from '../realtime/use-board-realtime';
 import {
   useCreateCard,
   useDeleteCard,
@@ -30,6 +32,7 @@ import { buildBoardView } from './board-view';
 import { BoardHeader } from './BoardHeader';
 import { BoardSkeleton } from './BoardSkeleton';
 import { BOARD_COLOR_CLASSES } from './colors';
+import { withoutDeleted } from './deleted-entities';
 import { DndBoard } from './dnd/DndBoard';
 import { NowProvider } from './now-context';
 import type { BoardActions, BoardLookups, BoardPermissions } from './types';
@@ -76,7 +79,15 @@ function BoardLoadError({ error, onRetry }: { error: unknown; onRetry: () => voi
 }
 
 /** The loaded board: header + lists canvas. All mutations are optimistic (spec 5.5). */
-function BoardScreen({ boardId, data }: { boardId: string; data: BoardDetailDto }) {
+function BoardScreen({
+  boardId,
+  data,
+  joinState,
+}: {
+  boardId: string;
+  data: BoardDetailDto;
+  joinState: BoardJoinState;
+}) {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
@@ -174,6 +185,7 @@ function BoardScreen({ boardId, data }: { boardId: string; data: BoardDetailDto 
       <BoardHeader
         board={board}
         permissions={permissions}
+        joinState={joinState}
         onRename={(title) => updateBoard({ mutationId: createMutationId(), input: { title } })}
         onChangeColor={(color: BoardColor) =>
           updateBoard({ mutationId: createMutationId(), input: { color } })
@@ -208,28 +220,37 @@ function BoardScreen({ boardId, data }: { boardId: string; data: BoardDetailDto 
   );
 }
 
-/** `/b/:boardId` (lazy-loaded with dnd-kit): `GET /boards/:boardId`, skeleton, 404 state. */
+/**
+ * `/b/:boardId` (lazy-loaded with dnd-kit): `GET /boards/:boardId`, skeleton, 404 state, live
+ * updates. The GET waits for the first `board:join` ack (one socket round trip) so no event can
+ * fall between the two; offline or a failing join does not block it (the board is refetched
+ * once joined).
+ */
 export function BoardPage() {
   const { boardId = '' } = useParams();
   const queryClient = useQueryClient();
   const valid = uuidSchema.safeParse(boardId).success;
+  const joinState = useBoardRealtime(valid ? boardId : null);
   const query = useQuery({
     queryKey: queryKeys.board(boardId),
-    queryFn: ({ signal }) => boardApi.getBoard(boardId, signal),
-    enabled: valid,
+    // A GET that read the database just before a delete event must not bring the entity back.
+    queryFn: ({ signal }) =>
+      boardApi.getBoard(boardId, signal).then((board) => withoutDeleted(board)),
+    enabled: valid && joinState !== 'joining' && joinState !== 'not-found',
     // A refetch racing an optimistic mutation could briefly show the old order: wait for it.
     refetchOnWindowFocus: () =>
       queryClient.isMutating({ mutationKey: queryKeys.board(boardId) }) === 0,
   });
 
-  const notFound = !valid || (isApiError(query.error) && query.error.status === 404);
+  const notFound =
+    !valid || joinState === 'not-found' || (isApiError(query.error) && query.error.status === 404);
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
       {notFound ? (
         <BoardNotFound />
       ) : query.data ? (
-        <BoardScreen key={boardId} boardId={boardId} data={query.data} />
+        <BoardScreen key={boardId} boardId={boardId} data={query.data} joinState={joinState} />
       ) : query.isError ? (
         <BoardLoadError error={query.error} onRetry={() => void query.refetch()} />
       ) : (

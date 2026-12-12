@@ -387,4 +387,31 @@ export const vi = {
     moreAssignees: '+{count}',
     hasDescription: 'Có mô tả',
   },
+  realtime: {
+    connection: {
+      connecting: 'Đang kết nối…',
+      connectingHint: 'Đang kết nối để nhận thay đổi trực tiếp của board.',
+      connected: 'Trực tiếp',
+      connectedHint: 'Thay đổi của mọi người hiện ngay trên board.',
+      reconnecting: 'Đang kết nối lại…',
+      reconnectingHint:
+        'Mất kết nối trực tiếp. Bạn vẫn thao tác được; board sẽ được đồng bộ khi kết nối lại.',
+      offline: 'Mất kết nối',
+      offlineHint: 'Không có kết nối mạng. Board sẽ được đồng bộ khi có mạng trở lại.',
+    },
+    boardDeleted: 'Board đã bị xoá bởi {name}.',
+    boardDeletedUnknown: 'Board đã bị xoá.',
+    cardDeleted: 'Card đã bị xoá bởi {name}.',
+    cardDeletedUnknown: 'Card đã bị xoá.',
+    accessRevoked: {
+      REMOVED: 'Bạn đã bị xoá khỏi workspace "{name}".',
+      LEFT: 'Bạn đã rời workspace "{name}".',
+      WORKSPACE_DELETED: 'Workspace "{name}" đã bị xoá.',
+    },
+    accessRevokedUnnamed: {
+      REMOVED: 'Bạn đã bị xoá khỏi một workspace.',
+      LEFT: 'Bạn đã rời một workspace.',
+      WORKSPACE_DELETED: 'Một workspace của bạn đã bị xoá.',
+    },
+  },
 } as const;
