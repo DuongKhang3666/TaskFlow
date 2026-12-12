@@ -136,53 +136,50 @@ export function Dropdown({
       </button>
       {open ? (
         <div
-          ref={menuRef}
-          id={menuId}
-          role="menu"
-          aria-label={label}
-          onKeyDown={onMenuKeyDown}
           className={cn(
             'absolute z-40 mt-2 min-w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >
           {header ? <div className="border-b border-slate-200 px-3 py-2">{header}</div> : null}
-          {items.map((item) => (
-            <div
-              key={item.key}
-              role="none"
-              className={cn(item.separatorBefore && 'mt-1 border-t border-slate-200 pt-1')}
-            >
-              {item.to && !item.disabled ? (
-                <Link
-                  to={item.to}
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => close(false)}
-                  className={itemClass(item)}
-                >
-                  {item.label}
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  aria-disabled={item.disabled || undefined}
-                  onClick={() => {
-                    if (item.disabled) {
-                      return;
-                    }
-                    close(true);
-                    item.onSelect?.();
-                  }}
-                  className={itemClass(item)}
-                >
-                  {item.label}
-                </button>
-              )}
-            </div>
-          ))}
+          <div ref={menuRef} id={menuId} role="menu" aria-label={label} onKeyDown={onMenuKeyDown}>
+            {items.map((item) => (
+              <div
+                key={item.key}
+                role="none"
+                className={cn(item.separatorBefore && 'mt-1 border-t border-slate-200 pt-1')}
+              >
+                {item.to && !item.disabled ? (
+                  <Link
+                    to={item.to}
+                    role="menuitem"
+                    tabIndex={-1}
+                    onClick={() => close(false)}
+                    className={itemClass(item)}
+                  >
+                    {item.label}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    aria-disabled={item.disabled || undefined}
+                    onClick={() => {
+                      if (item.disabled) {
+                        return;
+                      }
+                      close(true);
+                      item.onSelect?.();
+                    }}
+                    className={itemClass(item)}
+                  >
+                    {item.label}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>

@@ -14,6 +14,11 @@ export type SessionEndReason = 'REFRESH_TOKEN_INVALID' | 'REFRESH_TOKEN_REUSED' 
 export type SessionEndListener = (reason: SessionEndReason) => void;
 
 let current: AuthResponse | null = null;
+/**
+ * Bumped whenever the session is ended (logout, expiry, logout in another tab). A refresh that
+ * started before the bump must not resurrect the session when its response arrives late.
+ */
+let epoch = 0;
 /** Bumped whenever ANOTHER tab hands us a session; lets a delayed refresh retry notice it. */
 let remoteVersion = 0;
 const listeners = new Set<SessionListener>();
@@ -25,6 +30,10 @@ export function getAccessToken(): string | null {
 
 export function getSession(): AuthResponse | null {
   return current;
+}
+
+export function getSessionEpoch(): number {
+  return epoch;
 }
 
 export function getRemoteSessionVersion(): number {
@@ -60,12 +69,15 @@ export function commitSession(auth: AuthResponse): void {
 /** Replaces only the user (e.g. after `PATCH /users/me`); the access token is untouched. */
 export function patchSessionUser(user: AuthResponse['user']): void {
   if (current) {
-    publish({ accessToken: current.accessToken, user }, 'local');
+    const next = { accessToken: current.accessToken, user };
+    publish(next, 'local');
+    broadcastAuth({ type: 'session', auth: next });
   }
 }
 
 /** User pressed "log out": drop the session here and in every other tab. */
 export function clearSession(): void {
+  epoch += 1;
   publish(null, 'local');
   broadcastAuth({ type: 'logout' });
 }
@@ -78,6 +90,7 @@ export function expireSession(reason: Exclude<SessionEndReason, 'REMOTE_LOGOUT'>
   if (!current) {
     return;
   }
+  epoch += 1;
   publish(null, 'local');
   broadcastAuth({ type: 'logout' });
   endListeners.forEach((listener) => listener(reason));
@@ -90,6 +103,7 @@ export function startAuthSync(): () => void {
       remoteVersion += 1;
       publish(message.auth, 'remote');
     } else if (current) {
+      epoch += 1;
       publish(null, 'remote');
       endListeners.forEach((listener) => listener('REMOTE_LOGOUT'));
     }

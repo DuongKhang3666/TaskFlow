@@ -14,7 +14,7 @@ import {
 import { useNavigate } from 'react-router';
 import { useToast } from '../../components/ui/Toaster';
 import { useI18n } from '../../i18n/I18nProvider';
-import { api, refreshSession } from '../../lib/api-client';
+import { api, refreshSession, waitForPendingRefresh } from '../../lib/api-client';
 import {
   clearSession,
   commitSession,
@@ -150,13 +150,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     setLoggedOutByUser(true);
+    // Let a refresh that is already in flight finish first, so the server call below revokes the
+    // newest rotated token, then drop the session locally (this also bumps the session epoch, which
+    // makes any later-arriving refresh response a no-op instead of resurrecting the session).
+    await waitForPendingRefresh();
+    clearSession(); // -> caches cleared, socket disconnected by SocketProvider
+    void navigate('/login', { replace: true });
     try {
       await api.post('/auth/logout', undefined, { auth: false });
     } catch {
-      // The server call is best effort: the local session is dropped either way (idempotent).
+      // The server call is best effort: the local session is already gone (logout is idempotent).
     }
-    clearSession(); // -> caches cleared, socket disconnected by SocketProvider
-    void navigate('/login', { replace: true });
   }, [navigate]);
 
   const value = useMemo<AuthContextValue>(

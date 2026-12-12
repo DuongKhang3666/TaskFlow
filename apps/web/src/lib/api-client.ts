@@ -1,11 +1,18 @@
 import { type AuthResponse, ErrorCode, HEADERS } from '@taskflow/shared';
-import { ApiError, isApiError, NetworkError, parseRetryAfter } from './api-error';
+import {
+  ApiError,
+  isApiError,
+  NetworkError,
+  parseRetryAfter,
+  SessionEndedError,
+} from './api-error';
 import {
   commitSession,
   expireSession,
   getAccessToken,
   getRemoteSessionVersion,
   getSession,
+  getSessionEpoch,
 } from './auth-session';
 import { env } from './env';
 import { createMutationId } from './mutation-registry';
@@ -123,21 +130,20 @@ function delay(ms: number): Promise<void> {
 
 let refreshPromise: Promise<AuthResponse> | null = null;
 
-async function callRefreshEndpoint(): Promise<AuthResponse> {
-  const { data } = await send<AuthResponse>(
-    '/auth/refresh',
-    { method: 'POST' },
-    null,
-    createMutationId(),
-  );
+async function callRefreshEndpoint(epochBefore: number): Promise<AuthResponse> {
+  const { data } = await send<AuthResponse>('/auth/refresh', { method: 'POST' }, null, null);
+  if (getSessionEpoch() !== epochBefore) {
+    throw new SessionEndedError(); // logged out meanwhile: do not resurrect the session
+  }
   commitSession(data);
   return data;
 }
 
 async function refreshWithRotationRetry(): Promise<AuthResponse> {
   const remoteVersionBefore = getRemoteSessionVersion();
+  const epochBefore = getSessionEpoch();
   try {
-    return await callRefreshEndpoint();
+    return await callRefreshEndpoint(epochBefore);
   } catch (error) {
     if (!isApiError(error) || error.code !== ErrorCode.REFRESH_TOKEN_ROTATED) {
       throw error;
@@ -148,7 +154,7 @@ async function refreshWithRotationRetry(): Promise<AuthResponse> {
     if (synced && getRemoteSessionVersion() !== remoteVersionBefore) {
       return synced; // that tab already broadcast its fresh session
     }
-    return await callRefreshEndpoint();
+    return await callRefreshEndpoint(epochBefore);
   }
 }
 
@@ -163,6 +169,14 @@ async function performRefresh(): Promise<AuthResponse> {
     }
     throw error;
   }
+}
+
+/** Resolves once any in-flight refresh settled (success or failure); never rejects. */
+export function waitForPendingRefresh(): Promise<void> {
+  return (refreshPromise ?? Promise.resolve()).then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
 /**
@@ -209,7 +223,11 @@ export function requestWithMeta<T>(
   options: RequestOptions = {},
 ): Promise<ApiResponse<T>> {
   const method = options.method ?? 'GET';
-  const mutationId = method === 'GET' ? null : (options.mutationId ?? createMutationId());
+  // Auth endpoints (login, refresh, logout, ...) never take part in optimistic updates.
+  const mutationId =
+    method === 'GET' || path.startsWith('/auth/')
+      ? null
+      : (options.mutationId ?? createMutationId());
   return withAuthRetry(
     (token) => send<T>(path, { ...options, method }, token, mutationId),
     options.auth !== false,

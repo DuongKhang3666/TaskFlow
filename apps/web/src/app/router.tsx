@@ -22,62 +22,71 @@ export const router = createBrowserRouter([
     // Shown while a lazy route (e.g. /register opened directly) loads on the first render.
     hydrateFallbackElement: <FullPageSpinner />,
     children: [
-      { path: '/', element: <Navigate to="/w" replace /> },
       {
-        element: <GuestOnly />,
+        // Page render errors are caught here, so AuthProvider/SocketProvider above stay mounted.
+        errorElement: <RouteErrorPage />,
         children: [
-          { path: '/login', element: <LoginPage /> },
+          { path: '/', element: <Navigate to="/w" replace /> },
           {
-            path: '/register',
-            lazy: async () => ({
-              Component: (await import('../features/auth/RegisterPage')).RegisterPage,
-            }),
-          },
-        ],
-      },
-      {
-        path: '/auth/callback',
-        lazy: async () => ({
-          Component: (await import('../features/auth/OAuthCallbackPage')).OAuthCallbackPage,
-        }),
-      },
-      {
-        element: <RequireAuth />,
-        children: [
-          {
-            element: <AppLayout />,
+            element: <GuestOnly />,
             children: [
-              { path: '/w', element: <PlaceholderPage titleKey="placeholder.pages.workspaces" /> },
+              { path: '/login', element: <LoginPage /> },
               {
-                path: '/w/:workspaceId',
-                element: <PlaceholderPage titleKey="placeholder.pages.workspaceBoards" />,
-              },
-              {
-                path: '/w/:workspaceId/settings',
-                element: <PlaceholderPage titleKey="placeholder.pages.workspaceSettings" />,
-              },
-              {
-                path: '/w/:workspaceId/search',
-                element: <PlaceholderPage titleKey="placeholder.pages.workspaceSearch" />,
-              },
-              {
-                path: '/b/:boardId',
-                element: <PlaceholderPage titleKey="placeholder.pages.board" />,
-                children: [{ path: 'c/:cardId', element: null }],
-              },
-              {
-                path: '/invite/:token',
-                element: <PlaceholderPage titleKey="placeholder.pages.inviteAccept" />,
-              },
-              {
-                path: '/invitations',
-                element: <PlaceholderPage titleKey="placeholder.pages.myInvitations" />,
+                path: '/register',
+                lazy: async () => ({
+                  Component: (await import('../features/auth/RegisterPage')).RegisterPage,
+                }),
               },
             ],
           },
+          {
+            path: '/auth/callback',
+            lazy: async () => ({
+              Component: (await import('../features/auth/OAuthCallbackPage')).OAuthCallbackPage,
+            }),
+          },
+          {
+            element: <RequireAuth />,
+            children: [
+              {
+                element: <AppLayout />,
+                children: [
+                  {
+                    path: '/w',
+                    element: <PlaceholderPage titleKey="placeholder.pages.workspaces" />,
+                  },
+                  {
+                    path: '/w/:workspaceId',
+                    element: <PlaceholderPage titleKey="placeholder.pages.workspaceBoards" />,
+                  },
+                  {
+                    path: '/w/:workspaceId/settings',
+                    element: <PlaceholderPage titleKey="placeholder.pages.workspaceSettings" />,
+                  },
+                  {
+                    path: '/w/:workspaceId/search',
+                    element: <PlaceholderPage titleKey="placeholder.pages.workspaceSearch" />,
+                  },
+                  {
+                    path: '/b/:boardId',
+                    element: <PlaceholderPage titleKey="placeholder.pages.board" />,
+                    children: [{ path: 'c/:cardId', element: null }],
+                  },
+                  {
+                    path: '/invite/:token',
+                    element: <PlaceholderPage titleKey="placeholder.pages.inviteAccept" />,
+                  },
+                  {
+                    path: '/invitations',
+                    element: <PlaceholderPage titleKey="placeholder.pages.myInvitations" />,
+                  },
+                ],
+              },
+            ],
+          },
+          { path: '*', element: <NotFoundPage /> },
         ],
       },
-      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ]);

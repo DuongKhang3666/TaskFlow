@@ -65,3 +65,11 @@ export function parseRetryAfter(value: string | null): number | null {
   const seconds = Number(value);
   return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null;
 }
+
+/** The session ended (logout / expiry) while a refresh was in flight; its result was discarded. */
+export class SessionEndedError extends Error {
+  constructor() {
+    super('Session ended during refresh');
+    this.name = 'SessionEndedError';
+  }
+}

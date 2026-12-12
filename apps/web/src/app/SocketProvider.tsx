@@ -19,6 +19,10 @@ const SocketContext = createContext<SocketContextValue | null>(null);
 
 /** Refresh-and-reconnect attempts after an `AUTH_TOKEN_EXPIRED` handshake error, reset on connect. */
 const MAX_AUTH_RECONNECTS = 2;
+/** Backoff before reconnecting after the server closed the connection on purpose. */
+const SERVER_DROP_BASE_DELAY_MS = 1000;
+const SERVER_DROP_MAX_DELAY_MS = 15_000;
+const STABLE_CONNECTION_MS = 10_000;
 
 function handshakeCode(error: Error): string | undefined {
   return (error as { data?: { code?: string } }).data?.code;
@@ -30,24 +34,45 @@ function handshakeCode(error: Error): string | undefined {
  * subscriptions are built on top of `useSocket()` by other features.
  */
 export function SocketProvider({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const userId = user?.id ?? null;
   const [socket] = useState(() => createSocket(getAccessToken));
   // `idle` = no event seen yet since the provider mounted (first connection attempt).
   const [rawState, setConnectionState] = useState<ConnectionState | 'idle'>('idle');
   const authReconnects = useRef(0);
+  const serverDrops = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stableTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const clearTimers = () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      if (stableTimer.current) clearTimeout(stableTimer.current);
+      retryTimer.current = null;
+      stableTimer.current = null;
+    };
     const onConnect = () => {
       authReconnects.current = 0;
       setConnectionState('connected');
+      // Only a connection that survives a while resets the backoff of server-side drops.
+      stableTimer.current = setTimeout(() => {
+        serverDrops.current = 0;
+      }, STABLE_CONNECTION_MS);
     };
     const onDisconnect = (reason: string) => {
+      clearTimers();
       if (reason === 'io client disconnect') {
         setConnectionState('idle');
         return;
       }
       if (reason === 'io server disconnect') {
-        socket.connect(); // the server dropped us on purpose: socket.io will not retry by itself
+        // The server dropped us on purpose and socket.io will not retry by itself: back off.
+        const delay = Math.min(
+          SERVER_DROP_BASE_DELAY_MS * 2 ** serverDrops.current,
+          SERVER_DROP_MAX_DELAY_MS,
+        );
+        serverDrops.current += 1;
+        retryTimer.current = setTimeout(() => socket.connect(), delay);
       }
       setConnectionState('reconnecting');
     };
@@ -81,6 +106,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       socket.off('connect_error', onConnectError);
       socket.io.off('reconnect_attempt', onReconnectAttempt);
       socket.io.off('reconnect_failed', onReconnectFailed);
+      clearTimers();
     };
   }, [socket]);
 
@@ -93,7 +119,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     return () => {
       socket.disconnect();
     };
-  }, [status, socket]);
+  }, [status, userId, socket]);
 
   // Logged out => never connected; logged in but nothing heard yet => still connecting.
   const connectionState: ConnectionState =

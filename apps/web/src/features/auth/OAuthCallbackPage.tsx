@@ -43,6 +43,14 @@ export function OAuthCallbackPage() {
     }
   }, [status, error, passwordDisabled, leave]);
 
+  // Leaving through an error path: forget the parked `next` so it cannot leak into a later sign-in.
+  const failed = Boolean(error) || status === 'guest';
+  useEffect(() => {
+    if (failed) {
+      takeNextPath();
+    }
+  }, [failed]);
+
   if (error) {
     return <Navigate to={`/login?error=${encodeURIComponent(error)}`} replace />;
   }
