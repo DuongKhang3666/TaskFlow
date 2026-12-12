@@ -278,7 +278,7 @@ describe('AuthService.register', () => {
         user: { id: user.id, email: user.email, name: 'An' },
       }),
     );
-    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta);
+    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta, {});
     expect(session.refreshToken).toBe('raw-refresh');
     expect(session.body.accessToken).toBe('access-token');
     expect(session.body.user).toMatchObject({
@@ -315,7 +315,7 @@ describe('AuthService.login', () => {
     const session = await service.login(input, meta);
 
     expect(passwords.verify).toHaveBeenCalledWith('secret123', user.passwordHash);
-    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta);
+    expect(refreshTokens.issue).toHaveBeenCalledWith(user.id, meta, { requirePassword: true });
     expect(session.body.user.id).toBe(user.id);
   });
 
@@ -360,7 +360,7 @@ describe('AuthService.demoLogin', () => {
     const session = await service.demoLogin(meta);
 
     expect(prisma.user.findUnique.mock.calls[0][0].where).toEqual({ email: 'demo@taskflow.test' });
-    expect(refreshTokens.issue).toHaveBeenCalledWith(demo.id, meta);
+    expect(refreshTokens.issue).toHaveBeenCalledWith(demo.id, meta, {});
     expect(session.body.user.email).toBe('demo@taskflow.test');
   });
 });

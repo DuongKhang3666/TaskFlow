@@ -7,8 +7,7 @@ import type { PrismaService, PrismaTx } from '../prisma/prisma.service';
 import {
   generateRefreshToken,
   hashRefreshToken,
-  lockActiveFamilySql,
-  lockActiveUserTokensSql,
+  lockUserSql,
   RefreshTokenService,
 } from './refresh-token.service';
 
@@ -45,8 +44,12 @@ const user = {
  */
 function setup() {
   const order: string[] = [];
-  /** What the transaction reads: the presented token after the lock, and active family tokens. */
-  const db: { locked: LockedState | null; alive: number } = {
+  /**
+   * What the transaction reads: the locked user row (`[]` = user deleted), the presented token
+   * after the lock, and the number of active family tokens.
+   */
+  const db: { userRow: { hasPassword: boolean }[]; locked: LockedState | null; alive: number } = {
+    userRow: [{ hasPassword: true }],
     locked: lockedState(null, null),
     alive: 1,
   };
@@ -67,12 +70,12 @@ function setup() {
     refreshToken: txToken,
     $queryRaw: jest.fn((_sql: Prisma.Sql) => {
       order.push('tx.lock');
-      return Promise.resolve([]);
+      return Promise.resolve(db.userRow);
     }),
   };
   const prismaToken = {
     findUnique: jest.fn(),
-    create: jest.fn().mockResolvedValue({ id: 'new-token-id' }),
+    create: jest.fn(),
     updateMany: jest.fn(),
     deleteMany: jest.fn().mockResolvedValue({ count: 3 }),
   };
@@ -120,8 +123,12 @@ function lockedState(revokedAgoMs: number | null, replacedById: string | null): 
   };
 }
 
-function lockSql(queryRaw: jest.Mock<Promise<unknown[]>, [Prisma.Sql]>, call = 0): Prisma.Sql {
-  return queryRaw.mock.calls[call]![0];
+/** Every token writer locks the user row first, with the user id as a bound parameter. */
+function expectUserLock(queryRaw: jest.Mock<Promise<unknown[]>, [Prisma.Sql]>): void {
+  expect(queryRaw).toHaveBeenCalledTimes(1);
+  const sql = queryRaw.mock.calls[0]![0];
+  expect(sql.text).toBe(lockUserSql(USER_ID).text);
+  expect(sql.values).toEqual([USER_ID]);
 }
 
 async function expectCode(promise: Promise<unknown>, code: ErrorCode): Promise<void> {
@@ -141,60 +148,75 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe('family / user lock SQL', () => {
-  it('locks only the active rows of the family, parameterised, in id order', () => {
-    const sql = lockActiveFamilySql(FAMILY);
-    expect(sql.text).toMatch(
-      /FROM refresh_tokens\s+WHERE family_id = \$1::uuid AND revoked_at IS NULL/,
-    );
-    expect(sql.text).toMatch(/ORDER BY id\s+FOR UPDATE$/);
-    expect(sql.values).toEqual([FAMILY]);
-  });
-
-  it('locks only the active rows of the user, parameterised, in id order', () => {
-    const sql = lockActiveUserTokensSql(USER_ID);
-    expect(sql.text).toMatch(/WHERE user_id = \$1::uuid AND revoked_at IS NULL/);
-    expect(sql.text).toMatch(/ORDER BY id\s+FOR UPDATE$/);
+describe('lockUserSql', () => {
+  it('locks the user row FOR NO KEY UPDATE, parameterised, and reads whether it has a password', () => {
+    const sql = lockUserSql(USER_ID);
+    expect(sql.text).toMatch(/SELECT password_hash IS NOT NULL AS "hasPassword"\s+FROM users/);
+    expect(sql.text).toMatch(/WHERE id = \$1::uuid\s+FOR NO KEY UPDATE$/);
     expect(sql.values).toEqual([USER_ID]);
   });
 });
 
 describe('RefreshTokenService', () => {
-  it('generates 32-byte base64url tokens and stores only their sha256', async () => {
-    const { service, prismaToken } = setup();
-    const issued = await service.issue(user.id, meta, { now: NOW });
+  describe('issue', () => {
+    it('generates 32-byte base64url tokens and stores only their sha256, under the user lock', async () => {
+      const { service, prismaToken, tx, txToken, order } = setup();
+      const issued = await service.issue(user.id, meta, { now: NOW });
 
-    expect(issued.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(Buffer.from(issued.token, 'base64url')).toHaveLength(32);
-    const data = prismaToken.create.mock.calls[0][0].data;
-    expect(data.tokenHash).toBe(hashRefreshToken(issued.token));
-    expect(data.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(prismaToken.create.mock.calls)).not.toContain(issued.token);
-    expect(data.expiresAt).toEqual(new Date(NOW.getTime() + 7 * DAY));
-    expect(data.familyId).toEqual(issued.familyId);
-  });
-
-  it('starts a new family on every login', async () => {
-    const { service } = setup();
-    const a = await service.issue(user.id, meta);
-    const b = await service.issue(user.id, meta);
-    expect(a.familyId).not.toBe(b.familyId);
-  });
-
-  it('issue() options: continue a family on a given client', async () => {
-    const { service, prismaToken, tx, txToken } = setup();
-    const issued = await service.issue(user.id, meta, {
-      db: tx as unknown as PrismaTx,
-      familyId: FAMILY,
-      now: NOW,
+      expect(issued.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(Buffer.from(issued.token, 'base64url')).toHaveLength(32);
+      expect(order).toEqual(['begin', 'tx.lock', 'tx.create', 'commit']);
+      expectUserLock(tx.$queryRaw);
+      expect(prismaToken.create).not.toHaveBeenCalled();
+      const data = txToken.create.mock.calls[0]![0].data ?? {};
+      expect(data.tokenHash).toBe(hashRefreshToken(issued.token));
+      expect(data.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(JSON.stringify(txToken.create.mock.calls)).not.toContain(issued.token);
+      expect(data.expiresAt).toEqual(new Date(NOW.getTime() + 7 * DAY));
+      expect(data.familyId).toEqual(issued.familyId);
+      expect(data.userId).toBe(USER_ID);
     });
-    expect(issued.familyId).toBe(FAMILY);
-    expect(prismaToken.create).not.toHaveBeenCalled();
-    expect(txToken.create.mock.calls[0]![0].data).toMatchObject({ familyId: FAMILY });
+
+    it('starts a new family on every login', async () => {
+      const { service } = setup();
+      const a = await service.issue(user.id, meta);
+      const b = await service.issue(user.id, meta);
+      expect(a.familyId).not.toBe(b.familyId);
+    });
+
+    it('requirePassword: password disabled meanwhile (Google link) -> INVALID_CREDENTIALS, no token', async () => {
+      const { service, txToken, db } = setup();
+      db.userRow = [{ hasPassword: false }];
+      await expectCode(
+        service.issue(user.id, meta, { requirePassword: true }),
+        ErrorCode.INVALID_CREDENTIALS,
+      );
+      expect(txToken.create).not.toHaveBeenCalled();
+    });
+
+    it('requirePassword with a password still set -> issued', async () => {
+      const { service, txToken } = setup();
+      await service.issue(user.id, meta, { requirePassword: true });
+      expect(txToken.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('without requirePassword a passwordless (Google-only) user gets a session', async () => {
+      const { service, txToken, db } = setup();
+      db.userRow = [{ hasPassword: false }];
+      await service.issue(user.id, meta);
+      expect(txToken.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('user deleted meanwhile -> INVALID_CREDENTIALS, no token', async () => {
+      const { service, txToken, db } = setup();
+      db.userRow = [];
+      await expectCode(service.issue(user.id, meta), ErrorCode.INVALID_CREDENTIALS);
+      expect(txToken.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('rotate', () => {
-    it('locks the family, re-reads the token, then creates the successor and revokes the old one', async () => {
+    it('locks the user, re-reads the token, then creates the successor and revokes the old one', async () => {
       const { service, prismaToken, tx, txToken, order } = setup();
       const raw = generateRefreshToken();
       prismaToken.findUnique.mockResolvedValue(storedToken());
@@ -212,7 +234,7 @@ describe('RefreshTokenService', () => {
         'tx.update',
         'commit',
       ]);
-      expect(lockSql(tx.$queryRaw).values).toEqual([FAMILY]);
+      expectUserLock(tx.$queryRaw);
       expect(txToken.findUnique.mock.calls[0]![0].where).toEqual({ id: 'old-token-id' });
       const created = txToken.create.mock.calls[0]![0].data ?? {};
       expect(created.familyId).toBe(FAMILY);
@@ -229,7 +251,7 @@ describe('RefreshTokenService', () => {
       expect(result.user).toBe(user);
     });
 
-    it('reuse outside the grace period revokes the whole family under the lock -> REFRESH_TOKEN_REUSED', async () => {
+    it('reuse outside the grace period revokes the whole family under the user lock -> REFRESH_TOKEN_REUSED', async () => {
       const { service, prismaToken, txToken, order, db } = setup();
       const raw = generateRefreshToken();
       prismaToken.findUnique.mockResolvedValue(storedToken());
@@ -237,7 +259,7 @@ describe('RefreshTokenService', () => {
 
       await expectCode(service.rotate(raw, meta, NOW), ErrorCode.REFRESH_TOKEN_REUSED);
 
-      // The revocation is inside the transaction that holds the family lock, in a statement of
+      // The revocation is inside the transaction that holds the user lock, in a statement of
       // its own (fresh READ COMMITTED snapshot: it also sees a successor committed meanwhile).
       expect(order).toEqual([
         'begin',
@@ -386,20 +408,20 @@ describe('RefreshTokenService', () => {
       ['active', null],
       ['already rotated (a parallel refresh created a successor)', new Date(NOW.getTime() - 1)],
     ])(
-      'revokes every active token of the family of a %s token, under the family lock',
+      'revokes every active token of the family of a %s token, under the user lock',
       async (_label, revokedAt) => {
         const { service, prismaToken, tx, txToken, order } = setup();
         const raw = generateRefreshToken();
-        prismaToken.findUnique.mockResolvedValue({ familyId: FAMILY, revokedAt });
+        prismaToken.findUnique.mockResolvedValue({ userId: USER_ID, familyId: FAMILY, revokedAt });
 
         await expect(service.revokeFamilyOf(raw, NOW)).resolves.toBe(2);
 
         expect(prismaToken.findUnique).toHaveBeenCalledWith({
           where: { tokenHash: hashRefreshToken(raw) },
-          select: { familyId: true },
+          select: { userId: true, familyId: true },
         });
         expect(order).toEqual(['begin', 'tx.lock', 'tx.updateMany', 'commit']);
-        expect(lockSql(tx.$queryRaw).values).toEqual([FAMILY]);
+        expectUserLock(tx.$queryRaw);
         expect(txToken.updateMany).toHaveBeenCalledWith({
           where: { familyId: FAMILY, revokedAt: null },
           data: { revokedAt: NOW },
@@ -422,13 +444,13 @@ describe('RefreshTokenService', () => {
     });
   });
 
-  it('revokeAllForUser() locks the active rows of the user in the caller transaction, then revokes', async () => {
+  it('revokeAllForUser() locks the user row in the caller transaction, then revokes', async () => {
     const { service, tx, txToken, order } = setup();
     await expect(service.revokeAllForUser(USER_ID, tx as unknown as PrismaTx, NOW)).resolves.toBe(
       2,
     );
     expect(order).toEqual(['tx.lock', 'tx.updateMany']);
-    expect(lockSql(tx.$queryRaw).values).toEqual([USER_ID]);
+    expectUserLock(tx.$queryRaw);
     expect(txToken.updateMany).toHaveBeenCalledWith({
       where: { userId: USER_ID, revokedAt: null },
       data: { revokedAt: NOW },

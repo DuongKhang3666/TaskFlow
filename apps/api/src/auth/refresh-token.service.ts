@@ -34,10 +34,12 @@ export interface RotatedRefreshToken extends IssuedRefreshToken {
 }
 
 export interface IssueOptions {
-  /** Client to write with (pass a transaction client to issue inside a transaction). */
-  db?: PrismaService | PrismaTx;
-  /** Family to continue; a new one (= a new login) is started when omitted. */
-  familyId?: string;
+  /**
+   * Password login: re-check under the user lock that the account still has a password, so a
+   * login whose password was verified just before a Google link disabled it (spec 5.2, Q1) cannot
+   * open a session after the link revoked every session. Fails with INVALID_CREDENTIALS.
+   */
+  requirePassword?: boolean;
   now?: Date;
 }
 
@@ -61,27 +63,33 @@ function truncate(value: string | null, max: number): string | null {
 }
 
 /**
- * Row locks that serialise every writer of a family (rotation, reuse revocation, logout) and of a
- * user (session revocation on Google linking). Only active rows are locked: a family has one
- * active token, and a rotation in progress always holds the row it is rotating, so anybody who
- * wants to revoke the family waits for that rotation to commit. The statement that follows the
- * lock runs with a fresh READ COMMITTED snapshot and therefore also sees the token the rotation
- * inserted. `ORDER BY id` gives every transaction the same lock order (no deadlocks).
+ * Serialises every writer of a user's refresh tokens: issue, rotate, reuse revocation, logout and
+ * session revocation (Google link) all start their transaction with this lock on the user row.
+ * The user row always exists while the user has tokens (tokens cascade on delete), so the lock can
+ * never come back empty; locking token rows cannot guarantee that, because a waiter skips a row
+ * that was revoked meanwhile and never sees a successor inserted after its snapshot.
+ * Every statement after the lock runs with a fresh READ COMMITTED snapshot, so it sees all writes
+ * committed by the previous holder (including a successor token it inserted).
+ * `FOR NO KEY UPDATE` does not conflict with the `FOR KEY SHARE` locks taken by foreign-key
+ * inserts (refresh_tokens, memberships, ...), so only token writers wait for each other.
+ * Returns `[]` when the user no longer exists.
  */
-export function lockActiveFamilySql(familyId: string): Prisma.Sql {
+export function lockUserSql(userId: string): Prisma.Sql {
   return Prisma.sql`
-    SELECT id FROM refresh_tokens
-    WHERE family_id = ${familyId}::uuid AND revoked_at IS NULL
-    ORDER BY id
-    FOR UPDATE`;
+    SELECT password_hash IS NOT NULL AS "hasPassword"
+    FROM users
+    WHERE id = ${userId}::uuid
+    FOR NO KEY UPDATE`;
 }
 
-export function lockActiveUserTokensSql(userId: string): Prisma.Sql {
-  return Prisma.sql`
-    SELECT id FROM refresh_tokens
-    WHERE user_id = ${userId}::uuid AND revoked_at IS NULL
-    ORDER BY id
-    FOR UPDATE`;
+interface LockedUserRow {
+  hasPassword: boolean;
+}
+
+/** Takes the per-user token lock inside `tx`; null when the user is gone. */
+async function lockUser(tx: PrismaTx, userId: string): Promise<LockedUserRow | null> {
+  const rows = await tx.$queryRaw<LockedUserRow[]>(lockUserSql(userId));
+  return rows[0] ?? null;
 }
 
 const invalid = () =>
@@ -90,6 +98,8 @@ const rotated = () =>
   new AppError(ErrorCode.REFRESH_TOKEN_ROTATED, 'Refresh token was just rotated; retry once');
 const reused = () =>
   new AppError(ErrorCode.REFRESH_TOKEN_REUSED, 'Refresh token reuse detected; session revoked');
+const invalidCredentials = () =>
+  new AppError(ErrorCode.INVALID_CREDENTIALS, 'Invalid e-mail or password');
 
 /**
  * Opaque rotating refresh tokens with reuse detection (spec 5.3, 10.1 S3).
@@ -108,25 +118,32 @@ export class RefreshTokenService {
     return new Date(now.getTime() + this.config.env.REFRESH_TOKEN_TTL_DAYS * DAY_MS);
   }
 
-  /** Starts a new family (one login = one family) unless `opts.familyId` is given. */
+  /** Starts a new family: one login = one family. */
   async issue(
     userId: string,
     meta: SessionMeta,
     opts: IssueOptions = {},
   ): Promise<IssuedRefreshToken> {
-    const { db = this.prisma, familyId = randomUUID(), now = new Date() } = opts;
+    const { requirePassword = false, now = new Date() } = opts;
     const token = generateRefreshToken();
     const expiresAt = this.expiresAt(now);
-    await db.refreshToken.create({
-      data: {
-        userId,
-        familyId,
-        tokenHash: hashRefreshToken(token),
-        expiresAt,
-        userAgent: truncate(meta.userAgent, USER_AGENT_MAX),
-        ip: truncate(meta.ip, IP_MAX),
-      },
-      select: { id: true },
+    const familyId = randomUUID();
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await lockUser(tx, userId);
+      if (!locked || (requirePassword && !locked.hasPassword)) {
+        throw invalidCredentials();
+      }
+      await tx.refreshToken.create({
+        data: {
+          userId,
+          familyId,
+          tokenHash: hashRefreshToken(token),
+          expiresAt,
+          userAgent: truncate(meta.userAgent, USER_AGENT_MAX),
+          ip: truncate(meta.ip, IP_MAX),
+        },
+        select: { id: true },
+      });
     });
     return { token, expiresAt, familyId };
   }
@@ -139,8 +156,9 @@ export class RefreshTokenService {
    * - rotated less than 10 s ago, family alive -> REFRESH_TOKEN_ROTATED (nothing revoked)
    * - rotated earlier, family alive -> whole family revoked, REFRESH_TOKEN_REUSED
    *
-   * The decision is taken inside a transaction that holds the family lock, on the token state read
-   * after the lock, so it cannot race a parallel rotation or logout of the same family.
+   * The decision is taken inside a transaction that holds the user lock (`lockUserSql`), on the
+   * token state read after the lock, so it cannot race a parallel rotation, logout or session
+   * revocation.
    */
   async rotate(
     rawToken: string,
@@ -166,7 +184,7 @@ export class RefreshTokenService {
     const { id, userId, familyId } = existing;
 
     const outcome = await this.prisma.$transaction(async (tx): Promise<RotationOutcome> => {
-      await tx.$queryRaw(lockActiveFamilySql(familyId));
+      await lockUser(tx, userId);
       const current = await tx.refreshToken.findUnique({
         where: { id },
         select: { revokedAt: true, replacedById: true },
@@ -215,7 +233,7 @@ export class RefreshTokenService {
     }
   }
 
-  /** Runs under the family lock: a revoked token is a replay, a lost race or a dead session. */
+  /** Runs under the user lock: a revoked token is a replay, a lost race or a dead session. */
   private async classifyRevoked(
     tx: PrismaTx,
     familyId: string,
@@ -252,23 +270,19 @@ export class RefreshTokenService {
     }
     const token = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashRefreshToken(rawToken) },
-      select: { familyId: true },
+      select: { userId: true, familyId: true },
     });
     if (!token) {
       return 0;
     }
-    return this.revokeFamily(token.familyId, now);
-  }
-
-  /** Revokes every active token of a family, under the family lock. */
-  async revokeFamily(familyId: string, now: Date = new Date()): Promise<number> {
+    const { userId, familyId } = token;
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(lockActiveFamilySql(familyId));
+      await lockUser(tx, userId);
       return this.revokeActiveOfFamily(tx, familyId, now);
     });
   }
 
-  /** Caller must hold the family lock (separate statement: fresh snapshot after the lock wait). */
+  /** Caller must hold the user lock (separate statement: fresh snapshot after the lock wait). */
   private async revokeActiveOfFamily(tx: PrismaTx, familyId: string, now: Date): Promise<number> {
     const { count } = await tx.refreshToken.updateMany({
       where: { familyId, revokedAt: null },
@@ -279,10 +293,11 @@ export class RefreshTokenService {
 
   /**
    * Ends every session of a user (e.g. when Google linking disables the password). Must run in the
-   * caller's transaction so the lock is held until the other writes of that transaction commit.
+   * caller's transaction so the user lock is held until the other writes of that transaction
+   * commit.
    */
   async revokeAllForUser(userId: string, tx: PrismaTx, now: Date = new Date()): Promise<number> {
-    await tx.$queryRaw(lockActiveUserTokensSql(userId));
+    await lockUser(tx, userId);
     const { count } = await tx.refreshToken.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: now },

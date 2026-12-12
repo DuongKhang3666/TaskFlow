@@ -96,7 +96,8 @@ export class AuthService {
     if (!user || !valid) {
       throw invalidCredentials();
     }
-    return this.issueSession(user, meta);
+    // The password is re-checked under the user lock: a Google link may have disabled it meanwhile.
+    return this.issueSession(user, meta, { requirePassword: true });
   }
 
   /** US-DEMO-01: only with DEMO_MODE=true and a seeded DEMO_USER_EMAIL user. */
@@ -140,8 +141,12 @@ export class AuthService {
   }
 
   /** New refresh family + access token for a login (password, Google or demo). */
-  async issueSession(user: UserWithAccounts, meta: SessionMeta): Promise<IssuedSession> {
-    const { token } = await this.refreshTokens.issue(user.id, meta);
+  async issueSession(
+    user: UserWithAccounts,
+    meta: SessionMeta,
+    opts: { requirePassword?: boolean } = {},
+  ): Promise<IssuedSession> {
+    const { token } = await this.refreshTokens.issue(user.id, meta, opts);
     return {
       body: { accessToken: await this.accessTokens.sign(user), user: toUserDto(user) },
       refreshToken: token,
