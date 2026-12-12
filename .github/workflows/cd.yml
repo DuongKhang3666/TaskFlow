@@ -2,7 +2,9 @@ name: CD
 
 # Spec 12.8. After CI succeeds on main: publish images to GHCR, rehearse the deploy on the fake VPS
 # (same scripts/deploy.sh as a real server) and, only when vars.DEPLOY_TARGET == 'vps', deploy to the VPS.
-# Rollback / redeploy: run this workflow manually (workflow_dispatch) with image_tag = an older git SHA.
+# Rollback / redeploy: run this workflow manually (workflow_dispatch) on main with image_tag = an older git SHA.
+# Trust (spec Q22): only successful `push` runs of CI from this very repository, or a manual run on main.
+# A fork PR whose branch is called `main` also matches `branches: [main]`, hence the explicit checks below.
 on:
   workflow_run:
     workflows: [CI]
@@ -28,8 +30,15 @@ jobs:
   meta:
     name: Resolve tag
     runs-on: ubuntu-latest
-    # workflow_run fires for every CI result; only a successful one may deploy.
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # workflow_run fires for every CI run, including fork PRs: accept only a green push CI of this repository.
+    if: >-
+      ${{
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)
+      }}
     outputs:
       sha: ${{ steps.v.outputs.sha }}
       tag: ${{ steps.v.outputs.tag }}
@@ -78,16 +87,16 @@ jobs:
       matrix:
         image: [api, web]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.meta.outputs.sha }}
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/${{ matrix.image }}/Dockerfile
@@ -116,10 +125,10 @@ jobs:
       # Set the repository variable SMOKE_HEALTH_ONLY=true while the API does not implement the whole scenario.
       SMOKE_ARGS: ${{ vars.SMOKE_HEALTH_ONLY == 'true' && '--health-only' || '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.meta.outputs.sha }}
-      - uses: actions/setup-node@v7 # smoke.sh parses JSON with node
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 (smoke.sh parses JSON with node)
         with:
           node-version: '24'
       - name: Start the fake VPS
@@ -166,7 +175,7 @@ jobs:
           docker logs taskflow-fake-vps >"$RUNNER_TEMP/fake-vps.log" 2>&1 || true
       - name: Upload logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rehearsal-logs
           path: |
@@ -182,7 +191,8 @@ jobs:
     name: Deploy to the VPS
     needs: [meta, deploy-rehearsal]
     # Written now, switched on later with the repository variable DEPLOY_TARGET=vps (spec 12.9).
-    if: ${{ vars.DEPLOY_TARGET == 'vps' }}
+    # `publish` is skipped on a tag redeploy, so the implicit success() would skip this job too: state it explicitly.
+    if: ${{ !cancelled() && needs.meta.result == 'success' && needs.deploy-rehearsal.result == 'success' && vars.DEPLOY_TARGET == 'vps' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -194,10 +204,10 @@ jobs:
       IMAGE_PREFIX: ${{ needs.meta.outputs.prefix }}
       PROD_DOMAIN: ${{ vars.PROD_DOMAIN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.meta.outputs.sha }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Deploy
@@ -207,6 +217,7 @@ jobs:
           VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_ENV_FILE: ${{ secrets.VPS_ENV_FILE }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -214,10 +225,12 @@ jobs:
           umask 077
           printf '%s\n' "$VPS_SSH_KEY" >"$RUNNER_TEMP/vps_key"
           printf '%s\n' "$VPS_ENV_FILE" >"$RUNNER_TEMP/vps.env"
+          # Host key verified by a human once (ssh-keyscan + fingerprint check); never trust on first use.
+          printf '%s\n' "$VPS_KNOWN_HOSTS" >"$RUNNER_TEMP/known_hosts"
           scripts/deploy.sh --host "$VPS_HOST" --port "${VPS_SSH_PORT:-22}" --user "$VPS_USER" \
-            --key "$RUNNER_TEMP/vps_key" --tag "$TAG" --env-file "$RUNNER_TEMP/vps.env" \
+            --key "$RUNNER_TEMP/vps_key" --known-hosts "$RUNNER_TEMP/known_hosts" --tag "$TAG" --env-file "$RUNNER_TEMP/vps.env" \
             --health-url "https://$PROD_DOMAIN/api/v1/health"
-          rm -f "$RUNNER_TEMP/vps_key" "$RUNNER_TEMP/vps.env"
+          rm -f "$RUNNER_TEMP/vps_key" "$RUNNER_TEMP/vps.env" "$RUNNER_TEMP/known_hosts"
       - name: Smoke test
         run: scripts/smoke.sh "https://$PROD_DOMAIN"
       - name: Job summary
