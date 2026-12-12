@@ -205,21 +205,8 @@ describe('realtime (e2e)', () => {
         );
         const last = acks[60]!;
         expect(last.ok).toBe(false);
-        // The backend answers VALIDATION_ERROR today; the widened contract (SocketAckError) names
-        // RATE_LIMITED. Both are accepted until the realtime follow-up lands (see it.failing below).
-        expect(last.ok ? null : last.error.code).toEqual(
-          expect.stringMatching(/^(VALIDATION_ERROR|RATE_LIMITED)$/),
-        );
+        expect(last).toMatchObject({ ok: false, error: { code: ErrorCode.RATE_LIMITED } });
       });
-
-      // Remove `.failing` once board-join.handler.ts answers RATE_LIMITED (checkSpam).
-      it.failing(
-        'answers RATE_LIMITED for the join that exceeds the limit (contract change)',
-        async () => {
-          const last = (await exceedJoinLimit())[60]!;
-          expect(last).toMatchObject({ ok: false, error: { code: ErrorCode.RATE_LIMITED } });
-        },
-      );
     });
   });
 
