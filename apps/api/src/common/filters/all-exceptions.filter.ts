@@ -141,10 +141,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
     const requestId = req.requestId ?? randomUUID();
     const normalized = normalizeError(exception);
+    // Route pattern, never the concrete path: paths can carry secrets (e.g. invitation tokens).
+    const route = (req.route as { path?: string } | undefined)?.path;
+    const path = route ? `${req.baseUrl}${route}` : '(unmatched)';
 
     if (normalized.status >= 500) {
       this.logger.error(
-        { requestId, code: normalized.code, method: req.method, path: req.path },
+        { requestId, code: normalized.code, method: req.method, path },
         exception instanceof Error ? exception.stack : String(exception),
       );
     } else if (SECURITY_CODES.has(normalized.code)) {
@@ -152,7 +155,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         requestId,
         code: normalized.code,
         method: req.method,
-        path: req.path,
+        path,
         ip: req.ip,
       });
     }
