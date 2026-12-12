@@ -3,11 +3,13 @@ import { APP_FILTER } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AccessModule } from './access/access.module';
 import { AppConfigModule } from './app-config/app-config.module';
+import { AuthModule } from './auth/auth.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ConfigModule } from './config/config.module';
 import { EventsModule } from './events/events.module';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { UsersModule } from './users/users.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
 
 /**
@@ -24,6 +26,8 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 1_000 }] }),
     HealthModule,
     AppConfigModule,
+    AuthModule,
+    UsersModule,
     WorkspacesModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
