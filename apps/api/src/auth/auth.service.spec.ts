@@ -76,7 +76,7 @@ function setup(env: Record<string, string> = {}) {
   const refreshTokens = {
     issue: jest.fn().mockResolvedValue({ token: 'raw-refresh', expiresAt: NOW, familyId: 'f1' }),
     rotate: jest.fn(),
-    revoke: jest.fn(),
+    revokeFamilyOf: jest.fn().mockResolvedValue(1),
     revokeAllForUser: jest.fn().mockResolvedValue(2),
   };
   const accessTokens = { sign: jest.fn().mockResolvedValue('access-token') };
@@ -389,6 +389,12 @@ describe('AuthService.refresh / logout', () => {
   it('logout without a cookie is a no-op', async () => {
     const { service, refreshTokens } = setup();
     await service.logout(null);
-    expect(refreshTokens.revoke).not.toHaveBeenCalled();
+    expect(refreshTokens.revokeFamilyOf).not.toHaveBeenCalled();
+  });
+
+  it('logout revokes the whole refresh family of the cookie (Q19)', async () => {
+    const { service, refreshTokens } = setup();
+    await service.logout('current');
+    expect(refreshTokens.revokeFamilyOf).toHaveBeenCalledWith('current');
   });
 });

@@ -129,10 +129,13 @@ export class AuthService {
     };
   }
 
-  /** US-AUTH-04: idempotent. */
+  /**
+   * US-AUTH-04: idempotent. Ends the whole refresh family of the cookie (Q19), so a token rotated
+   * by a refresh running in parallel cannot outlive the logout.
+   */
   async logout(rawToken: string | null): Promise<void> {
     if (rawToken) {
-      await this.refreshTokens.revoke(rawToken);
+      await this.refreshTokens.revokeFamilyOf(rawToken);
     }
   }
 
