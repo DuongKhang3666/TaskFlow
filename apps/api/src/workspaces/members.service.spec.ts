@@ -203,10 +203,11 @@ describe('MembersService.changeRole', () => {
 });
 
 describe('MembersService.remove', () => {
-  function expectRemoval(prisma: ReturnType<typeof setup>['prisma'], userId: string) {
+  function expectRemoval(prisma: ReturnType<typeof setup>['prisma'], userId: string, role: Role) {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    // The delete is filtered on the role the permission check used (race-safe).
     expect(prisma.workspaceMember.deleteMany).toHaveBeenCalledWith({
-      where: { workspaceId: WS, userId, role: { not: 'OWNER' } },
+      where: { workspaceId: WS, userId, role },
     });
     expect(prisma.cardAssignee.deleteMany).toHaveBeenCalledWith({
       where: { userId, card: { board: { workspaceId: WS } } },
@@ -226,7 +227,7 @@ describe('MembersService.remove', () => {
     const { service, prisma, events, order } = setup('OWNER');
     arrange(prisma, 'ADMIN');
     await service.remove(CTX, WS, TARGET);
-    expectRemoval(prisma, TARGET);
+    expectRemoval(prisma, TARGET, 'ADMIN');
     expect(events.emit).toHaveBeenCalledWith(
       'workspace.member_removed',
       expect.objectContaining({
@@ -245,7 +246,7 @@ describe('MembersService.remove', () => {
     const { service, prisma, events } = setup('ADMIN');
     arrange(prisma, 'MEMBER');
     await service.remove(CTX, WS, TARGET);
-    expectRemoval(prisma, TARGET);
+    expectRemoval(prisma, TARGET, 'MEMBER');
     expect(events.emit).toHaveBeenCalledTimes(1);
   });
 
@@ -290,7 +291,7 @@ describe('MembersService.remove', () => {
     const { service, prisma, events } = setup(role);
     arrange(prisma, null);
     await service.remove(CTX, WS, ACTOR);
-    expectRemoval(prisma, ACTOR);
+    expectRemoval(prisma, ACTOR, role);
     expect(prisma.workspaceMember.findUnique).not.toHaveBeenCalled();
     expect(events.emit).toHaveBeenCalledWith(
       'workspace.member_removed',
@@ -311,9 +312,49 @@ describe('MembersService.remove', () => {
     const { service, prisma, events } = setup('OWNER');
     arrange(prisma, 'MEMBER');
     prisma.workspaceMember.deleteMany.mockResolvedValue({ count: 0 });
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce(memberRow(TARGET, 'Tom', 'MEMBER'));
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce(null);
     expect((await failure(service.remove(CTX, WS, TARGET)))?.code).toBe(ErrorCode.NOT_FOUND);
     expect(prisma.cardAssignee.deleteMany).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('answers CANNOT_MODIFY_OWNER when the target was promoted to OWNER after the checks', async () => {
+    const { service, prisma, events } = setup('ADMIN');
+    arrange(prisma, 'MEMBER');
+    prisma.workspaceMember.deleteMany.mockResolvedValue({ count: 0 });
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce(memberRow(TARGET, 'Tom', 'MEMBER'));
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce({ role: 'OWNER' });
+    expect((await failure(service.remove(CTX, WS, TARGET)))?.code).toBe(
+      ErrorCode.CANNOT_MODIFY_OWNER,
+    );
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('re-checks permission against the CURRENT role when the target was promoted meanwhile (403 for an ADMIN)', async () => {
+    const { service, prisma, events } = setup('ADMIN');
+    arrange(prisma, 'MEMBER');
+    prisma.workspaceMember.deleteMany.mockResolvedValue({ count: 0 });
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce(memberRow(TARGET, 'Tom', 'MEMBER'));
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce({ role: 'ADMIN' });
+    expect((await failure(service.remove(CTX, WS, TARGET)))?.code).toBe(ErrorCode.FORBIDDEN);
+    expect(prisma.workspaceMember.deleteMany).toHaveBeenCalledTimes(1);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('retries once with the current role when it changed but the actor may still remove it', async () => {
+    const { service, prisma, events } = setup('OWNER');
+    arrange(prisma, 'MEMBER');
+    prisma.workspaceMember.deleteMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 });
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce(memberRow(TARGET, 'Tom', 'MEMBER'));
+    prisma.workspaceMember.findUnique.mockResolvedValueOnce({ role: 'ADMIN' });
+    await service.remove(CTX, WS, TARGET);
+    expect(prisma.workspaceMember.deleteMany).toHaveBeenLastCalledWith({
+      where: { workspaceId: WS, userId: TARGET, role: 'ADMIN' },
+    });
+    expect(events.emit).toHaveBeenCalledTimes(1);
   });
 
   it('does not emit when removing the assignments fails (whole transaction rolls back)', async () => {
@@ -329,7 +370,6 @@ describe('MembersService.transferOwnership', () => {
   function arrange(prisma: ReturnType<typeof setup>['prisma']) {
     prisma.workspaceMember.findUnique.mockResolvedValue({ role: 'MEMBER' });
     prisma.workspaceMember.updateMany.mockResolvedValue({ count: 1 });
-    prisma.workspaceMember.update.mockResolvedValue({});
     prisma.workspaceMember.findMany.mockResolvedValue([
       memberRow(ACTOR, 'Olive', 'ADMIN'),
       memberRow(TARGET, 'Tom', 'OWNER'),
@@ -340,13 +380,9 @@ describe('MembersService.transferOwnership', () => {
     const { service, prisma, events, order } = setup('OWNER');
     arrange(prisma);
     const calls: string[] = [];
-    prisma.workspaceMember.updateMany.mockImplementation(async () => {
-      calls.push('demote');
+    prisma.workspaceMember.updateMany.mockImplementation(async (args: { data: { role: Role } }) => {
+      calls.push(args.data.role === 'ADMIN' ? 'demote' : 'promote');
       return { count: 1 };
-    });
-    prisma.workspaceMember.update.mockImplementation(async () => {
-      calls.push('promote');
-      return {};
     });
 
     const members = await service.transferOwnership(CTX, WS, { userId: TARGET });
@@ -356,8 +392,8 @@ describe('MembersService.transferOwnership', () => {
       where: { workspaceId: WS, userId: ACTOR, role: 'OWNER' },
       data: { role: 'ADMIN' },
     });
-    expect(prisma.workspaceMember.update).toHaveBeenCalledWith({
-      where: { workspaceId_userId: { workspaceId: WS, userId: TARGET } },
+    expect(prisma.workspaceMember.updateMany).toHaveBeenCalledWith({
+      where: { workspaceId: WS, userId: TARGET },
       data: { role: 'OWNER' },
     });
     expect(members.map((m) => m.role)).toEqual(['OWNER', 'ADMIN']);
@@ -392,7 +428,18 @@ describe('MembersService.transferOwnership', () => {
     expect(error?.code).toBe(ErrorCode.TARGET_NOT_MEMBER);
     expect(error?.status).toBe(422);
     expect(prisma.workspaceMember.updateMany).not.toHaveBeenCalled();
-    expect(prisma.workspaceMember.update).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('answers 422 TARGET_NOT_MEMBER and rolls back the demotion when the target left meanwhile', async () => {
+    const { service, prisma, events } = setup('OWNER');
+    arrange(prisma);
+    prisma.workspaceMember.updateMany
+      .mockResolvedValueOnce({ count: 1 }) // demotion
+      .mockResolvedValueOnce({ count: 0 }); // promotion: the target row is gone
+    const error = await failure(service.transferOwnership(CTX, WS, { userId: TARGET }));
+    expect(error?.code).toBe(ErrorCode.TARGET_NOT_MEMBER);
+    expect(error?.status).toBe(422);
     expect(events.emit).not.toHaveBeenCalled();
   });
 
@@ -413,7 +460,7 @@ describe('MembersService.transferOwnership', () => {
     expect((await failure(service.transferOwnership(CTX, WS, { userId: TARGET })))?.code).toBe(
       ErrorCode.FORBIDDEN,
     );
-    expect(prisma.workspaceMember.update).not.toHaveBeenCalled();
+    expect(prisma.workspaceMember.updateMany).toHaveBeenCalledTimes(1); // never reaches the promotion
     expect(events.emit).not.toHaveBeenCalled();
   });
 });

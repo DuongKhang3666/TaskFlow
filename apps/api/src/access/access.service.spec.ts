@@ -72,26 +72,32 @@ describe('AccessService.forWorkspace', () => {
     expect(await codeOf(service.forWorkspace(USER, 'not-a-uuid'))).toBe(ErrorCode.NOT_FOUND);
     expect(prisma.workspaceMember.findUnique).not.toHaveBeenCalled();
   });
+
+  it('answers 404 without querying when the user id is not a uuid', async () => {
+    const { prisma, service } = setup();
+    expect(await codeOf(service.forWorkspace('not-a-uuid', WORKSPACE))).toBe(ErrorCode.NOT_FOUND);
+    expect(prisma.workspaceMember.findUnique).not.toHaveBeenCalled();
+  });
 });
 
 describe.each([
   {
     name: 'forBoard',
-    call: (s: AccessService, id: string) => s.forBoard(USER, id),
+    call: (s: AccessService, id: string, user = USER) => s.forBoard(user, id),
     row: { workspaceId: WORKSPACE, boardId: RESOURCE, createdById: OTHER, role: 'MEMBER' },
     expected: { boardId: RESOURCE, createdById: OTHER },
     table: 'FROM boards b',
   },
   {
     name: 'forList',
-    call: (s: AccessService, id: string) => s.forList(USER, id),
+    call: (s: AccessService, id: string, user = USER) => s.forList(user, id),
     row: { workspaceId: WORKSPACE, boardId: BOARD, role: 'MEMBER' },
     expected: { boardId: BOARD, listId: RESOURCE },
     table: 'FROM lists l',
   },
   {
     name: 'forCard',
-    call: (s: AccessService, id: string) => s.forCard(USER, id),
+    call: (s: AccessService, id: string, user = USER) => s.forCard(user, id),
     row: {
       workspaceId: WORKSPACE,
       boardId: BOARD,
@@ -104,21 +110,21 @@ describe.each([
   },
   {
     name: 'forLabel',
-    call: (s: AccessService, id: string) => s.forLabel(USER, id),
+    call: (s: AccessService, id: string, user = USER) => s.forLabel(user, id),
     row: { workspaceId: WORKSPACE, boardId: BOARD, role: 'MEMBER' },
     expected: { boardId: BOARD, labelId: RESOURCE },
     table: 'FROM labels lb',
   },
   {
     name: 'forComment',
-    call: (s: AccessService, id: string) => s.forComment(USER, id),
+    call: (s: AccessService, id: string, user = USER) => s.forComment(user, id),
     row: { workspaceId: WORKSPACE, boardId: BOARD, cardId: OTHER, authorId: USER, role: 'MEMBER' },
     expected: { boardId: BOARD, commentId: RESOURCE, cardId: OTHER, authorId: USER },
     table: 'FROM comments cm',
   },
   {
     name: 'forAttachment',
-    call: (s: AccessService, id: string) => s.forAttachment(USER, id),
+    call: (s: AccessService, id: string, user = USER) => s.forAttachment(user, id),
     row: {
       workspaceId: WORKSPACE,
       boardId: BOARD,
@@ -148,6 +154,12 @@ describe.each([
     expect(sql.sql).toContain('wm.user_id =');
     // Parameterised: the acting user and the resource id are bound values, never concatenated.
     expect(sql.values).toEqual([USER, RESOURCE]);
+  });
+
+  it('answers 404 without querying when the user id is not a uuid (never a 500 from the cast)', async () => {
+    const { prisma, service } = setup();
+    expect(await codeOf(call(service, RESOURCE, 'not-a-uuid'))).toBe(ErrorCode.NOT_FOUND);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('answers 404 NOT_FOUND when there is no row (missing resource OR not a member)', async () => {
