@@ -32,6 +32,8 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   /** Reuse an id created with `createMutationId()` (e.g. by optimistic code). Non-GET only. */
   mutationId?: string;
+  /** Let the request outlive the page (used by logout). */
+  keepalive?: boolean;
   /** `false` for requests that must not carry the Bearer token nor trigger a refresh. */
   auth?: boolean;
 }
@@ -102,6 +104,7 @@ async function send<T>(
       headers,
       body,
       credentials: 'include',
+      keepalive: options.keepalive,
       signal: options.signal,
     });
   } catch (error) {
@@ -201,11 +204,16 @@ async function withAuthRetry<T>(
   useAuth: boolean,
 ): Promise<T> {
   const usedToken = useAuth ? getAccessToken() : null;
+  const epochAtStart = getSessionEpoch();
   try {
     return await run(usedToken);
   } catch (error) {
     if (!useAuth || !isUnauthorized(error)) {
       throw error;
+    }
+    if (getSessionEpoch() !== epochAtStart) {
+      // Logged out while this request was in flight: never start a refresh on behalf of it.
+      throw new SessionEndedError();
     }
     const latest = getAccessToken();
     // A newer token already exists (another request refreshed after ours was sent): just replay.

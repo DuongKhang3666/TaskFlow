@@ -66,6 +66,10 @@ export function parseRetryAfter(value: string | null): number | null {
   return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null;
 }
 
+export function isSessionEndedError(error: unknown): error is SessionEndedError {
+  return error instanceof SessionEndedError;
+}
+
 /** The session ended (logout / expiry) while a refresh was in flight; its result was discarded. */
 export class SessionEndedError extends Error {
   constructor() {

@@ -14,6 +14,7 @@ import {
 } from '../../i18n/error-messages';
 import { useT } from '../../i18n/I18nProvider';
 import type { MessageKey, MessageParams } from '../../i18n/messages';
+import { isSessionEndedError } from '../../lib/api-error';
 import { cn } from '../../lib/cn';
 import { AlertCircleIcon, CheckCircleIcon, CloseIcon, InfoIcon } from './icons';
 
@@ -64,7 +65,6 @@ function ToastView({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: num
   const { box, Icon, iconClass } = TONE_STYLES[toast.tone];
   return (
     <div
-      role={toast.tone === 'error' ? 'alert' : undefined}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -109,7 +109,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       success: (key, params) => push('success', { key, params }),
       info: (key, params) => push('info', { key, params }),
       error: (key, params) => push('error', { key, params }),
-      apiError: (error) => push('error', apiErrorMessage(error)),
+      apiError: (error) => {
+        // The user logged out while the request was running: nothing to report.
+        if (!isSessionEndedError(error)) {
+          push('error', apiErrorMessage(error));
+        }
+      },
     }),
     [push],
   );

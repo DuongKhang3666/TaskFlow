@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useAuth } from '../features/auth/AuthProvider';
 import { refreshSession } from '../lib/api-client';
 import { getAccessToken } from '../lib/auth-session';
@@ -44,13 +52,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stableTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const clearTimers = useCallback(() => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    if (stableTimer.current) clearTimeout(stableTimer.current);
+    retryTimer.current = null;
+    stableTimer.current = null;
+  }, []);
+
   useEffect(() => {
-    const clearTimers = () => {
-      if (retryTimer.current) clearTimeout(retryTimer.current);
-      if (stableTimer.current) clearTimeout(stableTimer.current);
-      retryTimer.current = null;
-      stableTimer.current = null;
-    };
     const onConnect = () => {
       authReconnects.current = 0;
       setConnectionState('connected');
@@ -72,7 +81,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
           SERVER_DROP_MAX_DELAY_MS,
         );
         serverDrops.current += 1;
-        retryTimer.current = setTimeout(() => socket.connect(), delay);
+        retryTimer.current = setTimeout(() => {
+          if (getAccessToken() !== null) {
+            socket.connect(); // never connect without a session (logout / user switch)
+          }
+        }, delay);
       }
       setConnectionState('reconnecting');
     };
@@ -108,18 +121,20 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       socket.io.off('reconnect_failed', onReconnectFailed);
       clearTimers();
     };
-  }, [socket]);
+  }, [socket, clearTimers]);
 
   useEffect(() => {
+    clearTimers(); // a pending retry belongs to the previous session
     if (status === 'authenticated') {
       socket.connect();
     } else {
       socket.disconnect();
     }
     return () => {
+      clearTimers();
       socket.disconnect();
     };
-  }, [status, userId, socket]);
+  }, [status, userId, socket, clearTimers]);
 
   // Logged out => never connected; logged in but nothing heard yet => still connecting.
   const connectionState: ConnectionState =

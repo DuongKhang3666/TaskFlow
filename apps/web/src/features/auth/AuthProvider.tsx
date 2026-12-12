@@ -27,6 +27,13 @@ import {
 import { clearMutations } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 
+/** Upper bound for waiting on a pending refresh at logout; a late result is harmless (epoch). */
+const PENDING_REFRESH_WAIT_MS = 3000;
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export type AuthStatus = 'loading' | 'authenticated' | 'guest';
 
 export interface AuthContextValue {
@@ -153,11 +160,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Let a refresh that is already in flight finish first, so the server call below revokes the
     // newest rotated token, then drop the session locally (this also bumps the session epoch, which
     // makes any later-arriving refresh response a no-op instead of resurrecting the session).
-    await waitForPendingRefresh();
+    await Promise.race([waitForPendingRefresh(), wait(PENDING_REFRESH_WAIT_MS)]);
     clearSession(); // -> caches cleared, socket disconnected by SocketProvider
     void navigate('/login', { replace: true });
     try {
-      await api.post('/auth/logout', undefined, { auth: false });
+      await api.post('/auth/logout', undefined, { auth: false, keepalive: true });
     } catch {
       // The server call is best effort: the local session is already gone (logout is idempotent).
     }
