@@ -43,7 +43,7 @@ export class AccessService {
   constructor(private readonly prisma: PrismaService) {}
 
   async forWorkspace(userId: string, workspaceId: string): Promise<AccessContext> {
-    if (!UUID_SHAPE.test(workspaceId)) {
+    if (!UUID_SHAPE.test(workspaceId) || !UUID_SHAPE.test(userId)) {
       throw AppError.notFound();
     }
     const member = await this.prisma.workspaceMember.findUnique({
@@ -58,6 +58,7 @@ export class AccessService {
 
   async forBoard(userId: string, boardId: string): Promise<BoardAccess> {
     const row = await this.queryOne<MembershipRow & { createdById: string | null }>(
+      userId,
       boardId,
       Prisma.sql`
         SELECT b.workspace_id AS "workspaceId", b.id AS "boardId", b.created_by_id AS "createdById",
@@ -77,6 +78,7 @@ export class AccessService {
 
   async forList(userId: string, listId: string): Promise<ListAccess> {
     const row = await this.queryOne<MembershipRow>(
+      userId,
       listId,
       Prisma.sql`
         SELECT b.workspace_id AS "workspaceId", b.id AS "boardId", wm.role::text AS "role"
@@ -96,6 +98,7 @@ export class AccessService {
 
   async forCard(userId: string, cardId: string): Promise<CardAccess> {
     const row = await this.queryOne<MembershipRow & { listId: string; createdById: string | null }>(
+      userId,
       cardId,
       Prisma.sql`
         SELECT b.workspace_id AS "workspaceId", b.id AS "boardId", c.list_id AS "listId",
@@ -118,6 +121,7 @@ export class AccessService {
 
   async forLabel(userId: string, labelId: string): Promise<LabelAccess> {
     const row = await this.queryOne<MembershipRow>(
+      userId,
       labelId,
       Prisma.sql`
         SELECT b.workspace_id AS "workspaceId", b.id AS "boardId", wm.role::text AS "role"
@@ -137,6 +141,7 @@ export class AccessService {
 
   async forComment(userId: string, commentId: string): Promise<CommentAccess> {
     const row = await this.queryOne<MembershipRow & { cardId: string; authorId: string }>(
+      userId,
       commentId,
       Prisma.sql`
         SELECT b.workspace_id AS "workspaceId", b.id AS "boardId", cm.card_id AS "cardId",
@@ -162,6 +167,7 @@ export class AccessService {
     const row = await this.queryOne<
       MembershipRow & { cardId: string; uploadedById: string | null }
     >(
+      userId,
       attachmentId,
       Prisma.sql`
         SELECT b.workspace_id AS "workspaceId", b.id AS "boardId", a.card_id AS "cardId",
@@ -198,8 +204,9 @@ export class AccessService {
   }
 
   /** Runs the join query; no row means the resource does not exist or the user is not a member. */
-  private async queryOne<Row>(resourceId: string, query: Prisma.Sql): Promise<Row> {
-    if (!UUID_SHAPE.test(resourceId)) {
+  private async queryOne<Row>(userId: string, resourceId: string, query: Prisma.Sql): Promise<Row> {
+    // An id that is not a uuid can never match a row; answering 404 (not a 500 from the `::uuid` cast).
+    if (!UUID_SHAPE.test(resourceId) || !UUID_SHAPE.test(userId)) {
       throw AppError.notFound();
     }
     const rows = await this.prisma.$queryRaw<Row[]>(query);

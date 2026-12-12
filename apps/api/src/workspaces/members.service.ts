@@ -82,6 +82,8 @@ export class MembersService {
   async remove(ctx: MutationContext, workspaceId: string, targetUserId: string): Promise<void> {
     const access = await this.access.forWorkspace(ctx.actorId, workspaceId);
     const isSelf = targetUserId === ctx.actorId;
+    // The role the permission check below was based on; the delete is filtered on it.
+    let checkedRole: Role = access.role;
 
     if (isSelf) {
       if (access.role === 'OWNER') {
@@ -92,15 +94,37 @@ export class MembersService {
       const target = await this.findTarget(this.prisma, workspaceId, targetUserId);
       this.assertNotOwner(target.role);
       this.access.assert(access, removeAction(target.role));
+      checkedRole = target.role;
     }
 
     const boardIds = await this.prisma.$transaction(async (tx) => {
-      const removed = await tx.workspaceMember.deleteMany({
-        where: { workspaceId, userId: targetUserId, role: { not: 'OWNER' } },
+      let removed = await tx.workspaceMember.deleteMany({
+        where: { workspaceId, userId: targetUserId, role: checkedRole },
       });
       if (removed.count === 0) {
-        // Removed (or promoted to OWNER) by a concurrent request after the checks above.
-        throw AppError.notFound();
+        // The membership changed after the checks above (removed, promoted, demoted). Re-read it
+        // and answer from the CURRENT state: 404 when gone, otherwise re-run the same rules.
+        const current = await tx.workspaceMember.findUnique({
+          where: { workspaceId_userId: { workspaceId, userId: targetUserId } },
+          select: { role: true },
+        });
+        if (!current) {
+          throw AppError.notFound();
+        }
+        if (current.role === 'OWNER') {
+          throw isSelf
+            ? new AppError(ErrorCode.OWNER_CANNOT_LEAVE, 'The owner cannot leave the workspace')
+            : new AppError(ErrorCode.CANNOT_MODIFY_OWNER, 'The workspace owner cannot be modified');
+        }
+        if (!isSelf) {
+          this.access.assert(access, removeAction(current.role));
+        }
+        removed = await tx.workspaceMember.deleteMany({
+          where: { workspaceId, userId: targetUserId, role: current.role },
+        });
+        if (removed.count === 0) {
+          throw AppError.notFound();
+        }
       }
       await tx.cardAssignee.deleteMany({
         where: { userId: targetUserId, card: { board: { workspaceId } } },
@@ -153,10 +177,17 @@ export class MembersService {
         // The ownership moved to somebody else between the permission check and now.
         throw AppError.forbidden();
       }
-      await tx.workspaceMember.update({
-        where: { workspaceId_userId: { workspaceId, userId: input.userId } },
+      const promoted = await tx.workspaceMember.updateMany({
+        where: { workspaceId, userId: input.userId },
         data: { role: 'OWNER' },
       });
+      if (promoted.count !== 1) {
+        // The target left the workspace after the read above; the demotion rolls back with the tx.
+        throw new AppError(
+          ErrorCode.TARGET_NOT_MEMBER,
+          'The target user is not a workspace member',
+        );
+      }
       return this.listMembers(tx, workspaceId);
     });
 
