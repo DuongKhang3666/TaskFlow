@@ -237,10 +237,7 @@ describe('auth and users (e2e)', () => {
   });
 
   describe('Origin check on POST /auth/* (spec 10.1 S4, Q20)', () => {
-    // Q20 extends the Origin guard to register/login/demo-login. backend-auth ships that in a
-    // parallel branch, so these three cases are skipped on this base (they get 201/200 here).
-    // Enable them after that branch is merged.
-    it.skip('register without Origin answers 403 FORBIDDEN', async () => {
+    it('register without Origin answers 403 FORBIDDEN', async () => {
       const res = await t.post(
         '/auth/register',
         { name: 'A', email: uniqueEmail(), password: TEST_PASSWORD },
@@ -250,7 +247,7 @@ describe('auth and users (e2e)', () => {
       expect(await t.prisma.user.count()).toBe(0);
     });
 
-    it.skip('login with a foreign Origin answers 403 FORBIDDEN', async () => {
+    it('login with a foreign Origin answers 403 FORBIDDEN', async () => {
       const user = await createUser(t.prisma);
       const res = await t.post(
         '/auth/login',
@@ -260,7 +257,7 @@ describe('auth and users (e2e)', () => {
       expectError(res, 403, ErrorCode.FORBIDDEN);
     });
 
-    it.skip('demo-login without Origin answers 403 FORBIDDEN', async () => {
+    it('demo-login without Origin answers 403 FORBIDDEN', async () => {
       const res = await t.post('/auth/demo-login', undefined, { origin: null });
       expectError(res, 403, ErrorCode.FORBIDDEN);
     });
@@ -547,24 +544,19 @@ describe('auth and users (e2e)', () => {
       await t.get('/users/me', { token: session.accessToken }).expect(200);
     });
 
-    // BUG (backend-auth): RefreshTokenService.revoke() revokes only the presented token, but
-    // US-AUTH-04 AC1 requires the whole family to die ("token vua duoc rotate song song cung chet").
-    it.failing(
-      'also revokes the successor of an already-rotated token (whole family, AC1)',
-      async () => {
-        const session = await registerAndLogin(t);
-        const rotated = await t
-          .post('/auth/refresh', undefined, { cookie: session.refreshCookie })
-          .expect(200);
-        const successorCookie = refreshCookieHeader(refreshSetCookie(rotated)?.value ?? '');
+    it('also revokes the successor of an already-rotated token (whole family, AC1)', async () => {
+      const session = await registerAndLogin(t);
+      const rotated = await t
+        .post('/auth/refresh', undefined, { cookie: session.refreshCookie })
+        .expect(200);
+      const successorCookie = refreshCookieHeader(refreshSetCookie(rotated)?.value ?? '');
 
-        // A stale tab logs out with the previous token.
-        await t.post('/auth/logout', undefined, { cookie: session.refreshCookie }).expect(204);
+      // A stale tab logs out with the previous token.
+      await t.post('/auth/logout', undefined, { cookie: session.refreshCookie }).expect(204);
 
-        const refresh = await t.post('/auth/refresh', undefined, { cookie: successorCookie });
-        expectError(refresh, 401, ErrorCode.REFRESH_TOKEN_INVALID);
-      },
-    );
+      const refresh = await t.post('/auth/refresh', undefined, { cookie: successorCookie });
+      expectError(refresh, 401, ErrorCode.REFRESH_TOKEN_INVALID);
+    });
   });
 
   describe('POST /auth/demo-login (US-DEMO-01)', () => {
