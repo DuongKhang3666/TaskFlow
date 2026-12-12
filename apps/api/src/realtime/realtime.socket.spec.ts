@@ -356,6 +356,28 @@ describe('Realtime over a real Socket.IO server', () => {
       });
       await expect(binh.emitWithAck('board:leave', { boardId: B1 })).resolves.toEqual({ ok: true });
     });
+
+    it('acks even when the payload itself is missing (callback as the only argument)', async () => {
+      const binh = await connected(U.binh);
+      // Untyped on purpose: a client that sends no payload at all.
+      const raw = binh as unknown as {
+        emit(event: string, ...args: unknown[]): unknown;
+      };
+      const ack = (event: string, ...args: unknown[]) =>
+        new Promise<unknown>((resolve) => {
+          raw.emit(event, ...args, resolve);
+        });
+
+      await expect(ack('board:join')).resolves.toEqual({
+        ok: false,
+        error: { code: 'VALIDATION_ERROR', message: expect.any(String) },
+      });
+      await expect(ack('board:leave')).resolves.toEqual({ ok: true });
+      await expect(ack('board:join', undefined)).resolves.toMatchObject({
+        error: { code: 'VALIDATION_ERROR' },
+      });
+      await expect(ack('board:join', { boardId: B1 }, 'extra')).resolves.toEqual({ ok: true });
+    });
   });
 
   describe('broadcast (spec 9.3, 9.4)', () => {
