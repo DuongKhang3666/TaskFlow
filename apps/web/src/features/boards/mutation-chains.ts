@@ -1,11 +1,12 @@
 /**
  * Bookkeeping for optimistic board mutations, per entity (list / card / board id). React-free.
  *
- * 1. Ordering: requests that touch the same entity are sent one after another, so the server
- *    applies them in the order the user made them (two quick drags of one card, rename + move…).
+ * 1. Ordering: requests that touch the same entities (the moved card, its target list, its new
+ *    "after" card…) are sent one after another, so the server applies them in the order the user
+ *    made them: two quick drags never race into a spurious `409 POSITION_CONFLICT`.
  * 2. Pending creates (ADR-08): a list/card created with a client id can be renamed, moved or
  *    deleted before the server answers. Follow-up requests wait for that create; if it failed they
- *    reject with `CreateFailedError` (silent: the create already rolled back and showed a toast).
+ *    reject with `CreateFailedError` (no toast: the create already showed one).
  * 3. Chains: while several mutations of one entity are in flight, only the LATEST may roll the
  *    entity back or write the server value; otherwise an older answer would undo a newer
  *    optimistic change (flicker). If an older one failed, the board is re-synced from the server
@@ -28,13 +29,23 @@ const noop = () => undefined;
 // --- pending creates ----------------------------------------------------------------------------
 
 const pendingCreates = new Map<string, Promise<void>>();
-/** Ids whose create failed (client uuids, never reused): later requests for them are dropped. */
+/**
+ * Ids whose create failed (client uuids, never reused). Kept long enough for every follow-up that
+ * was queued behind the create to see it, then pruned.
+ */
 const failedCreates = new Set<string>();
+const FAILED_CREATE_TTL_MS = 60_000;
+
+/** True when `id` was created by this tab and the server rejected that create. */
+export function hasCreateFailed(id: string): boolean {
+  return failedCreates.has(id);
+}
 
 /** Registers the create request of `id`; returns `request` unchanged. */
 export function trackCreate<T>(id: string, request: Promise<T>): Promise<T> {
   const settled = request.then(noop, () => {
     failedCreates.add(id);
+    setTimeout(() => failedCreates.delete(id), FAILED_CREATE_TTL_MS);
     throw new CreateFailedError();
   });
   settled.catch(noop); // observed by waiters only; never an unhandled rejection
@@ -62,21 +73,30 @@ export async function waitForCreated(ids: ReadonlyArray<string | null | undefine
 const queues = new Map<string, Promise<void>>();
 
 /**
- * Runs `send` after every earlier request of `entityId` settled and every id in `dependsOn` has
- * been created. Do not list the entity itself in `dependsOn` for its own create request.
+ * Runs `send` after every earlier request of `entityId` AND of each `dependsOn` entity settled,
+ * and once every `dependsOn` entity has been created. The request then becomes the new tail of all
+ * those queues, so a later request on any of them waits for it too. Tails are read at call time,
+ * so waits always point to older requests (no cycles). For an entity's own create request, do
+ * not list the entity in `dependsOn`.
  */
 export function enqueue<T>(
   entityId: string,
   dependsOn: ReadonlyArray<string | null | undefined>,
   send: () => Promise<T>,
 ): Promise<T> {
-  const previous = queues.get(entityId) ?? Promise.resolve();
-  const run = previous.then(() => waitForCreated(dependsOn)).then(send);
+  const deps = dependsOn.filter((id): id is string => typeof id === 'string');
+  const involved = [...new Set([entityId, ...deps])];
+  const previous = Promise.all(involved.map((id) => queues.get(id)));
+  const run = previous.then(() => waitForCreated(deps)).then(send);
   const tail = run.then(noop, noop);
-  queues.set(entityId, tail);
+  for (const id of involved) {
+    queues.set(id, tail);
+  }
   void tail.then(() => {
-    if (queues.get(entityId) === tail) {
-      queues.delete(entityId);
+    for (const id of involved) {
+      if (queues.get(id) === tail) {
+        queues.delete(id);
+      }
     }
   });
   return run;
