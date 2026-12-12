@@ -7,11 +7,13 @@ import {
   appendPosition,
   findList,
   moveList,
+  OPTIMISTIC_TIMESTAMP,
   patchBoard,
   patchList,
   reinsertList,
   removeList,
   replaceBoard,
+  replaceList,
   upsertList,
 } from './board-cache';
 import { type BoardMutationVars, useBoardMutation } from './use-board-mutation';
@@ -46,7 +48,10 @@ export function useUpdateBoard(boardId: string) {
   });
 }
 
-/** DELETE /boards/:boardId. Not optimistic: the page navigates away on success. */
+/**
+ * DELETE /boards/:boardId. Not optimistic: the page navigates away on success, then drops the
+ * `['board', id]` query (after navigating, so the unmounting page does not refetch it).
+ */
 export function useDeleteBoard(boardId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -60,7 +65,6 @@ export function useDeleteBoard(boardId: string) {
           (boards) => boards?.filter((item) => item.id !== boardId),
         );
       }
-      queryClient.removeQueries({ queryKey: queryKeys.board(boardId) });
     },
   });
 }
@@ -79,17 +83,15 @@ export function useCreateList(boardId: string) {
     kind: 'create',
     entityId: ({ id }) => id,
     request: ({ id, title, mutationId }) => boardApi.createList(boardId, { id, title }, mutationId),
-    optimistic: (board, { id, title }) => {
-      const now = new Date().toISOString();
-      return upsertList(board, {
+    optimistic: (board, { id, title }) =>
+      upsertList(board, {
         id,
         boardId,
         title,
         position: appendPosition(board.lists),
-        createdAt: now,
-        updatedAt: now,
-      });
-    },
+        createdAt: OPTIMISTIC_TIMESTAMP,
+        updatedAt: OPTIMISTIC_TIMESTAMP,
+      }),
     rollback: (board, _snapshot, { id }) => removeList(board, id),
     commit: (board, list) => upsertList(board, list),
   });
@@ -112,7 +114,7 @@ export function useRenameList(boardId: string) {
       const previous = findList(snapshot, listId);
       return previous ? patchList(board, listId, { title: previous.title }) : board;
     },
-    commit: (board, list) => upsertList(board, list),
+    commit: (board, list) => replaceList(board, list),
   });
 }
 
@@ -135,7 +137,7 @@ export function useMoveList(boardId: string) {
       const previous = findList(snapshot, listId);
       return previous ? patchList(board, listId, { position: previous.position }) : board;
     },
-    commit: (board, list) => upsertList(board, list),
+    commit: (board, list) => replaceList(board, list),
   });
 }
 
@@ -152,5 +154,7 @@ export function useDeleteList(boardId: string) {
     request: ({ listId, mutationId }) => boardApi.deleteList(listId, mutationId),
     optimistic: (board, { listId }) => removeList(board, listId),
     rollback: (board, snapshot, { listId }) => reinsertList(board, snapshot, listId),
+    // Idempotent: a refetch that landed meanwhile may have brought the list back.
+    commit: (board, _data, { listId }) => removeList(board, listId),
   });
 }

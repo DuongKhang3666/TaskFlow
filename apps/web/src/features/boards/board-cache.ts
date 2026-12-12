@@ -17,9 +17,20 @@ import {
  * - Every function returns the SAME object when nothing changes, so React/Query see no update.
  * - Untouched lists/cards keep their identity, so memoised columns/cards do not re-render.
  * - Arrays are not kept sorted: views sort with `compareByPosition` (spec 6.4).
- * - Optimistic updates never touch `updatedAt`: the realtime rule "apply when
- *   `event.updatedAt >= cached.updatedAt`" must compare server clocks only (spec 5.6).
+ * - Optimistic updates never touch `updatedAt`, and optimistic creates use the epoch
+ *   (`OPTIMISTIC_TIMESTAMP`): the rule "apply when `incoming.updatedAt >= cached.updatedAt`"
+ *   (spec 5.6) then only ever compares server clocks, and any server value wins over a guess.
+ * - `upsert*` (insert or replace) is for creates only. Server answers to updates go through
+ *   `replace*`, which never resurrects an entity deleted meanwhile.
  */
+
+/** `createdAt`/`updatedAt` of an optimistic entity: older than any server timestamp. */
+export const OPTIMISTIC_TIMESTAMP = new Date(0).toISOString();
+
+/** ISO-8601 UTC strings of the same format compare correctly as strings. */
+function isNotOlder(incoming: { updatedAt: string }, cached: { updatedAt: string }): boolean {
+  return incoming.updatedAt >= cached.updatedAt;
+}
 
 type Positioned = { id: string; position: string };
 
@@ -90,8 +101,11 @@ export function patchBoard(
   return { ...board, board: next };
 }
 
+/** Server board answer; ignored when older than the cached one. */
 export function replaceBoard(board: BoardDetailDto, dto: BoardDto): BoardDetailDto {
-  return { ...board, board: dto };
+  return board.board.id === dto.id && board.board !== dto && isNotOlder(dto, board.board)
+    ? { ...board, board: dto }
+    : board;
 }
 
 // --- lists ---------------------------------------------------------------------------------------
@@ -108,6 +122,12 @@ export function upsertList(board: BoardDetailDto, list: ListDto): BoardDetailDto
   const lists = board.lists.slice();
   lists[index] = list;
   return { ...board, lists };
+}
+
+/** Server answer to a list update: no-op if the list is gone or the answer is older. */
+export function replaceList(board: BoardDetailDto, list: ListDto): BoardDetailDto {
+  const current = findList(board, list.id);
+  return current && isNotOlder(list, current) ? upsertList(board, list) : board;
 }
 
 export function patchList(
@@ -174,6 +194,17 @@ export function upsertCard(board: BoardDetailDto, card: CardSummaryDto): BoardDe
   return { ...board, cards };
 }
 
+/**
+ * Server answer to a card update/move: no-op if the card is gone, its (new) list is gone, or the
+ * answer is older than what the cache holds.
+ */
+export function replaceCard(board: BoardDetailDto, card: CardSummaryDto): BoardDetailDto {
+  const current = findCard(board, card.id);
+  return current && findList(board, card.listId) && isNotOlder(card, current)
+    ? upsertCard(board, card)
+    : board;
+}
+
 export function patchCard(
   board: BoardDetailDto,
   cardId: string,
@@ -221,6 +252,24 @@ export function moveCard(
 }
 
 // --- rollback of deletes (entity-scoped: other in-flight changes survive) -----------------------
+
+/**
+ * Undo of a card move: puts the card back where the snapshot had it. Re-inserts it when it
+ * vanished meanwhile (e.g. it was dropped into a new list whose create failed and was removed).
+ */
+export function restoreCardPlace(
+  board: BoardDetailDto,
+  snapshot: BoardDetailDto,
+  cardId: string,
+): BoardDetailDto {
+  const previous = findCard(snapshot, cardId);
+  if (!previous) {
+    return board;
+  }
+  return findCard(board, cardId)
+    ? patchCard(board, cardId, { listId: previous.listId, position: previous.position })
+    : reinsertCard(board, snapshot, cardId);
+}
 
 /** Re-inserts a deleted card from the snapshot (no-op if it is back already or its list is gone). */
 export function reinsertCard(

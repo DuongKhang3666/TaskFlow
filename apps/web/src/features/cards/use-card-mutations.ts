@@ -7,9 +7,12 @@ import {
   cardsOfList,
   findCard,
   moveCard,
+  OPTIMISTIC_TIMESTAMP,
   patchCard,
   reinsertCard,
   removeCard,
+  replaceCard,
+  restoreCardPlace,
   toCardSummary,
   upsertCard,
 } from '../boards/board-cache';
@@ -44,9 +47,8 @@ export function useCreateCard(boardId: string) {
     dependsOn: ({ listId }) => [listId],
     request: ({ id, listId, title, mutationId }) =>
       boardApi.createCard(listId, { id, title }, mutationId),
-    optimistic: (board, { id, listId, title, createdById }) => {
-      const now = new Date().toISOString();
-      return upsertCard(board, {
+    optimistic: (board, { id, listId, title, createdById }) =>
+      upsertCard(board, {
         id,
         boardId,
         listId,
@@ -60,10 +62,9 @@ export function useCreateCard(boardId: string) {
         attachmentCount: 0,
         hasDescription: false,
         createdById,
-        createdAt: now,
-        updatedAt: now,
-      });
-    },
+        createdAt: OPTIMISTIC_TIMESTAMP,
+        updatedAt: OPTIMISTIC_TIMESTAMP,
+      }),
     rollback: (board, _snapshot, { id }) => removeCard(board, id),
     commit: (board, card) => upsertCard(board, toCardSummary(card)),
     onFailed: ({ title, onFailed }) => onFailed?.(title),
@@ -88,7 +89,7 @@ export function useRenameCard(boardId: string) {
       const previous = findCard(snapshot, cardId);
       return previous ? patchCard(board, cardId, { title: previous.title }) : board;
     },
-    commit: (board, card) => upsertCard(board, toCardSummary(card)),
+    commit: (board, card) => replaceCard(board, toCardSummary(card)),
     onServerData: (card) => syncDetail(toCardSummary(card)),
   });
 }
@@ -111,13 +112,8 @@ export function useMoveCard(boardId: string) {
       boardApi.moveCard(cardId, { listId, afterCardId }, mutationId),
     optimistic: (board, { cardId, listId, afterCardId }) =>
       moveCard(board, cardId, listId, afterCardId),
-    rollback: (board, snapshot, { cardId }) => {
-      const previous = findCard(snapshot, cardId);
-      return previous
-        ? patchCard(board, cardId, { listId: previous.listId, position: previous.position })
-        : board;
-    },
-    commit: (board, card) => upsertCard(board, toCardSummary(card)),
+    rollback: (board, snapshot, { cardId }) => restoreCardPlace(board, snapshot, cardId),
+    commit: (board, card) => replaceCard(board, toCardSummary(card)),
     onServerData: (card) => syncDetail(toCardSummary(card)),
   });
 }
@@ -136,6 +132,8 @@ export function useDeleteCard(boardId: string) {
     request: ({ cardId, mutationId }) => boardApi.deleteCard(cardId, mutationId),
     optimistic: (board, { cardId }) => removeCard(board, cardId),
     rollback: (board, snapshot, { cardId }) => reinsertCard(board, snapshot, cardId),
+    // Idempotent: a refetch that landed meanwhile may have brought the card back.
+    commit: (board, _data, { cardId }) => removeCard(board, cardId),
     onServerData: (_data, { cardId }) => {
       queryClient.removeQueries({ queryKey: queryKeys.card(cardId) });
     },

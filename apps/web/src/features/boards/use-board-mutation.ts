@@ -1,5 +1,5 @@
 import { type BoardDetailDto, ErrorCode } from '@taskflow/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../components/ui/Toaster';
 import { isApiError } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
@@ -7,6 +7,7 @@ import {
   beginMutation,
   endMutation,
   enqueue,
+  hasCreateFailed,
   isCreateFailedError,
   trackCreate,
 } from './mutation-chains';
@@ -46,13 +47,43 @@ interface Context {
 const RESYNC_CODES: ReadonlySet<string> = new Set([
   ErrorCode.POSITION_CONFLICT,
   ErrorCode.NOT_FOUND,
+  ErrorCode.LIST_BOARD_MISMATCH,
 ]);
+
+const pendingResyncs = new Set<string>();
+
+/**
+ * Refetches the board once NO board mutation is in flight any more: refetching earlier would
+ * bring back server state that the still-running optimistic changes are about to replace
+ * (flicker). Several requests for the same board collapse into one refetch.
+ */
+export function requestBoardResync(queryClient: QueryClient, boardId: string): void {
+  if (pendingResyncs.has(boardId)) {
+    return;
+  }
+  pendingResyncs.add(boardId);
+  const boardKey = queryKeys.board(boardId);
+  const mutationCache = queryClient.getMutationCache();
+  let unsubscribe: (() => void) | null = null;
+  const tryRun = () => {
+    if (!pendingResyncs.has(boardId) || queryClient.isMutating({ mutationKey: boardKey }) > 0) {
+      return;
+    }
+    pendingResyncs.delete(boardId);
+    unsubscribe?.();
+    // Active board -> refetched now; inactive -> marked stale and refetched on next mount.
+    void queryClient.invalidateQueries({ queryKey: boardKey, exact: true });
+  };
+  unsubscribe = mutationCache.subscribe(tryRun);
+  // The mutation that asked is still "pending" while its callbacks run: check again right after.
+  setTimeout(tryRun, 0);
+}
 
 /**
  * The optimistic pattern of spec 5.5 / 6.4 for everything stored in `['board', boardId]`:
  * `onMutate` cancels board fetches, snapshots and applies the change; `onError` rolls the entity
- * back, toasts the error code and refetches on 409/404; `onSuccess` writes the server value.
- * There is no board invalidation after a success (no flicker).
+ * back, toasts the error code and refetches on 409/404/422 (deferred until no board mutation is
+ * in flight); `onSuccess` writes the server value. No board invalidation after a success.
  */
 export function useBoardMutation<TVars extends BoardMutationVars, TData>(
   config: BoardMutationConfig<TVars, TData>,
@@ -73,7 +104,7 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
   } = config;
   const boardKey = queryKeys.board(boardId);
 
-  const resync = () => void queryClient.invalidateQueries({ queryKey: boardKey, exact: true });
+  const resync = () => requestBoardResync(queryClient, boardId);
 
   return useMutation<TData, unknown, TVars, Context>({
     mutationKey: boardKey,
@@ -101,22 +132,35 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
       return { snapshot };
     },
     onError: (error, vars, context) => {
-      const outcome = endMutation(entityId(vars), vars.mutationId, true);
-      // The entity this depends on was never created: that create already toasted and rolled back.
-      const silent = isCreateFailedError(error);
+      const id = entityId(vars);
+      const outcome = endMutation(id, vars.mutationId, true);
       const snapshot = context?.snapshot;
-      const mayRollback = kind === 'create' || (!silent && (kind === 'delete' || outcome.isLatest));
+      // `CreateFailedError`: an entity this request waited for was never created; that create
+      // already toasted. If it was THIS entity, its create rollback removed it: nothing to undo.
+      const dependencyFailed = isCreateFailedError(error);
+      const ownCreateFailed = dependencyFailed && kind !== 'create' && hasCreateFailed(id);
+      const mayRollback =
+        kind === 'create' || (!ownCreateFailed && (kind === 'delete' || outcome.isLatest));
       if (snapshot && mayRollback) {
         queryClient.setQueryData<BoardDetailDto>(boardKey, (current) =>
           current ? rollback(current, snapshot, vars) : current,
         );
       }
-      if (silent) {
+      if (dependencyFailed) {
+        if (kind !== 'create' && !ownCreateFailed) {
+          resync();
+        }
         return;
       }
       toast.apiError(error);
       onFailed?.(vars);
-      if (outcome.needsResync || (isApiError(error) && RESYNC_CODES.has(error.code))) {
+      // A create that failed without a 4xx (network, 5xx) may still exist on the server.
+      const createMayExist = kind === 'create' && !(isApiError(error) && error.isClientError);
+      if (
+        outcome.needsResync ||
+        createMayExist ||
+        (isApiError(error) && RESYNC_CODES.has(error.code))
+      ) {
         resync();
       }
     },

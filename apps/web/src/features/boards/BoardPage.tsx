@@ -80,6 +80,7 @@ function BoardScreen({ boardId, data }: { boardId: string; data: BoardDetailDto 
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const user = useCurrentUser();
 
   const { myRole } = data;
@@ -163,7 +164,9 @@ function BoardScreen({ boardId, data }: { boardId: string; data: BoardDetailDto 
       throw error; // keeps the confirm dialog open
     }
     toast.success('board.deleted', { title: board.title });
-    void navigate(`/w/${board.workspaceId}`, { replace: true });
+    // Navigate first: dropping the query while this page is still mounted would refetch it (404).
+    await navigate(`/w/${board.workspaceId}`, { replace: true });
+    queryClient.removeQueries({ queryKey: queryKeys.board(boardId), exact: true });
   };
 
   return (
@@ -179,7 +182,9 @@ function BoardScreen({ boardId, data }: { boardId: string; data: BoardDetailDto 
       />
       <section
         aria-label={t('board.canvasLabel')}
-        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3"
+        data-board-canvas=""
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
       >
         {view.lists.length === 0 ? (
           <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
