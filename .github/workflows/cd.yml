@@ -1,0 +1,244 @@
+name: CD
+
+# Spec 12.8. After CI succeeds on main: publish images to GHCR, rehearse the deploy on the fake VPS
+# (same scripts/deploy.sh as a real server) and, only when vars.DEPLOY_TARGET == 'vps', deploy to the VPS.
+# Rollback / redeploy: run this workflow manually (workflow_dispatch) on main with image_tag = an older git SHA.
+# Trust (spec Q22): only successful `push` runs of CI from this very repository, or a manual run on main.
+# A fork PR whose branch is called `main` also matches `branches: [main]`, hence the explicit checks below.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Redeploy / roll back an already published image tag (git SHA). Leave empty to publish HEAD.'
+        required: false
+        default: ''
+        type: string
+
+# Never cancel a deploy that is already running.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    name: Resolve tag
+    runs-on: ubuntu-latest
+    # workflow_run fires for every CI run, including fork PRs: accept only a green push CI of this repository.
+    if: >-
+      ${{
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)
+      }}
+    outputs:
+      sha: ${{ steps.v.outputs.sha }}
+      tag: ${{ steps.v.outputs.tag }}
+      prefix: ${{ steps.v.outputs.prefix }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - id: v
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TAG: ${{ inputs.image_tag }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            sha="$RUN_SHA"; tag="$RUN_SHA"; publish=true
+          elif [ -n "$DISPATCH_TAG" ]; then
+            sha="$DISPATCH_SHA"; tag="$DISPATCH_TAG"; publish=false
+          else
+            sha="$DISPATCH_SHA"; tag="$DISPATCH_SHA"; publish=true
+          fi
+          if ! [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "invalid image tag: $tag" >&2; exit 1
+          fi
+          # GHCR image names must be lowercase.
+          prefix="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/taskflow"
+          {
+            echo "sha=$sha"
+            echo "tag=$tag"
+            echo "prefix=$prefix"
+            echo "publish=$publish"
+          } >>"$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish ${{ matrix.image }} to GHCR
+    needs: meta
+    if: ${{ needs.meta.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [api, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.sha }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/${{ matrix.image }}/Dockerfile
+          push: true
+          build-args: |
+            APP_VERSION=${{ needs.meta.outputs.tag }}
+          tags: |
+            ${{ needs.meta.outputs.prefix }}-${{ matrix.image }}:${{ needs.meta.outputs.tag }}
+            ${{ needs.meta.outputs.prefix }}-${{ matrix.image }}:latest
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy-rehearsal:
+    name: Deploy rehearsal on the fake VPS
+    needs: [meta, publish]
+    # `publish` is skipped when re-deploying an existing tag; any other outcome than success blocks the rehearsal.
+    if: ${{ !cancelled() && needs.meta.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.publish.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      IMAGE_PREFIX: ${{ needs.meta.outputs.prefix }}
+      # Set the repository variable SMOKE_HEALTH_ONLY=true while the API does not implement the whole scenario.
+      SMOKE_ARGS: ${{ vars.SMOKE_HEALTH_ONLY == 'true' && '--health-only' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 (smoke.sh parses JSON with node)
+        with:
+          node-version: '24'
+      - name: Start the fake VPS
+        run: |
+          set -euo pipefail
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/fake_vps_key"
+          DEPLOY_PUBLIC_KEY="$(cat "$RUNNER_TEMP/fake_vps_key.pub")" \
+            docker compose -f infra/fake-vps/docker-compose.yml up -d --build --wait
+      - name: Deploy through SSH (images are pulled from GHCR)
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp infra/fake-vps/.env.ci "$RUNNER_TEMP/server.env"
+          sed -i "s#^IMAGE_PREFIX=.*#IMAGE_PREFIX=$IMAGE_PREFIX#" "$RUNNER_TEMP/server.env"
+          scripts/deploy.sh --host localhost --port 2222 --user deploy --key "$RUNNER_TEMP/fake_vps_key" \
+            --tag "$TAG" --env-file "$RUNNER_TEMP/server.env" --seed
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086 # SMOKE_ARGS is empty or a single known flag
+          scripts/smoke.sh https://localhost:8443 $SMOKE_ARGS | tee "$RUNNER_TEMP/smoke.log"
+      - name: Job summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "### Deploy rehearsal (fake VPS)"
+            echo "- Deployed tag: \`$TAG\`"
+            echo "- Images: \`$IMAGE_PREFIX-api\`, \`$IMAGE_PREFIX-web\`"
+            echo "- Job status: \`${{ job.status }}\`"
+            if [ -f "$RUNNER_TEMP/smoke.log" ]; then
+              echo "- Smoke test output:"
+              echo '```'
+              cat "$RUNNER_TEMP/smoke.log"
+              echo '```'
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
+      - name: Collect logs
+        if: ${{ failure() }}
+        run: |
+          docker exec taskflow-fake-vps docker compose -f /opt/taskflow/docker-compose.prod.yml logs --no-color \
+            >"$RUNNER_TEMP/compose.log" 2>&1 || true
+          docker logs taskflow-fake-vps >"$RUNNER_TEMP/fake-vps.log" 2>&1 || true
+      - name: Upload logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-logs
+          path: |
+            ${{ runner.temp }}/compose.log
+            ${{ runner.temp }}/fake-vps.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Tear down the fake VPS
+        if: ${{ always() }}
+        run: docker compose -f infra/fake-vps/docker-compose.yml down -v
+
+  deploy-vps:
+    name: Deploy to the VPS
+    needs: [meta, deploy-rehearsal]
+    # Written now, switched on later with the repository variable DEPLOY_TARGET=vps (spec 12.9).
+    # `publish` is skipped on a tag redeploy, so the implicit success() would skip this job too: state it explicitly.
+    if: ${{ !cancelled() && needs.meta.result == 'success' && needs.deploy-rehearsal.result == 'success' && vars.DEPLOY_TARGET == 'vps' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      IMAGE_PREFIX: ${{ needs.meta.outputs.prefix }}
+      PROD_DOMAIN: ${{ vars.PROD_DOMAIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Deploy
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_ENV_FILE: ${{ secrets.VPS_ENV_FILE }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$VPS_SSH_KEY" >"$RUNNER_TEMP/vps_key"
+          printf '%s\n' "$VPS_ENV_FILE" >"$RUNNER_TEMP/vps.env"
+          # Host key verified by a human once (ssh-keyscan + fingerprint check); never trust on first use.
+          printf '%s\n' "$VPS_KNOWN_HOSTS" >"$RUNNER_TEMP/known_hosts"
+          scripts/deploy.sh --host "$VPS_HOST" --port "${VPS_SSH_PORT:-22}" --user "$VPS_USER" \
+            --key "$RUNNER_TEMP/vps_key" --known-hosts "$RUNNER_TEMP/known_hosts" --tag "$TAG" --env-file "$RUNNER_TEMP/vps.env" \
+            --health-url "https://$PROD_DOMAIN/api/v1/health"
+          rm -f "$RUNNER_TEMP/vps_key" "$RUNNER_TEMP/vps.env" "$RUNNER_TEMP/known_hosts"
+      - name: Smoke test
+        run: scripts/smoke.sh "https://$PROD_DOMAIN"
+      - name: Job summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "### Deploy to VPS"
+            echo "- Deployed tag: \`$TAG\`"
+            echo "- Domain: \`$PROD_DOMAIN\`"
+            echo "- Job status: \`${{ job.status }}\`"
+          } >>"$GITHUB_STEP_SUMMARY"

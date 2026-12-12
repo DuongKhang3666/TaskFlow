@@ -1,0 +1,41 @@
+# Caddy serves the SPA, terminates HTTPS and reverse-proxies the API on the same origin (ADR-05).
+# DOMAIN=localhost -> Caddy issues certificates from its internal CA; a real domain -> Let's Encrypt.
+# Caddy matches the site by hostname only, so DOMAIN=localhost is also right behind published
+# ports such as 8443 (fake VPS).
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# REST + Swagger UI (/api/docs). These responses carry the API's own helmet() headers, so the
+	# SPA CSP below is deliberately not applied here: Swagger UI is served by the API.
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle /socket.io/* {
+		reverse_proxy api:3000
+	}
+
+	# Hashed build output: immutable. A missing file is a real 404, never index.html.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# SPA: static files with a fallback to index.html for client-side routes (always revalidated).
+	handle {
+		root * /srv
+		header Content-Security-Policy "default-src 'self'; img-src 'self' https://res.cloudinary.com https://lh3.googleusercontent.com data:; connect-src 'self'; style-src 'self' 'unsafe-inline'"
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

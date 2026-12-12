@@ -1,0 +1,72 @@
+# Production-like stack shared by local-prod, the fake VPS and a real VPS (spec 12.3): only the env file differs.
+#   local-prod:  docker compose -f docker-compose.prod.yml --env-file .env.demo up -d
+#   server:      /opt/taskflow/.env (written by scripts/deploy.sh), compose reads it automatically.
+#
+# API_ENV_FILE selects the file injected into the api container (see env_file below). It defaults to
+# `.env` (servers); .env.demo sets API_ENV_FILE=.env.demo so the three documented commands work as is.
+name: taskflow-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  web: # Caddy: HTTPS + static SPA + reverse proxy
+    image: ${IMAGE_PREFIX}-web:${IMAGE_TAG}
+    restart: unless-stopped
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+      - '${HTTPS_PORT:-443}:443/udp'
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+  api:
+    image: ${IMAGE_PREFIX}-api:${IMAGE_TAG}
+    restart: unless-stopped
+    env_file: ${API_ENV_FILE:-.env}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    expose:
+      - '3000'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/api/v1/health']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  postgres: # never published on the host
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

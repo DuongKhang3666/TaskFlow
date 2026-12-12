@@ -1,0 +1,9 @@
+# Keeps the SHA-pinned GitHub Actions up to date (the `# vX.Y.Z` comment is updated together with the SHA).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(ci)'

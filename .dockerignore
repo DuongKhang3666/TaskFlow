@@ -1,0 +1,26 @@
+# Build context = repository root (spec 12.4). Keep it small and free of secrets.
+.git
+.github
+.claude
+.vscode
+.idea
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+apps/api/src/generated
+
+# Env files never enter an image (the demo env file is only read by compose on the host).
+**/.env
+**/.env.*
+!.env.demo
+
+# Not needed to build either image.
+docs
+**/*.md
+scripts
+infra
+docker
+docker-compose*.yml
+caddy-root.crt
