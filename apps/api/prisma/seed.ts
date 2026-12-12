@@ -1,24 +1,504 @@
 /**
- * Demo seed (spec 4.9, A14). Owner: qa-docs (WP 1.8 / 3.4).
- * Compiled to dist/prisma/seed.js so the same file runs in dev (`pnpm --filter @taskflow/api db:seed`)
+ * Demo seed (spec 4.9 US-DEMO-01, A14). Owner: qa-docs.
+ * Compiled to dist/prisma/seed.js so the same file runs in dev (`pnpm api db:seed`)
  * and in the Docker image (`node dist/prisma/seed.js`).
+ *
+ * Idempotent: every run deletes the previous demo data (users `*@taskflow.test` and the
+ * "TaskFlow Demo" workspace they belong to) and recreates it. Nothing else is touched.
+ * Refuses to run with NODE_ENV=production unless DEMO_MODE=true.
+ * Seed texts are intentionally not translated (spec 4.9 AC4).
  */
 import { existsSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../src/generated/prisma/client';
+import { generateKeyAfter } from '@taskflow/shared';
+import { PasswordService } from '../src/auth/password.service';
+import {
+  type BoardColor,
+  type LabelColor,
+  PrismaClient,
+  type WorkspaceRole,
+} from '../src/generated/prisma/client';
+
+const DEMO_DOMAIN = '@taskflow.test';
+const WORKSPACE_NAME = 'TaskFlow Demo';
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+type UserKey = 'an' | 'binh' | 'chi' | 'dung';
+
+interface DemoUser {
+  key: UserKey;
+  name: string;
+  role: WorkspaceRole;
+  locale: 'vi' | 'en';
+}
+
+const USERS: DemoUser[] = [
+  { key: 'an', name: 'Nguyen Van An', role: 'OWNER', locale: 'vi' },
+  { key: 'binh', name: 'Tran Thi Binh', role: 'MEMBER', locale: 'vi' },
+  { key: 'chi', name: 'Chi Le', role: 'ADMIN', locale: 'en' },
+  { key: 'dung', name: 'Dung Pham', role: 'MEMBER', locale: 'en' },
+];
+
+interface CardSeed {
+  list: string;
+  title: string;
+  by: UserKey;
+  description?: string;
+  labels?: string[];
+  assignees?: UserKey[];
+  /** Due date relative to the seed time, in hours (negative = overdue). */
+  dueInHours?: number;
+  done?: boolean;
+  comments?: [UserKey, string][];
+}
+
+interface BoardSeed {
+  title: string;
+  color: BoardColor;
+  by: UserKey;
+  labels: [string, LabelColor][];
+  lists: string[];
+  cards: CardSeed[];
+}
+
+const BOARDS: BoardSeed[] = [
+  {
+    title: 'Sprint 12 - Web',
+    color: 'BLUE',
+    by: 'an',
+    labels: [
+      ['Bug', 'RED'],
+      ['Feature', 'GREEN'],
+      ['Design', 'PURPLE'],
+      ['Urgent', 'ORANGE'],
+      ['Docs', 'SKY'],
+      ['Tech debt', 'GRAY'],
+    ],
+    lists: ['Backlog', 'Todo', 'Doing', 'Review', 'Done'],
+    cards: [
+      { list: 'Backlog', title: 'Dark mode', by: 'an', labels: ['Feature', 'Design'] },
+      { list: 'Backlog', title: 'Keyboard shortcuts cheat sheet', by: 'chi', labels: ['Docs'] },
+      {
+        list: 'Backlog',
+        title: 'Migrate to React Router data APIs',
+        by: 'an',
+        labels: ['Tech debt'],
+        description: 'Move route loaders out of components. Not urgent, but blocks the SSR spike.',
+      },
+      {
+        list: 'Backlog',
+        title: 'Export board as CSV',
+        by: 'binh',
+        labels: ['Feature'],
+        dueInHours: 21 * 24,
+      },
+      {
+        list: 'Todo',
+        title: 'Login page',
+        by: 'an',
+        labels: ['Feature', 'Design'],
+        assignees: ['binh'],
+        dueInHours: 3 * 24,
+        description: 'Email + password form, Google button, link to the registration page.',
+      },
+      {
+        list: 'Todo',
+        title: 'Fix avatar upload on Safari',
+        by: 'chi',
+        labels: ['Bug'],
+        assignees: ['dung'],
+        dueInHours: -2 * 24,
+        comments: [
+          ['dung', 'Reproduced on Safari 17: the file input never fires change.'],
+          ['chi', 'Probably the accept attribute. Try without the wildcard.'],
+        ],
+      },
+      {
+        list: 'Todo',
+        title: 'Empty state for boards',
+        by: 'binh',
+        labels: ['Design'],
+        assignees: ['binh', 'chi'],
+      },
+      {
+        list: 'Todo',
+        title: 'Rate limit message in the login form',
+        by: 'an',
+        labels: ['Feature'],
+        dueInHours: 6,
+      },
+      {
+        list: 'Doing',
+        title: 'Card detail modal',
+        by: 'an',
+        labels: ['Feature', 'Urgent'],
+        assignees: ['an', 'binh'],
+        dueInHours: 20,
+        description: 'Title, description, due date, labels, assignees, comments, attachments.',
+        comments: [
+          ['an', 'Layout is in Figma, I added the link to the board description.'],
+          ['binh', 'Started with the header and the description editor.'],
+          ['an', 'Remember the modal must stay open when the language changes.'],
+        ],
+      },
+      {
+        list: 'Doing',
+        title: 'Realtime reconnect banner',
+        by: 'chi',
+        labels: ['Feature'],
+        assignees: ['dung'],
+        dueInHours: 5 * 24,
+        comments: [['dung', 'Refetching the board after reconnect works, banner copy is missing.']],
+      },
+      {
+        list: 'Doing',
+        title: 'Cloudinary signed uploads',
+        by: 'an',
+        labels: ['Tech debt'],
+        assignees: ['chi'],
+        dueInHours: -24,
+      },
+      {
+        list: 'Review',
+        title: 'Drag and drop between lists',
+        by: 'an',
+        labels: ['Feature'],
+        assignees: ['binh'],
+        dueInHours: 2 * 24,
+        description: 'dnd-kit with optimistic update and rollback on 409.',
+        comments: [
+          ['chi', 'Touch sensor delay feels right at 200 ms.'],
+          ['an', 'Approved, waiting for the e2e run.'],
+        ],
+      },
+      {
+        list: 'Review',
+        title: 'Notification bell badge',
+        by: 'dung',
+        labels: ['Feature', 'Design'],
+        assignees: ['dung', 'an'],
+      },
+      {
+        list: 'Done',
+        title: 'Project scaffold and CI',
+        by: 'an',
+        labels: ['Tech debt'],
+        assignees: ['an'],
+        done: true,
+        dueInHours: -10 * 24,
+      },
+      {
+        list: 'Done',
+        title: 'Auth with refresh token rotation',
+        by: 'an',
+        labels: ['Feature'],
+        assignees: ['an', 'chi'],
+        done: true,
+        dueInHours: -7 * 24,
+        comments: [['chi', 'Reuse detection verified with the e2e suite.']],
+      },
+      {
+        list: 'Done',
+        title: 'Workspace invitations',
+        by: 'chi',
+        labels: ['Feature'],
+        assignees: ['chi'],
+        done: true,
+        dueInHours: -5 * 24,
+      },
+      {
+        list: 'Done',
+        title: 'Fix 500 on duplicate label',
+        by: 'binh',
+        labels: ['Bug'],
+        assignees: ['binh'],
+        done: true,
+      },
+      {
+        list: 'Done',
+        title: 'README first draft',
+        by: 'an',
+        labels: ['Docs'],
+        done: true,
+        description: 'Pitch, architecture diagram and the one-command demo.',
+      },
+    ],
+  },
+  {
+    title: 'Marketing Q4',
+    color: 'PURPLE',
+    by: 'chi',
+    labels: [
+      ['Social', 'SKY'],
+      ['Blog', 'BLUE'],
+      ['Email', 'YELLOW'],
+      ['Launch', 'RED'],
+      ['Budget', 'GREEN'],
+    ],
+    lists: ['Ideas', 'Planned', 'In progress', 'Published'],
+    cards: [
+      { list: 'Ideas', title: 'Customer story video', by: 'chi', labels: ['Social'] },
+      { list: 'Ideas', title: 'Webinar: planning with boards', by: 'dung', labels: ['Launch'] },
+      {
+        list: 'Ideas',
+        title: 'Referral programme',
+        by: 'an',
+        labels: ['Budget'],
+        description: 'Give one month free for every accepted invitation.',
+      },
+      {
+        list: 'Planned',
+        title: 'Black Friday campaign',
+        by: 'chi',
+        labels: ['Launch', 'Email'],
+        assignees: ['chi', 'dung'],
+        dueInHours: 10 * 24,
+        description: 'Landing page, three emails and a social countdown.',
+        comments: [
+          ['chi', 'Budget approved by An.'],
+          ['dung', 'I will draft the email sequence this week.'],
+        ],
+      },
+      {
+        list: 'Planned',
+        title: 'Newsletter December',
+        by: 'dung',
+        labels: ['Email'],
+        assignees: ['dung'],
+        dueInHours: 30,
+      },
+      {
+        list: 'Planned',
+        title: 'Ad budget review',
+        by: 'an',
+        labels: ['Budget'],
+        assignees: ['an'],
+        dueInHours: -3 * 24,
+      },
+      {
+        list: 'In progress',
+        title: 'Blog: how we built TaskFlow',
+        by: 'chi',
+        labels: ['Blog'],
+        assignees: ['chi', 'binh'],
+        dueInHours: 4 * 24,
+        comments: [['binh', 'I can write the real-time section.']],
+      },
+      {
+        list: 'In progress',
+        title: 'Product Hunt assets',
+        by: 'dung',
+        labels: ['Launch', 'Social'],
+        assignees: ['dung'],
+        dueInHours: 18,
+      },
+      {
+        list: 'In progress',
+        title: 'Update screenshots',
+        by: 'binh',
+        labels: ['Launch'],
+        assignees: ['binh'],
+      },
+      {
+        list: 'Published',
+        title: 'Announcement post',
+        by: 'chi',
+        labels: ['Blog', 'Social'],
+        assignees: ['chi'],
+        done: true,
+        dueInHours: -12 * 24,
+      },
+      {
+        list: 'Published',
+        title: 'Welcome email',
+        by: 'dung',
+        labels: ['Email'],
+        assignees: ['dung'],
+        done: true,
+        dueInHours: -8 * 24,
+        comments: [['an', 'Open rate 62%, nice.']],
+      },
+      {
+        list: 'Published',
+        title: 'Logo refresh',
+        by: 'an',
+        labels: ['Launch'],
+        done: true,
+      },
+    ],
+  },
+];
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`${name} is required`);
+  }
+  return value;
+}
 
 async function main(): Promise<void> {
   if (existsSync('.env')) {
     process.loadEnvFile('.env');
   }
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error('DATABASE_URL is required');
+  if (process.env.NODE_ENV === 'production' && process.env.DEMO_MODE !== 'true') {
+    throw new Error('Refusing to seed demo data: NODE_ENV=production requires DEMO_MODE=true');
   }
+  const connectionString = requireEnv('DATABASE_URL');
+  const password = requireEnv('SEED_DEMO_PASSWORD');
+  const demoOwnerEmail = (process.env.DEMO_USER_EMAIL ?? `an${DEMO_DOMAIN}`).toLowerCase();
+  if (!demoOwnerEmail.endsWith(DEMO_DOMAIN)) {
+    throw new Error(`DEMO_USER_EMAIL must end with ${DEMO_DOMAIN} to be seeded and reset safely`);
+  }
+
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   try {
-    await prisma.$queryRaw`SELECT 1`;
-    console.log('Seed: nothing to do yet (demo data arrives in WP 1.8).');
+    const passwordHash = await new PasswordService().hash(password);
+    const now = Date.now();
+    const email = (key: UserKey): string =>
+      key === 'an' ? demoOwnerEmail : `${key}${DEMO_DOMAIN}`;
+
+    const counts = await prisma.$transaction(
+      async (tx) => {
+        // Reset: workspaces the demo users belong to first (their boards cascade), then the users.
+        await tx.workspace.deleteMany({
+          where: {
+            name: WORKSPACE_NAME,
+            members: { some: { user: { email: { endsWith: DEMO_DOMAIN } } } },
+          },
+        });
+        await tx.user.deleteMany({ where: { email: { endsWith: DEMO_DOMAIN } } });
+
+        const ids = {} as Record<UserKey, string>;
+        for (const user of USERS) {
+          const created = await tx.user.create({
+            data: {
+              email: email(user.key),
+              name: user.name,
+              passwordHash,
+              locale: user.locale,
+              emailVerifiedAt: new Date(now),
+            },
+            select: { id: true },
+          });
+          ids[user.key] = created.id;
+        }
+
+        const workspace = await tx.workspace.create({
+          data: {
+            name: WORKSPACE_NAME,
+            description: 'Demo data for TaskFlow. Safe to reset by running the seed again.',
+            members: {
+              create: USERS.map((user) => ({ userId: ids[user.key], role: user.role })),
+            },
+          },
+          select: { id: true },
+        });
+
+        const counts = { boards: 0, lists: 0, cards: 0, labels: 0, comments: 0 };
+        for (const boardSeed of BOARDS) {
+          const board = await tx.board.create({
+            data: {
+              workspaceId: workspace.id,
+              title: boardSeed.title,
+              color: boardSeed.color,
+              createdById: ids[boardSeed.by],
+            },
+            select: { id: true },
+          });
+          counts.boards += 1;
+
+          const labelIds = new Map<string, string>();
+          for (const [name, color] of boardSeed.labels) {
+            const label = await tx.label.create({
+              data: { boardId: board.id, name, color },
+              select: { id: true },
+            });
+            labelIds.set(name, label.id);
+            counts.labels += 1;
+          }
+
+          const listIds = new Map<string, string>();
+          let listPosition: string | null = null;
+          for (const title of boardSeed.lists) {
+            listPosition = generateKeyAfter(listPosition);
+            const list = await tx.list.create({
+              data: { boardId: board.id, title, position: listPosition },
+              select: { id: true },
+            });
+            listIds.set(title, list.id);
+            counts.lists += 1;
+          }
+
+          const lastPosition = new Map<string, string>();
+          for (const card of boardSeed.cards) {
+            const listId = listIds.get(card.list);
+            if (!listId) {
+              throw new Error(`Unknown list "${card.list}" on board "${boardSeed.title}"`);
+            }
+            const position = generateKeyAfter(lastPosition.get(listId) ?? null);
+            lastPosition.set(listId, position);
+            const dueAt =
+              card.dueInHours === undefined ? null : new Date(now + card.dueInHours * HOUR);
+            const created = await tx.card.create({
+              data: {
+                boardId: board.id,
+                listId,
+                title: card.title,
+                description: card.description ?? null,
+                position,
+                dueAt,
+                completedAt: card.done ? new Date(now - 2 * DAY) : null,
+                createdById: ids[card.by],
+                assignees: {
+                  create: (card.assignees ?? []).map((key) => ({
+                    userId: ids[key],
+                    assignedById: ids[card.by],
+                  })),
+                },
+                labels: {
+                  create: (card.labels ?? []).map((name) => {
+                    const labelId = labelIds.get(name);
+                    if (!labelId) {
+                      throw new Error(`Unknown label "${name}" on board "${boardSeed.title}"`);
+                    }
+                    return { labelId };
+                  }),
+                },
+              },
+              select: { id: true },
+            });
+            counts.cards += 1;
+
+            // Comments are spaced one hour apart so their order is stable.
+            let minutesAgo = (card.comments?.length ?? 0) * 60;
+            for (const [author, body] of card.comments ?? []) {
+              await tx.comment.create({
+                data: {
+                  cardId: created.id,
+                  authorId: ids[author],
+                  body,
+                  createdAt: new Date(now - minutesAgo * 60_000),
+                },
+              });
+              minutesAgo -= 60;
+              counts.comments += 1;
+            }
+          }
+        }
+        return { users: USERS.length, ...counts };
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+
+    console.log(
+      `Seed done: workspace "${WORKSPACE_NAME}" with ${counts.users} users, ${counts.boards} boards, ` +
+        `${counts.lists} lists, ${counts.cards} cards, ${counts.labels} labels, ${counts.comments} comments.`,
+    );
+    console.log(
+      `Sign in as ${email('an')} (OWNER), ${email('chi')} (ADMIN), ${email('binh')} or ${email('dung')} (MEMBER) with SEED_DEMO_PASSWORD.`,
+    );
   } finally {
     await prisma.$disconnect();
   }
