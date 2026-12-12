@@ -18,6 +18,7 @@ Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 ## Nhật ký
 
 ### 2026-12-12 — WP 0.1 / 0.2 / phần lõi 0.3 + 0.4 — scaffold (Lead)
+
 - Branch: `main` · commit `chore: scaffold` (commit đầu tiên của repo)
 - Đã làm:
   - Monorepo pnpm (`apps/api`, `apps/web`, `packages/shared`), `tsconfig.base.json`, ESLint 9 flat config (gồm `react/jsx-no-literals`, `no-console`, `no-explicit-any`), Prettier, `.editorconfig`, `.gitattributes` (LF), `.env.example`, `.env.demo`, `docker-compose.yml` dev + `docker/postgres/init.sql`.

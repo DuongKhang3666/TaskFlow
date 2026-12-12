@@ -591,6 +591,7 @@ Chi tiết:
 - Refresh token là chuỗi ngẫu nhiên 32 byte (base64url) — **opaque**, không phải JWT. DB chỉ lưu `sha256` của nó.
 - Thời hạn tuyệt đối của family không quá `REFRESH_TOKEN_TTL_DAYS` kể từ lần refresh gần nhất (sliding). Dọn rác: xoá bản ghi `expiresAt < now - 7 ngày` khi app khởi động và mỗi 24h (cùng scheduler ở 5.7).
 - Race condition 2 tab cùng refresh: tab thua sẽ gửi token vừa bị rotate → bị coi là reuse. Giảm thiểu: **grace period 10 giây** — nếu token đã bị revoke nhưng `revokedAt > now - 10s` và có `replacedById`, server trả `401 REFRESH_TOKEN_ROTATED` (không revoke family, không xoá cookie); client nhận lỗi này sẽ thử lại `/auth/refresh` một lần sau 500 ms (cookie lúc đó đã là token mới do tab kia nhận). Ngoài ra web dùng `BroadcastChannel('tf-auth')` để tab đã refresh thông báo cho các tab khác.
+- Token bị revoke **không có** `replacedById` (logout, thu hồi phiên khi liên kết Google) → `401 REFRESH_TOKEN_INVALID` (không phải REUSED); chỉ token đã bị rotate (có `replacedById`) quá grace period mới bị coi là reuse. (Q18)
 
 ### 5.4. Mời thành viên
 
@@ -1571,8 +1572,8 @@ interface Paginated<T> { items: T[]; nextCursor: string | null }
 | POST | `/auth/register` | Public, rate limit 5/phút/IP | `registerSchema` `{ name, email, password, locale? }` | `201 AuthResponse` + cookie | `409 EMAIL_TAKEN` |
 | POST | `/auth/demo-login` | Public, chỉ khi `DEMO_MODE=true`, 20/phút/IP | — | `200 AuthResponse` + cookie (user `DEMO_USER_EMAIL`) | `404 NOT_FOUND` (khi tắt demo hoặc chưa seed) |
 | POST | `/auth/login` | Public, 10/phút/IP | `loginSchema` `{ email, password }` | `200 AuthResponse` + cookie | `401 INVALID_CREDENTIALS` |
-| POST | `/auth/refresh` | Public (cookie `tf_refresh`), 30/phút/IP | — | `200 AuthResponse` + cookie mới | `401 REFRESH_TOKEN_INVALID`, `401 REFRESH_TOKEN_ROTATED`, `401 REFRESH_TOKEN_REUSED` |
-| POST | `/auth/logout` | Public (cookie) | — | `204` + xoá cookie | — (idempotent) |
+| POST | `/auth/refresh` | Public (cookie `tf_refresh`), 30/phút/IP | — | `200 AuthResponse` + cookie mới | `401 REFRESH_TOKEN_INVALID`, `401 REFRESH_TOKEN_ROTATED`, `401 REFRESH_TOKEN_REUSED`, `403 FORBIDDEN` (Origin thiếu/không thuộc `CORS_ORIGINS`) |
+| POST | `/auth/logout` | Public (cookie) | — | `204` + xoá cookie | `403 FORBIDDEN` (Origin thiếu/không thuộc `CORS_ORIGINS`); còn lại idempotent |
 | GET | `/auth/google` | Public | — | `302` → Google; `302` → `${WEB_URL}/login?error=OAUTH_DISABLED` khi chưa cấu hình Google | — |
 | GET | `/auth/google/callback` | Public | `code`, `state` (query) | `302` → `${WEB_URL}/auth/callback` hoặc `${WEB_URL}/login?error=OAUTH_FAILED\|OAUTH_EMAIL_UNVERIFIED` | (qua redirect) |
 | GET | `/users/me` | User | — | `200 UserDto` | — |
@@ -2406,3 +2407,4 @@ Không còn câu hỏi mở (2026-12-12). Câu hỏi mới phát sinh khi code �
 | Q15 | Chốt phiên bản cụ thể (A2) | NestJS **11** (không dùng 12), TypeScript **5.9**, ESLint **9**, Prisma **7.10** (generator `prisma-client`, CJS, `@prisma/adapter-pg`, `prisma.config.ts`), React 19, React Router 8, Vite 8, Tailwind 4, Jest 30 | Nest 12 chỉ có ESM → xung đột Jest/ts-jest (CJS); TS 7 chưa được ts-jest/typescript-eslint hỗ trợ; `eslint-plugin-react` (rule `jsx-no-literals`) chưa hỗ trợ ESLint 10 |
 | Q16 | `RequestIdInterceptor`/`LoggingInterceptor` (6.2, 10.4) | Làm bằng **Express middleware** (`common/interceptors/request-id.middleware.ts`, `request-logger.middleware.ts`), đăng ký trong `app.setup.ts` | Guard chạy trước interceptor: request bị JwtAuthGuard từ chối vẫn phải có `requestId` và được log |
 | Q17 | Dev compose tên file | Giữ `docker-compose.yml` như mục 12.2 | Thống nhất với lệnh `docker compose up -d` trong tài liệu |
+| Q18 | Refresh/logout: Origin sai và token bị revoke không có successor | Origin thiếu/lạ → `403 FORBIDDEN`; token revoke bởi logout → `401 REFRESH_TOKEN_INVALID` | S4 không nêu mã lỗi; US-AUTH-04 AC2 yêu cầu INVALID sau logout |
