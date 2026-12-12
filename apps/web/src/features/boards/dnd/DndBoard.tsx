@@ -1,4 +1,5 @@
 import {
+  type CollisionDetection,
   DndContext,
   type DragEndEvent,
   type DragOverEvent,
@@ -8,7 +9,7 @@ import {
 } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import type { BoardDetailDto } from '@taskflow/shared';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../../i18n/I18nProvider';
 import { CardDragPreview } from '../../cards/CardItem';
 import { moveCard as moveCardInCache, moveList as moveListInCache } from '../board-cache';
@@ -76,6 +77,32 @@ export function DndBoard({
   const sensors = useBoardSensors();
   const [drag, setDrag] = useState<DragState>(IDLE);
 
+  // Anti-oscillation (dnd-kit multiple-containers recipe): right after a card jumps to another
+  // list the DOM has not caught up yet and collisions can flip back and forth between lists.
+  const lastOverId = useRef<UniqueIdentifier | null>(null);
+  const recentlyMovedToNewContainer = useRef(false);
+  const collisionDetection = useCallback<CollisionDetection>((args) => {
+    const hits = boardCollisionDetection(args);
+    if (dragData(args.active)?.type !== 'card') {
+      return hits;
+    }
+    const first = hits[0];
+    if (first) {
+      lastOverId.current = first.id;
+      return hits;
+    }
+    if (recentlyMovedToNewContainer.current) {
+      lastOverId.current = args.active.id;
+    }
+    return lastOverId.current !== null ? [{ id: lastOverId.current }] : [];
+  }, []);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      recentlyMovedToNewContainer.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drag.cardOrder]);
+
   const previewOn = drag.active !== null || (drag.heldData !== null && drag.heldData === data);
   const lists = useMemo(
     () => (previewOn && drag.listOrder ? applyListOrder(view.lists, drag.listOrder) : view.lists),
@@ -96,6 +123,8 @@ export function DndBoard({
   }, [t, view.lists]);
 
   const onDragStart = ({ active }: DragStartEvent) => {
+    lastOverId.current = null;
+    recentlyMovedToNewContainer.current = false;
     const info = dragData(active);
     const id = asId(active.id);
     if (!info) {
@@ -129,7 +158,11 @@ export function DndBoard({
     const placeAfter =
       overInfo?.type === 'card' &&
       translated !== null &&
-      translated.top > over.rect.top + over.rect.height / 2;
+      translated.top + translated.height / 2 > over.rect.top + over.rect.height / 2;
+    const order = drag.cardOrder;
+    if (order && findContainer(order, asId(active.id)) !== findContainer(order, asId(over.id))) {
+      recentlyMovedToNewContainer.current = true;
+    }
     // Functional update: several drag-over events can fire before the next render.
     setDrag((current) => {
       if (!current.cardOrder) {
@@ -201,7 +234,7 @@ export function DndBoard({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={boardCollisionDetection}
+      collisionDetection={collisionDetection}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}

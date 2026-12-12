@@ -19,13 +19,17 @@ import {
   TextIcon,
   TrashIcon,
 } from '../boards/icons';
+import { focusAfterCardRemoval } from '../boards/focus';
 import { useNow } from '../boards/now-context';
+import { usePluralKey } from '../boards/plural';
 import { TitleEditor } from '../boards/TitleEditor';
 import type { BoardActions, BoardLookups } from '../boards/types';
 import { dueStatus, type DueStatus } from './due-status';
 
 const cardTitleSchema = createCardSchema.pick({ title: true });
 const MAX_AVATARS = 3;
+const COMMENT_KEYS = { one: 'card.commentsOne', other: 'card.commentsOther' } as const;
+const ATTACHMENT_KEYS = { one: 'card.attachmentsOne', other: 'card.attachmentsOther' } as const;
 
 const DUE_BADGE: Record<DueStatus, { tone: BadgeTone; key: MessageKey }> = {
   done: { tone: 'green', key: 'card.dueDone' },
@@ -72,6 +76,7 @@ export const CardFace = memo(function CardFace({
   lookups: BoardLookups;
 }) {
   const t = useT();
+  const pluralKey = usePluralKey();
   const labels = card.labelIds.flatMap((id) => lookups.labels.get(id) ?? []);
   const assignees = card.assigneeIds.flatMap((id) => lookups.members.get(id) ?? []);
   const hasFooter =
@@ -111,14 +116,16 @@ export const CardFace = memo(function CardFace({
             <Counter
               icon={<CommentIcon width={14} height={14} />}
               count={card.commentCount}
-              label={t('card.comments', { count: card.commentCount })}
+              label={t(pluralKey(card.commentCount, COMMENT_KEYS), { count: card.commentCount })}
             />
           ) : null}
           {card.attachmentCount > 0 ? (
             <Counter
               icon={<PaperclipIcon width={14} height={14} />}
               count={card.attachmentCount}
-              label={t('card.attachments', { count: card.attachmentCount })}
+              label={t(pluralKey(card.attachmentCount, ATTACHMENT_KEYS), {
+                count: card.attachmentCount,
+              })}
             />
           ) : null}
           {assignees.length > 0 ? (
@@ -196,6 +203,7 @@ export const CardItem = memo(function CardItem({
     <>
       <li
         ref={setNodeRef}
+        data-card-id={card.id}
         style={{ transform: CSS.Translate.toString(transform), transition }}
         {...listeners}
         className={cn(
@@ -223,6 +231,7 @@ export const CardItem = memo(function CardItem({
                 <button
                   ref={setActivatorNodeRef}
                   type="button"
+                  data-card-handle=""
                   {...attributes}
                   aria-roledescription={t('board.dnd.cardRole')}
                   aria-label={t('card.dragHandle', { title: card.title })}
@@ -266,6 +275,7 @@ export const CardItem = memo(function CardItem({
         onClose={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);
+          focusAfterCardRemoval(card.id);
           actions.deleteCard(card.id);
         }}
         title={t('card.deleteTitle', { title: card.title })}

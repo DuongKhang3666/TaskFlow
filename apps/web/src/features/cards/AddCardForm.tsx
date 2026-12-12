@@ -54,6 +54,7 @@ export function AddCardForm({
       <Button
         variant="ghost"
         size="sm"
+        data-add-card=""
         fullWidth
         className="justify-start text-slate-700"
         onClick={() => setOpen(true)}

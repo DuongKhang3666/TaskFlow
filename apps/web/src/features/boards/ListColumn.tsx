@@ -16,6 +16,8 @@ import { AddCardForm } from '../cards/AddCardForm';
 import { CardItem } from '../cards/CardItem';
 import { sameItems } from './board-view';
 import type { DragData } from './dnd/sensors';
+import { focusAfterListRemoval } from './focus';
+import { usePluralKey } from './plural';
 import { DotsIcon, GripIcon } from './icons';
 import { EditableTitle } from './TitleEditor';
 import type { BoardActions, BoardLookups, BoardPermissions } from './types';
@@ -29,13 +31,15 @@ export interface ListColumnProps {
   actions: BoardActions;
 }
 
-function deleteMessageKey(count: number) {
-  if (count === 0) return 'list.deleteMessageEmpty' as const;
-  return count === 1 ? ('list.deleteMessageOne' as const) : ('list.deleteMessageMany' as const);
-}
+const CARD_COUNT_KEYS = { one: 'list.cardCountOne', other: 'list.cardCountOther' } as const;
+const DELETE_MESSAGE_KEYS = {
+  one: 'list.deleteMessageOne',
+  other: 'list.deleteMessageOther',
+} as const;
 
 function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColumnProps) {
   const t = useT();
+  const pluralKey = usePluralKey();
   const [confirming, setConfirming] = useState(false);
   const data: DragData = { type: 'list', listId: list.id, title: list.title };
   const {
@@ -57,6 +61,7 @@ function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColu
   return (
     <section
       ref={setNodeRef}
+      data-list-id={list.id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       aria-label={list.title}
       className={cn(
@@ -69,6 +74,7 @@ function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColu
           <button
             ref={setActivatorNodeRef}
             type="button"
+            data-list-handle=""
             {...attributes}
             {...listeners}
             aria-roledescription={t('board.dnd.listRole')}
@@ -92,7 +98,7 @@ function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColu
             className="text-sm font-semibold text-slate-900"
           />
           <p className="px-1 text-xs text-slate-600">
-            {t('list.cardCount', { count: cards.length })}
+            {t(pluralKey(cards.length, CARD_COUNT_KEYS), { count: cards.length })}
           </p>
         </div>
         {permissions.canDeleteList ? (
@@ -143,10 +149,15 @@ function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColu
         onClose={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);
+          focusAfterListRemoval(list.id);
           actions.deleteList(list.id);
         }}
         title={t('list.deleteTitle', { title: list.title })}
-        message={t(deleteMessageKey(cards.length), { count: cards.length })}
+        message={
+          cards.length === 0
+            ? t('list.deleteMessageEmpty')
+            : t(pluralKey(cards.length, DELETE_MESSAGE_KEYS), { count: cards.length })
+        }
         confirmLabel={t('list.deleteConfirm')}
       />
     </section>
@@ -170,10 +181,13 @@ export const ListColumn = memo(
 /** Floating copy shown while a list is dragged (`DragOverlay`). */
 export function ListDragPreview({ list, cardCount }: { list: ListDto; cardCount: number }) {
   const t = useT();
+  const pluralKey = usePluralKey();
   return (
     <div className="w-72 cursor-grabbing rounded-xl bg-slate-100 p-3 shadow-xl ring-2 ring-blue-500/40">
       <p className="text-sm font-semibold break-words text-slate-900">{list.title}</p>
-      <p className="text-xs text-slate-600">{t('list.cardCount', { count: cardCount })}</p>
+      <p className="text-xs text-slate-600">
+        {t(pluralKey(cardCount, CARD_COUNT_KEYS), { count: cardCount })}
+      </p>
     </div>
   );
 }
