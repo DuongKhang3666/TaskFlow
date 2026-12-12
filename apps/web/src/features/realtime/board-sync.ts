@@ -1,0 +1,191 @@
+import type { BoardDetailDto, CardDetailDto } from '@taskflow/shared';
+import type { QueryClient } from '@tanstack/react-query';
+import { isOwnMutation } from '../../lib/mutation-registry';
+import { queryKeys } from '../../lib/query-keys';
+import type { AppSocket } from '../../lib/socket';
+import { requestBoardResync } from '../boards/board-resync';
+import { isDeleted, markDeleted } from '../boards/deleted-entities';
+import { isEntityInFlight } from '../boards/mutation-chains';
+import {
+  type ApplyContext,
+  applyBoardEvent,
+  applyCardDetailEvent,
+  type BoardRoomEvent,
+  cardIdOfEvent,
+} from './apply-board-event';
+import { listenBoardRoom } from './board-room-listeners';
+import { retainBoardRoom } from './board-rooms';
+import { markEventSeen } from './seen-events';
+
+/**
+ * Keeps the TanStack cache of ONE open board in sync with its Socket.IO room (spec 5.6).
+ * React-free: `useBoardRealtime` wires the UI side effects through the callbacks.
+ *
+ * Per event: (1) drop our own echo (`clientMutationId` registered by this tab), (2) drop a seen
+ * `eventId`, then (3, 4) `applyBoardEvent` on `['board', boardId]` and `applyCardDetailEvent` on
+ * an open `['card', cardId]`.
+ *
+ * Freshness:
+ * - After every successful join, a board (or card detail) loaded BEFORE the ack may have missed
+ *   events: it is refetched (reconnect, back-navigation to a cached board, US-RT-03 AC1). A board
+ *   GET that is still running at that moment is restarted.
+ * - An event applied while a board GET is running would be overwritten by the older answer:
+ *   the board is refetched once more after that GET.
+ * Every refetch goes through `requestBoardResync`, i.e. waits until no optimistic board mutation
+ * is in flight (no flicker) and collapses into one request.
+ */
+export interface BoardSyncOptions {
+  socket: AppSocket;
+  queryClient: QueryClient;
+  boardId: string;
+  /** `board:deleted` by someone else. The cached board (if any) is passed for the toast/redirect. */
+  onBoardDeleted?: (actorId: string | null, board: BoardDetailDto | undefined) => void;
+  /**
+   * `card:deleted` of a card shown in the modal (`isCardOpen`). The handler closes the modal and
+   * drops the card queries; cards that are not open are dropped here directly.
+   */
+  isCardOpen?: (cardId: string) => boolean;
+  onOpenCardDeleted?: (cardId: string, actorId: string | null) => void;
+  warn?: (message: string) => void;
+}
+
+const applyContext: ApplyContext = {
+  isInFlight: isEntityInFlight,
+  isDeleted: (id) => isDeleted(id),
+};
+
+function cardDetailOfBoard(data: unknown, boardId: string): data is CardDetailDto {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'boardId' in data &&
+    data.boardId === boardId &&
+    'attachments' in data
+  );
+}
+
+function isBoardQueryKey(key: readonly unknown[], boardId: string): boolean {
+  return key.length === 2 && key[0] === 'board' && key[1] === boardId;
+}
+
+export function startBoardSync(options: BoardSyncOptions): () => void {
+  const { socket, queryClient, boardId } = options;
+  const boardKey = queryKeys.board(boardId);
+  const queryCache = queryClient.getQueryCache();
+  let refetchAfterFetch = false;
+
+  const resync = (cardIds?: Iterable<string>) =>
+    requestBoardResync(queryClient, boardId, { cardIds });
+
+  const isBoardFetching = () => queryClient.getQueryState(boardKey)?.fetchStatus === 'fetching';
+
+  /** Card detail queries of this board whose data was loaded before `time`. */
+  const cardDetailsOlderThan = (time: number): string[] =>
+    queryCache
+      .findAll({ queryKey: ['card'] })
+      .filter(
+        (query) =>
+          query.queryKey.length === 2 &&
+          cardDetailOfBoard(query.state.data, boardId) &&
+          query.state.dataUpdatedAt < time,
+      )
+      .map((query) => String(query.queryKey[1]));
+
+  const onJoined = ({ ackAt }: { ackAt: number }) => {
+    const state = queryClient.getQueryState(boardKey);
+    const boardStale =
+      state?.fetchStatus === 'fetching' ||
+      (state?.data !== undefined && state.dataUpdatedAt < ackAt);
+    const staleCards = cardDetailsOlderThan(ackAt);
+    if (boardStale || staleCards.length > 0) {
+      resync(staleCards);
+    }
+  };
+
+  const applyToCardDetail = (event: BoardRoomEvent) => {
+    const cardId = cardIdOfEvent(event);
+    if (cardId === null) {
+      return;
+    }
+    if (event.name === 'card:deleted') {
+      if (options.isCardOpen?.(cardId) && options.onOpenCardDeleted) {
+        options.onOpenCardDeleted(cardId, event.envelope.actorId);
+      } else {
+        queryClient.removeQueries({ queryKey: queryKeys.card(cardId) });
+      }
+      return;
+    }
+    const cardKey = queryKeys.card(cardId);
+    const detail = queryClient.getQueryData<CardDetailDto>(cardKey);
+    if (!detail) {
+      return;
+    }
+    const outcome = applyCardDetailEvent(detail, event, applyContext);
+    if (outcome.detail === null) {
+      queryClient.removeQueries({ queryKey: cardKey });
+    } else if (outcome.detail !== detail) {
+      queryClient.setQueryData(cardKey, outcome.detail);
+    }
+    if (outcome.refetch) {
+      resync([cardId]);
+    }
+  };
+
+  const dispatch = (event: BoardRoomEvent) => {
+    const { envelope } = event;
+    if (envelope.boardId !== boardId) {
+      return;
+    }
+    // Rule 1: our own echo (ADR-11). Rule 2: duplicate delivery.
+    if (isOwnMutation(envelope.clientMutationId) || !markEventSeen(envelope.eventId)) {
+      return;
+    }
+    const board = queryClient.getQueryData<BoardDetailDto>(boardKey);
+    if (event.name === 'board:deleted') {
+      options.onBoardDeleted?.(envelope.actorId, board);
+      return;
+    }
+    if (board) {
+      const outcome = applyBoardEvent(board, event, applyContext);
+      if (outcome.deletedIds.length > 0) {
+        markDeleted(outcome.deletedIds);
+      }
+      if (outcome.board !== board) {
+        queryClient.setQueryData(boardKey, outcome.board);
+      }
+      if (outcome.resync) {
+        resync();
+      }
+    } else if (event.name === 'card:deleted') {
+      markDeleted([event.envelope.data.cardId]);
+    } else if (event.name === 'list:deleted') {
+      markDeleted([event.envelope.data.listId]);
+    }
+    if (isBoardFetching()) {
+      refetchAfterFetch = true; // the running GET may answer with a state older than this event
+    }
+    applyToCardDetail(event);
+  };
+
+  const unlisten = listenBoardRoom(socket, dispatch);
+
+  const unsubscribeCache = queryCache.subscribe((cacheEvent) => {
+    if (
+      refetchAfterFetch &&
+      cacheEvent.type === 'updated' &&
+      isBoardQueryKey(cacheEvent.query.queryKey, boardId) &&
+      cacheEvent.query.state.fetchStatus === 'idle'
+    ) {
+      refetchAfterFetch = false;
+      resync();
+    }
+  });
+
+  const releaseRoom = retainBoardRoom(socket, boardId, { onJoined, warn: options.warn });
+
+  return () => {
+    releaseRoom();
+    unsubscribeCache();
+    unlisten();
+  };
+}
