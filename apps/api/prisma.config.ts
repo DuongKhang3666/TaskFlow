@@ -10,8 +10,8 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
-    // Same compiled file as the Docker image (spec 12.3): dist/prisma/seed.js.
-    seed: 'tsc -p tsconfig.seed.json && node dist/prisma/seed.js',
+    // Prisma runs this without a shell (no &&): compile first via the db:seed script. Same file as Docker (spec 12.3).
+    seed: 'node dist/prisma/seed.js',
   },
   datasource: {
     // `prisma generate` does not need a database; migrate/seed do.

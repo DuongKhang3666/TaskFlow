@@ -14,7 +14,7 @@
     "test:e2e": "prisma generate && jest --config jest-e2e.config.ts --runInBand",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "prisma db seed"
+    "db:seed": "tsc -p tsconfig.seed.json && prisma db seed"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
