@@ -16,6 +16,11 @@ apps/api/src/generated
 **/.env.*
 !.env.demo
 
-docs/assets
+# Not needed to build either image.
+docs
+**/*.md
+scripts
 infra
+docker
+docker-compose*.yml
 caddy-root.crt

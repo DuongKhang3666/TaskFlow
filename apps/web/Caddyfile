@@ -23,15 +23,18 @@
 		reverse_proxy api:3000
 	}
 
-	# SPA: static files with a fallback to index.html for client-side routes.
+	# Hashed build output: immutable. A missing file is a real 404, never index.html.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# SPA: static files with a fallback to index.html for client-side routes (always revalidated).
 	handle {
 		root * /srv
 		header Content-Security-Policy "default-src 'self'; img-src 'self' https://res.cloudinary.com https://lh3.googleusercontent.com data:; connect-src 'self'; style-src 'self' 'unsafe-inline'"
-		# Hashed build output is immutable; everything else (index.html, fallbacks) must revalidate.
-		@assets path /assets/*
-		@pages not path /assets/*
-		header @assets Cache-Control "public, max-age=31536000, immutable"
-		header @pages Cache-Control "no-cache"
+		header Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

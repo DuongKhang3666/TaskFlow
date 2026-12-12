@@ -56,7 +56,8 @@ ARG APP_VERSION=dev
 ENV NODE_ENV=production \
     APP_VERSION=${APP_VERSION}
 WORKDIR /app
-COPY --from=build --chown=node:node /out /app
+# Root-owned and read-only for the app: the process (USER node) only needs to read its code.
+COPY --from=build /out /app
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]
