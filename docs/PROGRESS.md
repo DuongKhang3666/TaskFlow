@@ -4,18 +4,59 @@
 
 ## Trạng thái
 
-| Giai đoạn | WP                                                                               | Agent                                      | Trạng thái                        |
-| --------- | -------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------- |
-| 0         | Thiết lập đội agent + quy tắc (`CLAUDE.md`, `.claude/agents/`, `docs/AGENTS.md`) | Lead                                       | done (chủ dự án duyệt 2026-12-12) |
-| 0         | 0.1 Monorepo + tooling                                                           | Lead                                       | todo                              |
-| 0         | 0.2 `packages/shared`                                                            | Lead                                       | todo                              |
-| 0         | 0.3 API skeleton (+ AccessService, guard, test helpers)                          | Lead + backend-core, backend-auth, qa-docs | todo                              |
-| 0         | 0.4 Web skeleton (+ api-client, i18n, UI kit)                                    | Lead + frontend-shell                      | todo                              |
-| 0         | 0.5 Docker + CI                                                                  | files-devops                               | todo                              |
+| Giai đoạn | WP                                                                               | Agent                                      | Trạng thái                                      |
+| --------- | -------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------- |
+| 0         | Thiết lập đội agent + quy tắc (`CLAUDE.md`, `.claude/agents/`, `docs/AGENTS.md`) | Lead                                       | done                                            |
+| 0         | 0.1 Monorepo + tooling                                                           | Lead                                       | done                                            |
+| 0         | 0.2 `packages/shared`                                                            | Lead                                       | done                                            |
+| 0         | 0.3 API skeleton (+ AccessService, guard, test helpers)                          | Lead + backend-core, backend-auth, qa-docs | in progress (còn test helpers e2e — qa-docs)    |
+| 0         | 0.4 Web skeleton (+ api-client, i18n, UI kit)                                    | Lead + frontend-shell                      | review (branch `frontend-shell/1.2-shell-auth`) |
+| 0         | 0.5 Docker + CI                                                                  | files-devops                               | review (branch `files-devops/0.5-docker-ci-cd`) |
+| 1         | 1.1 Auth backend                                                                 | backend-auth                               | done (hardening 1.1b in progress)               |
+| 1         | 1.2 Auth frontend                                                                | frontend-shell                             | review                                          |
+| 1         | 1.3 Workspaces/Members/Invitations backend                                       | backend-core                               | done                                            |
+| 1         | 1.4 Workspaces frontend                                                          | frontend-shell                             | todo                                            |
+| 1         | 1.5 Boards/Lists/Cards backend                                                   | backend-core                               | in progress                                     |
+| 1         | 1.6 Board UI + dnd                                                               | frontend-board                             | todo                                            |
+| 1         | 1.7 Real-time (backend + frontend)                                               | realtime-notifications, frontend-board     | todo                                            |
+| 1         | 1.8 Seed + integration test                                                      | qa-docs                                    | in progress (e2e infra + auth/workspaces)       |
+| 1         | 1.9 Fake VPS + deploy + CD                                                       | files-devops                               | review                                          |
+| 1         | 1.10 Google OAuth client                                                         | Chủ dự án                                  | todo (việc thủ công)                            |
+| 2         | 2.1–2.8 V1                                                                       | nhiều agent                                | todo                                            |
+| 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | todo (việc thủ công)                            |
+| 3         | 3.1–3.8 Hoàn thiện                                                               | nhiều agent                                | todo                                            |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-12 — WP 0.3 (JwtAuthGuard) + WP 1.1 Auth backend (backend-auth)
+
+- Branch: `backend-auth/1.1-auth-core` (5 commit, cuối 25aa2e6) · merge: f5dd52a
+- Review: architect-reviewer APPROVE (không blocker). Follow-up giao ở 1.1b: logout thu hồi cả family (Q19), race `revokeFamily`, kiểm tra Origin cho mọi `POST /auth/*` (Q20), test timing không phụ thuộc đồng hồ.
+- Đã làm: JwtAuthGuard global + `@Public()`/`@CurrentUser()`; register/login/refresh/logout/demo-login; scrypt (S1); refresh token opaque lưu sha256, rotation trong transaction với claim có điều kiện, reuse → thu hồi family, grace 10s → `REFRESH_TOKEN_ROTATED`; cookie `tf_refresh` đúng cờ; kiểm tra Origin cho refresh/logout (403); rate limit theo `THROTTLE_*`; Google OAuth (state cookie `tf_oauth_state`, liên kết + vô hiệu mật khẩu + thu hồi phiên khi email chưa xác minh, `OAUTH_DISABLED` khi chưa cấu hình); dọn refresh token hết hạn lúc boot + mỗi 24h; `GET/PATCH /users/me`.
+- Endpoint mới: `POST /auth/{register,login,demo-login,refresh,logout}`, `GET /auth/google`, `GET /auth/google/callback`, `GET/PATCH /users/me`.
+- Event: `user.registered` (via `PASSWORD` | `GOOGLE`) sau commit.
+- Test: 132 unit test api lúc merge. E2E chờ qa-docs (1.8a).
+- Việc còn lại: test Google thật sau WP 1.10; realtime dùng `AccessTokenService.verify()` cho handshake.
+- Thay đổi contract: không (spec: Q18).
+
+### 2026-12-12 — WP 0.3 (AccessService) + WP 1.3 Workspaces/Members/Invitations backend (backend-core)
+
+- Branch: `backend-core/1.3-access-workspaces` (4 commit, cuối b918e21) · merge: e0c083f
+- Review: architect-reviewer APPROVE. 2 race nhỏ trong `members.service.ts` (remove, transfer) + kiểm tra `userId` UUID trong AccessService giao kèm WP 1.5.
+- Đã làm: AccessService (`forWorkspace/forBoard/forList/forCard/...`, 1 query mỗi hàm, `$queryRaw` tham số hoá, non-member = 404 giống id không tồn tại, `assert`/`assertWithOwnership` dùng `can` của shared); CRUD workspace; danh sách/đổi vai trò/xoá/rời thành viên; chuyển quyền sở hữu (US-WS-07); lời mời (token 32 byte, lưu sha256, preview che email, accept/decline compare-and-set, hết hạn lười).
+- Endpoint mới: 15 route của mục 8.4.
+- Event: `workspace.updated/deleted`, `workspace.member_added/member_role_changed/member_removed/ownership_transferred`, `invitation.created` — tất cả emit sau commit.
+- Test: 290 unit test mới (api 323).
+- Việc còn lại: e2e (qa-docs); câu hỏi `inviteUrl` trong `invitation.created` để dành cho WP 3.8 (mail, tuỳ chọn).
+- Thay đổi contract: không.
+
+### 2026-12-12 — Hạ tầng Lead sau đợt 1A
+
+- `chore: exclude agent worktrees from lint and format` (`.claude/**` trong ESLint ignores + `.prettierignore`).
+- Spec: Q18 (Origin 403 cho refresh/logout; token bị revoke không successor → INVALID), Q19 (logout thu hồi cả family; `zodFormResolver`; provider trong `AppRoot`), Q20 (Origin cho mọi `POST /auth/*`; callback `OAUTH_DISABLED`), Q21 (image API ~400 MB, `pnpm deploy --legacy`).
+- `.env.demo`/`.env.example`: thêm `API_ENV_FILE`; `.gitignore`: bỏ ignore `infra/fake-vps/.env.fake-vps.example`, `.env.ci`.
 
 ### 2026-12-12 — WP 0.1 / 0.2 / phần lõi 0.3 + 0.4 — scaffold (Lead)
 
