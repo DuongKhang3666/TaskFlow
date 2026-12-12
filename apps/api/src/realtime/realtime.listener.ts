@@ -211,7 +211,7 @@ export class RealtimeListener {
       for (const userId of new Set(event.memberUserIds)) {
         this.broadcaster.toUser(userId, SOCKET_EVENTS.WORKSPACE_ACCESS_REVOKED, envelope);
       }
-      this.broadcaster.closeBoardRooms(event.boardIds);
+      this.broadcaster.closeWorkspaceRooms(event.workspace.id, event.boardIds);
     });
   }
 

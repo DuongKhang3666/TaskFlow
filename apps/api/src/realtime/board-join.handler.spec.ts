@@ -11,6 +11,7 @@ import {
 import { REALTIME_LIMITS } from './realtime.types';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
+const OTHER_USER_ID = '11111111-1111-4111-8111-222222222222';
 const WORKSPACE_ID = '22222222-2222-4222-8222-222222222222';
 const BOARD_ID = '33333333-3333-4333-8333-333333333333';
 
@@ -20,7 +21,7 @@ function boardAccess(boardId = BOARD_ID): BoardAccess {
 
 function fakeSocket(): JoinableSocket {
   const rooms = new Set<string>(['socket-1', userRoom(USER_ID)]);
-  return {
+  const socket: JoinableSocket = {
     id: 'socket-1',
     data: { userId: USER_ID },
     rooms,
@@ -33,7 +34,12 @@ function fakeSocket(): JoinableSocket {
     leave: jest.fn((room: string) => {
       rooms.delete(room);
     }),
+    disconnect: jest.fn(() => {
+      Object.assign(socket, { connected: false });
+      return socket as ReturnType<JoinableSocket['disconnect']>;
+    }),
   };
+  return socket;
 }
 
 function uuid(n: number): string {
@@ -109,14 +115,34 @@ describe('BoardJoinHandler.join', () => {
     expect(guard.pending).toBe(0);
   });
 
-  it('fails closed with NOT_FOUND on an unexpected error and logs it', async () => {
+  it('answers NOT_FOUND when the permission check throws an AppError', async () => {
+    const { handler, socket, guard, access } = setup();
+    access.assert.mockImplementation(() => {
+      throw AppError.forbidden();
+    });
+
+    await expect(handler.join(socket, guard, { boardId: BOARD_ID })).resolves.toEqual({
+      ok: false,
+      error: { code: 'NOT_FOUND', message: 'Board not found' },
+    });
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with INTERNAL_ERROR on an unexpected error and logs it', async () => {
     const { handler, socket, guard, logger } = setup(() => Promise.reject(new Error('db down')));
 
     const ack = await handler.join(socket, guard, { boardId: BOARD_ID });
 
-    expect(ack.ok).toBe(false);
+    expect(ack).toEqual({
+      ok: false,
+      error: { code: 'INTERNAL_ERROR', message: expect.any(String) },
+    });
     expect(socket.join).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining(`boardId=${BOARD_ID}`),
+      expect.any(String),
+    );
+    expect(guard.pending).toBe(0);
   });
 
   it('acks ok without a query when the socket is already in the room', async () => {
@@ -128,13 +154,13 @@ describe('BoardJoinHandler.join', () => {
     expect(access.forBoard).toHaveBeenCalledTimes(1);
   });
 
-  it('re-checks access when a revocation happened during the query (removed member)', async () => {
+  it('re-checks access when this user was removed during the query', async () => {
     let calls = 0;
     const ctx = setup(() => {
       calls += 1;
       if (calls === 1) {
         // The member is removed while the first query is in flight.
-        ctx.tracker.bumpRevision();
+        ctx.tracker.revokeUser(USER_ID);
         return Promise.resolve(boardAccess());
       }
       return Promise.reject(AppError.notFound());
@@ -142,17 +168,30 @@ describe('BoardJoinHandler.join', () => {
 
     const ack = await ctx.handler.join(ctx.socket, ctx.guard, { boardId: BOARD_ID });
 
-    expect(ack.ok).toBe(false);
+    expect(ack).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     expect(calls).toBe(2);
     expect(ctx.socket.join).not.toHaveBeenCalled();
   });
 
-  it('joins after a re-check when an unrelated revocation happened during the query', async () => {
+  it('does not re-check when another user was removed during the query', async () => {
+    const ctx = setup(() => {
+      ctx.tracker.beginCheck(OTHER_USER_ID);
+      ctx.tracker.revokeUser(OTHER_USER_ID);
+      return Promise.resolve(boardAccess());
+    });
+
+    await expect(ctx.handler.join(ctx.socket, ctx.guard, { boardId: BOARD_ID })).resolves.toEqual({
+      ok: true,
+    });
+    expect(ctx.access.forBoard).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-checks after a board/workspace deletion during the query, then joins if still allowed', async () => {
     let calls = 0;
     const ctx = setup(() => {
       calls += 1;
       if (calls === 1) {
-        ctx.tracker.bumpRevision();
+        ctx.tracker.revokeAll();
       }
       return Promise.resolve(boardAccess());
     });
@@ -163,16 +202,17 @@ describe('BoardJoinHandler.join', () => {
     expect(calls).toBe(2);
   });
 
-  it('fails closed when revocations keep happening during every check', async () => {
+  it('answers INTERNAL_ERROR when access keeps changing during every check', async () => {
     const ctx = setup(() => {
-      ctx.tracker.bumpRevision();
+      ctx.tracker.revokeUser(USER_ID);
       return Promise.resolve(boardAccess());
     });
 
     const ack = await ctx.handler.join(ctx.socket, ctx.guard, { boardId: BOARD_ID });
 
-    expect(ack.ok).toBe(false);
+    expect(ack).toMatchObject({ ok: false, error: { code: 'INTERNAL_ERROR' } });
     expect(ctx.access.forBoard).toHaveBeenCalledTimes(REALTIME_LIMITS.maxJoinAttempts);
+    expect(ctx.socket.join).not.toHaveBeenCalled();
   });
 
   it('does not join a socket that disconnected during the query', async () => {
@@ -199,7 +239,7 @@ describe('BoardJoinHandler.join', () => {
 
     expect(ack).toEqual({
       ok: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Too many boards joined on this connection' },
+      error: { code: 'RATE_LIMITED', message: 'Too many boards joined on this connection' },
     });
   });
 
@@ -221,7 +261,7 @@ describe('BoardJoinHandler.join', () => {
 
     expect(rejected).toEqual({
       ok: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Too many board:join requests in progress' },
+      error: { code: 'RATE_LIMITED', message: 'Too many board:join requests in progress' },
     });
     await expect(Promise.all(pending)).resolves.toEqual(pending.map(() => ({ ok: true })));
   });
@@ -234,13 +274,68 @@ describe('BoardJoinHandler.join', () => {
 
     await expect(handler.join(socket, guard, { boardId: uuid(500) })).resolves.toEqual({
       ok: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Too many board:join requests' },
+      error: { code: 'RATE_LIMITED', message: 'Too many board:join requests' },
     });
 
     advance(REALTIME_LIMITS.joinWindowMs);
     await expect(handler.join(socket, guard, { boardId: uuid(501) })).resolves.toMatchObject({
       error: { code: 'NOT_FOUND' },
     });
+  });
+
+  it('counts invalid packets and room re-joins in the window too', async () => {
+    const { handler, socket, guard, access } = setup();
+    await handler.join(socket, guard, { boardId: BOARD_ID });
+    for (let i = 1; i < REALTIME_LIMITS.maxJoinsPerWindow; i += 1) {
+      await handler.join(socket, guard, i % 2 === 0 ? { boardId: 'nope' } : { boardId: BOARD_ID });
+    }
+
+    await expect(handler.join(socket, guard, { boardId: uuid(1) })).resolves.toMatchObject({
+      error: { code: 'RATE_LIMITED' },
+    });
+    await expect(handler.join(socket, guard, 'garbage')).resolves.toMatchObject({
+      error: { code: 'RATE_LIMITED' },
+    });
+    expect(access.forBoard).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a rate-limit rejection at most once per window', async () => {
+    const { handler, socket, guard, logger, advance } = setup();
+    for (let i = 0; i < REALTIME_LIMITS.maxJoinsPerWindow; i += 1) {
+      await handler.join(socket, guard, { boardId: BOARD_ID });
+    }
+    logger.warn.mockClear();
+
+    for (let i = 0; i < 50; i += 1) {
+      await handler.join(socket, guard, { boardId: 'nope' });
+    }
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('code=RATE_LIMITED'));
+
+    advance(REALTIME_LIMITS.joinWindowMs);
+    for (let i = 0; i <= REALTIME_LIMITS.maxJoinsPerWindow + 10; i += 1) {
+      await handler.join(socket, guard, { boardId: BOARD_ID });
+    }
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('disconnects a socket that sends more than 10x the window limit', async () => {
+    const { handler, socket, guard, logger } = setup();
+    const limit = REALTIME_LIMITS.disconnectAfterJoinsPerWindow;
+    expect(limit).toBe(REALTIME_LIMITS.maxJoinsPerWindow * 10);
+    for (let i = 0; i < limit; i += 1) {
+      await handler.join(socket, guard, { boardId: 'nope' });
+    }
+    expect(socket.disconnect).not.toHaveBeenCalled();
+
+    await expect(handler.join(socket, guard, { boardId: 'nope' })).resolves.toMatchObject({
+      error: { code: 'RATE_LIMITED' },
+    });
+    await handler.join(socket, guard, { boardId: 'nope' });
+
+    expect(socket.disconnect).toHaveBeenCalledTimes(1);
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+    expect(logger.warn).toHaveBeenLastCalledWith(expect.stringContaining('disconnecting'));
   });
 });
 

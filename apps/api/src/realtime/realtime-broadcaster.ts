@@ -31,4 +31,10 @@ export abstract class RealtimeBroadcaster {
 
   /** Empties the rooms of deleted boards (every socket leaves). */
   abstract closeBoardRooms(boardIds: readonly string[]): void;
+
+  /**
+   * Empties the board rooms of a deleted workspace: `boardIds` from the event plus any other
+   * board of that workspace joined through this instance.
+   */
+  abstract closeWorkspaceRooms(workspaceId: string, boardIds: readonly string[]): void;
 }
