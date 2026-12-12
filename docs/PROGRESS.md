@@ -4,31 +4,44 @@
 
 ## Trạng thái
 
-| Giai đoạn | WP                                                                               | Agent                                      | Trạng thái                                      |
-| --------- | -------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------- |
-| 0         | Thiết lập đội agent + quy tắc (`CLAUDE.md`, `.claude/agents/`, `docs/AGENTS.md`) | Lead                                       | done                                            |
-| 0         | 0.1 Monorepo + tooling                                                           | Lead                                       | done                                            |
-| 0         | 0.2 `packages/shared`                                                            | Lead                                       | done                                            |
-| 0         | 0.3 API skeleton (+ AccessService, guard, test helpers)                          | Lead + backend-core, backend-auth, qa-docs | in progress (còn test helpers e2e — qa-docs)    |
-| 0         | 0.4 Web skeleton (+ api-client, i18n, UI kit)                                    | Lead + frontend-shell                      | review (branch `frontend-shell/1.2-shell-auth`) |
-| 0         | 0.5 Docker + CI                                                                  | files-devops                               | review (branch `files-devops/0.5-docker-ci-cd`) |
-| 1         | 1.1 Auth backend                                                                 | backend-auth                               | done (hardening 1.1b in progress)               |
-| 1         | 1.2 Auth frontend                                                                | frontend-shell                             | review                                          |
-| 1         | 1.3 Workspaces/Members/Invitations backend                                       | backend-core                               | done                                            |
-| 1         | 1.4 Workspaces frontend                                                          | frontend-shell                             | todo                                            |
-| 1         | 1.5 Boards/Lists/Cards backend                                                   | backend-core                               | in progress                                     |
-| 1         | 1.6 Board UI + dnd                                                               | frontend-board                             | todo                                            |
-| 1         | 1.7 Real-time (backend + frontend)                                               | realtime-notifications, frontend-board     | todo                                            |
-| 1         | 1.8 Seed + integration test                                                      | qa-docs                                    | in progress (e2e infra + auth/workspaces)       |
-| 1         | 1.9 Fake VPS + deploy + CD                                                       | files-devops                               | review                                          |
-| 1         | 1.10 Google OAuth client                                                         | Chủ dự án                                  | todo (việc thủ công)                            |
-| 2         | 2.1–2.8 V1                                                                       | nhiều agent                                | todo                                            |
-| 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | todo (việc thủ công)                            |
-| 3         | 3.1–3.8 Hoàn thiện                                                               | nhiều agent                                | todo                                            |
+| Giai đoạn | WP                                                                               | Agent                                      | Trạng thái                                   |
+| --------- | -------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------- |
+| 0         | Thiết lập đội agent + quy tắc (`CLAUDE.md`, `.claude/agents/`, `docs/AGENTS.md`) | Lead                                       | done                                         |
+| 0         | 0.1 Monorepo + tooling                                                           | Lead                                       | done                                         |
+| 0         | 0.2 `packages/shared`                                                            | Lead                                       | done                                         |
+| 0         | 0.3 API skeleton (+ AccessService, guard, test helpers)                          | Lead + backend-core, backend-auth, qa-docs | in progress (còn test helpers e2e — qa-docs) |
+| 0         | 0.4 Web skeleton (+ api-client, i18n, UI kit)                                    | Lead + frontend-shell                      | done                                         |
+| 0         | 0.5 Docker + CI                                                                  | files-devops                               | review — đang sửa theo review                |
+| 1         | 1.1 Auth backend                                                                 | backend-auth                               | done (hardening 1.1b in progress)            |
+| 1         | 1.2 Auth frontend                                                                | frontend-shell                             | done                                         |
+| 1         | 1.3 Workspaces/Members/Invitations backend                                       | backend-core                               | done                                         |
+| 1         | 1.4 Workspaces frontend                                                          | frontend-shell                             | in progress                                  |
+| 1         | 1.5 Boards/Lists/Cards backend                                                   | backend-core                               | in progress                                  |
+| 1         | 1.6 Board UI + dnd                                                               | frontend-board                             | in progress                                  |
+| 1         | 1.7 Real-time (backend + frontend)                                               | realtime-notifications, frontend-board     | todo                                         |
+| 1         | 1.8 Seed + integration test                                                      | qa-docs                                    | in progress (e2e infra + auth/workspaces)    |
+| 1         | 1.9 Fake VPS + deploy + CD                                                       | files-devops                               | review — đang sửa theo review                |
+| 1         | 1.10 Google OAuth client                                                         | Chủ dự án                                  | todo (việc thủ công)                         |
+| 2         | 2.1–2.8 V1                                                                       | nhiều agent                                | todo                                         |
+| 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | todo (việc thủ công)                         |
+| 3         | 3.1–3.8 Hoàn thiện                                                               | nhiều agent                                | todo                                         |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-12 — WP 0.4 (phần shell) + WP 1.2 Auth frontend (frontend-shell)
+
+- Branch: `frontend-shell/1.2-shell-auth` (6 commit, cuối ea32f27) · merge: 253a723
+- Review: 3 vòng. Vòng 1–2 CHANGES REQUESTED (race logout ↔ refresh đang chạy làm phiên sống lại; timer socket sống qua logout). Đã sửa: session epoch + `waitForPendingRefresh` (tối đa 3 s) + `withAuthRetry` kiểm epoch; `errorElement` ở route con để provider không bị unmount; socket theo `user.id`; backoff khi server ngắt; logout `keepalive`; bỏ `X-Client-Mutation-Id` cho `/auth/*`. Lead kiểm diff vòng 3.
+- Đã làm: `api-client` (Bearer, refresh single-flight, `REFRESH_TOKEN_ROTATED` thử lại sau 500 ms, BroadcastChannel `tf-auth`), AuthProvider/RequireAuth/GuestOnly, Login/Register/OAuthCallback (`notice`, `error`), nút demo theo `/config`, I18nProvider đầy đủ + lưu `locale` theo tài khoản, SocketProvider (auth là hàm, refresh khi handshake lỗi), UI kit (Button, Input, Modal, Dropdown, Toaster, Spinner, Avatar…), `zodFormResolver`, AppLayout.
+- Lead đã thử thật qua trình duyệt (API thật + Vite proxy): đăng nhập → `/w`, tải lại giữ phiên (refresh khi boot), đăng xuất → `/login`, refresh sau đó 401. `/socket.io` 404 là bình thường (chưa có gateway — WP 1.7).
+- Việc còn lại: thông điệp lỗi mật khẩu đang dò regex của schema (cần id ổn định trong shared — Lead làm sau).
+- Thay đổi contract: không (spec: Q19).
+
+### 2026-12-12 — Lead
+
+- Spec Q22: CD chỉ tin `push` từ chính repo hoặc `workflow_dispatch` trên `main`; secret mới `VPS_KNOWN_HOSTS`.
 
 ### 2026-12-12 — WP 0.3 (JwtAuthGuard) + WP 1.1 Auth backend (backend-auth)
 
