@@ -396,7 +396,6 @@ export const vi = {
       reconnecting: 'Đang kết nối lại…',
       reconnectingHint:
         'Mất kết nối trực tiếp. Bạn vẫn thao tác được; board sẽ được đồng bộ khi kết nối lại.',
-      offline: 'Mất kết nối',
       offlineHint: 'Không có kết nối mạng. Board sẽ được đồng bộ khi có mạng trở lại.',
     },
     boardDeleted: 'Board đã bị xoá bởi {name}.',

@@ -395,7 +395,6 @@ export const en: Messages = {
       reconnecting: 'Reconnecting…',
       reconnectingHint:
         'Live updates are interrupted. You can keep working; the board syncs again once reconnected.',
-      offline: 'Offline',
       offlineHint: 'No network connection. The board syncs again when you are back online.',
     },
     boardDeleted: 'The board was deleted by {name}.',
