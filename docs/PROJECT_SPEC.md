@@ -2000,7 +2000,7 @@ Mọi cờ tính năng khác lấy từ `GET /config` lúc chạy (ADR-22).
 | `IMAGE_TAG` | do `deploy.sh` đặt | Git SHA (hoặc `latest` cho `.env.demo`) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `.env` máy chủ | |
 | `DEPLOY_TARGET` | GitHub Variables | `fake-vps` (mặc định) hoặc `vps` |
-| `VPS_HOST`, `VPS_USER`, `VPS_SSH_PORT`, `VPS_SSH_KEY`, `VPS_ENV_FILE` | GitHub Secrets | Chỉ cần khi `DEPLOY_TARGET=vps` |
+| `VPS_HOST`, `VPS_USER`, `VPS_SSH_PORT`, `VPS_SSH_KEY`, `VPS_ENV_FILE`, `VPS_KNOWN_HOSTS` | GitHub Secrets | Chỉ cần khi `DEPLOY_TARGET=vps`. `VPS_KNOWN_HOSTS` = dòng `ssh-keyscan -p <port> <host>` đã kiểm tra tay; deploy dùng `StrictHostKeyChecking=yes` cho host thật |
 | `PROD_DOMAIN` | GitHub Variables | Smoke test khi `DEPLOY_TARGET=vps` |
 
 ### 12.2. Docker compose dev (`docker-compose.yml`)
@@ -2411,3 +2411,4 @@ Không còn câu hỏi mở (2026-12-12). Câu hỏi mới phát sinh khi code �
 | Q19 | Logout có thu hồi cả family? / form resolver / vị trí provider | Logout thu hồi **cả family**; web dùng `zodFormResolver` tự viết; AuthProvider/SocketProvider trong `AppRoot` | Chặn race logout ↔ refresh đang chạy (token C2 sống sót); không thêm dependency; AuthProvider cần router |
 | Q20 | Login CSRF; callback khi tắt Google | Kiểm tra `Origin` (403 FORBIDDEN) cho **mọi** `POST /auth/*` (register, login, demo-login, refresh, logout); callback khi chưa cấu hình Google → `?error=OAUTH_DISABLED` | Chặn ép đăng nhập vào tài khoản kẻ tấn công/demo; mã lỗi đã có sẵn |
 | Q21 | Image API < 250 MB (12.4) | Chấp nhận ~400 MB; build dùng `pnpm deploy --legacy` | Base `node:24-alpine` đã 244 MB; Prisma CLI (cần cho `migrate deploy`) ~60 MB |
+| Q22 | Tin cậy của CD + host key VPS thật | CD chỉ chạy khi CI là `push` từ chính repo (không từ fork) hoặc `workflow_dispatch` trên `main`; thêm secret `VPS_KNOWN_HOSTS`, không TOFU | Fork có nhánh tên `main` có thể kích hoạt `workflow_run` và đẩy image độc; runner tạm thời không có known_hosts |
