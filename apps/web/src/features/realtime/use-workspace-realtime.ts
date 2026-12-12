@@ -14,8 +14,7 @@ import {
 /**
  * Live workspace access (US-RT-04): on `workspace:access_revoked` toast, leave the workspace's
  * pages for `/w` and drop its cached queries; on `workspace:membership_changed` refetch the role
- * dependent queries. Mounted by the board page; mounting it app-wide as well is harmless
- * (events are deduplicated by `eventId`).
+ * dependent queries. Mount it ONCE per tab, in AppLayout (so it also works on /w pages).
  */
 export function useWorkspaceRealtime(): void {
   const socket = useSocket();

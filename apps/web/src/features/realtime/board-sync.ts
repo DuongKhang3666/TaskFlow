@@ -15,6 +15,7 @@ import {
 } from './apply-board-event';
 import { listenBoardRoom } from './board-room-listeners';
 import { retainBoardRoom } from './board-rooms';
+import { removeBoardQueries } from './cache-cleanup';
 import { markEventSeen } from './seen-events';
 
 /**
@@ -95,6 +96,7 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     const state = queryClient.getQueryState(boardKey);
     const boardStale =
       state?.fetchStatus === 'fetching' ||
+      state?.status === 'error' || // e.g. the first GET failed while offline
       (state?.data !== undefined && state.dataUpdatedAt < ackAt);
     const staleCards = cardDetailsOlderThan(ackAt);
     if (boardStale || staleCards.length > 0) {
@@ -181,7 +183,14 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     }
   });
 
-  const releaseRoom = retainBoardRoom(socket, boardId, { onJoined, warn: options.warn });
+  // Refused (re-)join: the board is gone or no longer ours; BoardPage shows the 404 page.
+  const onNotFound = () => removeBoardQueries(queryClient, [boardId]);
+
+  const releaseRoom = retainBoardRoom(socket, boardId, {
+    onJoined,
+    onNotFound,
+    warn: options.warn,
+  });
 
   return () => {
     releaseRoom();

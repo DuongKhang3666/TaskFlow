@@ -1,6 +1,5 @@
 import type {
   AccessRevokedReason,
-  BoardDetailDto,
   BoardDto,
   ServerToClientEvents,
   WorkspaceDto,
@@ -10,6 +9,7 @@ import { isOwnMutation } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import type { AppSocket } from '../../lib/socket';
 import { requestBoardResync } from '../boards/board-resync';
+import { cachedBoardIdsOfWorkspace, removeBoardQueries } from './cache-cleanup';
 import { markEventSeen } from './seen-events';
 
 /**
@@ -22,7 +22,7 @@ import { markEventSeen } from './seen-events';
  *   list/detail/members and the cached boards of that workspace (`myRole`), so permission-based
  *   UI updates live.
  *
- * Safe to start more than once in a tab (board page + app layout): `eventId`s are deduplicated.
+ * Started once per tab by `useWorkspaceRealtime` (app layout); `eventId`s are deduplicated anyway.
  */
 export interface AccessRevokedInfo {
   workspaceId: string;
@@ -38,28 +38,12 @@ export interface WorkspaceSyncOptions {
   onAccessRevoked: (info: AccessRevokedInfo) => void;
 }
 
-function isBoardDetail(data: unknown): data is BoardDetailDto {
-  return typeof data === 'object' && data !== null && 'board' in data && 'lists' in data;
-}
-
 /** Ids of the cached boards (detail or workspace board list) that belong to `workspaceId`. */
-export function cachedBoardIdsOfWorkspace(
-  queryClient: QueryClient,
-  workspaceId: string,
-): Set<string> {
-  const ids = new Set<string>();
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: ['board'] })) {
-    const { data } = query.state;
-    if (
-      query.queryKey.length === 2 &&
-      isBoardDetail(data) &&
-      data.board.workspaceId === workspaceId
-    ) {
-      ids.add(data.board.id);
-    }
-  }
-  const boards = queryClient.getQueryData<BoardDto[]>(queryKeys.workspaceBoards(workspaceId));
-  boards?.forEach((board) => ids.add(board.id));
+function boardIdsOfWorkspace(queryClient: QueryClient, workspaceId: string): Set<string> {
+  const ids = cachedBoardIdsOfWorkspace(queryClient, workspaceId);
+  queryClient
+    .getQueryData<BoardDto[]>(queryKeys.workspaceBoards(workspaceId))
+    ?.forEach((board) => ids.add(board.id));
   return ids;
 }
 
@@ -78,21 +62,8 @@ export function workspaceNameFromCache(
 
 /** Drops every cached query of a workspace we lost access to (spec 6.4 query keys). */
 export function purgeWorkspaceQueries(queryClient: QueryClient, workspaceId: string): void {
-  const boardIds = cachedBoardIdsOfWorkspace(queryClient, workspaceId);
-  queryClient.removeQueries({
-    queryKey: ['card'],
-    predicate: (query) => {
-      const { data } = query.state;
-      return (
-        typeof data === 'object' &&
-        data !== null &&
-        'boardId' in data &&
-        typeof data.boardId === 'string' &&
-        boardIds.has(data.boardId)
-      );
-    },
-  });
-  boardIds.forEach((boardId) => queryClient.removeQueries({ queryKey: queryKeys.board(boardId) }));
+  // Cards by prefix too: their comments / activities sub-keys go with them.
+  removeBoardQueries(queryClient, boardIdsOfWorkspace(queryClient, workspaceId));
   queryClient.removeQueries({ queryKey: queryKeys.workspace(workspaceId) });
   queryClient.removeQueries({ queryKey: ['search', workspaceId] });
   queryClient.setQueryData<WorkspaceDto[]>(queryKeys.workspaces(), (workspaces) =>
@@ -126,7 +97,7 @@ export function startWorkspaceSync(options: WorkspaceSyncOptions): () => void {
     void queryClient.invalidateQueries({ queryKey: queryKeys.workspace(workspaceId), exact: true });
     void queryClient.invalidateQueries({ queryKey: queryKeys.workspaceMembers(workspaceId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.workspaceBoards(workspaceId) });
-    for (const boardId of cachedBoardIdsOfWorkspace(queryClient, workspaceId)) {
+    for (const boardId of boardIdsOfWorkspace(queryClient, workspaceId)) {
       if (queryClient.getQueryData(queryKeys.board(boardId)) !== undefined) {
         requestBoardResync(queryClient, boardId); // `myRole` -> permission-based UI
       }

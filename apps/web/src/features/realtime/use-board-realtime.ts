@@ -7,7 +7,7 @@ import { useToast } from '../../components/ui/Toaster';
 import { queryKeys } from '../../lib/query-keys';
 import { type BoardJoinState, getBoardRoomState, subscribeBoardRooms } from './board-rooms';
 import { startBoardSync } from './board-sync';
-import { useWorkspaceRealtime } from './use-workspace-realtime';
+import { removeBoardQueries } from './cache-cleanup';
 
 function actorName(board: BoardDetailDto | undefined, actorId: string | null): string | null {
   if (!board || actorId === null) {
@@ -19,7 +19,8 @@ function actorName(board: BoardDetailDto | undefined, actorId: string | null): s
 /**
  * Real-time sync of the open board (spec 5.6, US-RT-01..04): joins `board:{boardId}` (and
  * re-joins on every reconnect), applies the room events to the TanStack cache, refetches what
- * may have been missed, and handles the UI side of deletions and lost access.
+ * may have been missed, and handles the UI side of deletions. Lost workspace access is handled
+ * app-wide by `useWorkspaceRealtime` (mounted once, in AppLayout).
  *
  * Returns the join state: BoardPage waits for the first join before `GET /boards/:boardId`
  * (no event can fall between the GET and the join), shows the 404 page on `not-found` and
@@ -76,12 +77,7 @@ export function useBoardRealtime(boardId: string | null): BoardJoinState {
           boards?.filter((item) => item.id !== boardId),
         );
       }
-      const cardIds = new Set(board?.cards.map((card) => card.id));
-      queryClient.removeQueries({
-        queryKey: ['card'],
-        predicate: (query) => cardIds.has(String(query.queryKey[1])),
-      });
-      queryClient.removeQueries({ queryKey: queryKeys.board(boardId) });
+      removeBoardQueries(queryClient, [boardId]);
     },
   );
 
@@ -106,8 +102,6 @@ export function useBoardRealtime(boardId: string | null): BoardJoinState {
       warn: (message) => warn(message),
     });
   }, [socket, queryClient, boardId]);
-
-  useWorkspaceRealtime();
 
   return joinState;
 }

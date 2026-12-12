@@ -147,7 +147,13 @@ function removeLabel(board: BoardDetailDto, labelId: string): BoardDetailDto {
 
 type CounterField = 'commentCount' | 'attachmentCount';
 
-/** Counter change (`comment:*`, `attachment:*`): not a new card version, `updatedAt` untouched. */
+/**
+ * Counter change (`comment:*`, `attachment:*`): not a new card version, `updatedAt` untouched.
+ * Known latent limit: a delta is NOT idempotent. If a board GET that already counted the comment
+ * lands before its event, the count is off by one until the next refetch. Mitigated by the
+ * "refetch again after a GET that overlapped an event" rule in board-sync.ts; the exact fix
+ * (versioned counters or a refetch per counter event) is left for when comments ship (WP 2.3).
+ */
 function bumpCounter(
   board: BoardDetailDto,
   cardId: string,

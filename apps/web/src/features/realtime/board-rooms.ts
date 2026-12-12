@@ -25,6 +25,8 @@ export type BoardJoinState = 'joining' | 'joined' | 'unavailable' | 'rejoining' 
 export interface BoardRoomCallbacks {
   /** After every successful join (first and re-joins). `ackAt` = when the ack arrived. */
   onJoined?: (info: { ackAt: number }) => void;
+  /** `NOT_FOUND` ack (board deleted / access lost, e.g. while disconnected). */
+  onNotFound?: () => void;
   /** `VALIDATION_ERROR` ack: a bug, not a user-facing state. */
   warn?: (message: string) => void;
 }
@@ -137,6 +139,7 @@ function join(manager: RoomManager, entry: RoomEntry): void {
         case 'NOT_FOUND':
           clearRetry(entry);
           setState(manager, entry, 'not-found');
+          entry.subscribers.forEach((subscriber) => subscriber.onNotFound?.());
           return;
         case 'RATE_LIMITED':
         case 'INTERNAL_ERROR':
@@ -159,6 +162,8 @@ function getManager(socket: AppSocket): RoomManager {
   }
   const manager: RoomManager = { socket, entries: new Map(), listeners: new Set() };
   managers.set(socket, manager);
+  // Intentional exception to "clean up every listener": exactly one connect/disconnect pair per
+  // socket, living as long as the socket itself (the manager is held in a WeakMap).
   socket.on('connect', () => {
     manager.entries.forEach((entry) => {
       if (entry.state !== 'not-found') {
