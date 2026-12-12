@@ -2,7 +2,8 @@ import type { Config } from 'jest';
 
 /**
  * Integration tests: `*.e2e-spec.ts` files under test/, against a real Postgres (spec 11.1).
- * qa-docs adds globalSetup (migrate reset) and the helpers in WP 0.3.
+ * Always run with `--runInBand` (the `test:e2e` script does): every file truncates the same
+ * database in `beforeEach`.
  */
 const config: Config = {
   testEnvironment: 'node',
@@ -10,6 +11,11 @@ const config: Config = {
   roots: ['<rootDir>/test'],
   testRegex: '.*\\.e2e-spec\\.ts$',
   moduleFileExtensions: ['ts', 'js', 'json'],
+  // Refuses non-test databases, then `prisma migrate deploy` (see test/global-setup.ts).
+  globalSetup: '<rootDir>/test/global-setup.ts',
+  // Deterministic environment for AppConfig (see test/setup-env.ts).
+  setupFiles: ['<rootDir>/test/setup-env.ts'],
+  testTimeout: 30_000,
   // Generated Prisma client and NodeNext sources import siblings with a .js suffix.
   moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   transform: {
