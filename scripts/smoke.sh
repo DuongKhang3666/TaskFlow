@@ -51,7 +51,8 @@ STATUS=""
 fail() {
   echo "smoke: FAILED - $*" >&2
   if [ -s "$BODY_FILE" ]; then
-    echo "smoke: last response body: $(head -c 400 "$BODY_FILE")" >&2
+    # Tokens must never reach CI logs: redact accessToken values before printing.
+    echo "smoke: last response body: $(head -c 400 "$BODY_FILE" | sed -E 's/("accessToken"[[:space:]]*:[[:space:]]*")[^"]*/\1[REDACTED]/g')" >&2
   fi
   cleanup_workspace
   exit 1

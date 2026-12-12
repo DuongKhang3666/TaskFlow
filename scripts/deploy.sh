@@ -16,17 +16,20 @@
 #   --seed                   run `node dist/prisma/seed.js` after the stack is up
 #   --health-url URL         checked FROM the server with curl -fsk (default https://localhost/api/v1/health)
 #   --remote-dir DIR         directory on the server (default /opt/taskflow)
-#   --known-hosts FILE       known_hosts file for non-local hosts (default: ~/.ssh/known_hosts)
+#   --known-hosts FILE       known_hosts file with the server's host key; REQUIRED for every host other
+#                            than localhost (no trust-on-first-use, StrictHostKeyChecking=yes)
 #   -h, --help               this text
 # Environment:
 #   IMAGE_PREFIX             image prefix for --load-local (default: value in --env-file, else
 #                            ghcr.io/duongkhang3666/taskflow)
 #   REGISTRY_USER, REGISTRY_TOKEN, REGISTRY   optional registry login on the server before pulling
-#                            (REGISTRY defaults to ghcr.io); the token travels over SSH stdin only
+#                            (REGISTRY defaults to ghcr.io); the token travels over SSH stdin only and
+#                            the server logs out again when the release is over
 #   DEPLOY_HEALTH_RETRIES, DEPLOY_HEALTH_INTERVAL   health check attempts / seconds (defaults 20 / 3)
 #
-# On a failed health check the previous release (.previous_tag) is restored, the last 100 api log lines are
-# printed and the script exits with status 1. Migrations must stay backward compatible by one version so
+# On a failed health check the previous release (.previous_tag, with the previous compose file and .env) is
+# restored, the last 100 api log lines are printed and the script exits with status 1. If only the optional
+# seed fails after a healthy release, the release stays recorded and the script exits with status 2. Migrations must stay backward compatible by one version so
 # that rolling the image back never needs a database rollback.
 set -euo pipefail
 
@@ -42,7 +45,7 @@ die() {
 log() { echo "==> $*"; }
 
 HOST="" PORT="" USER_NAME="" KEY="" TAG="" ENV_FILE="" HEALTH_URL="https://localhost/api/v1/health"
-REMOTE_DIR="/opt/taskflow" KNOWN_HOSTS="" LOAD_LOCAL=0 SEED=0
+REMOTE_DIR="/opt/taskflow" KNOWN_HOSTS="" LOAD_LOCAL=0 SEED=0 REGISTRY_LOGGED_IN=0
 
 need_value() { [ "$#" -ge 2 ] && [ -n "$2" ] || die "option $1 needs a value"; }
 
@@ -77,6 +80,9 @@ done
 [[ "$USER_NAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "invalid --user: $USER_NAME"
 [[ "$REMOTE_DIR" =~ ^/[A-Za-z0-9_./-]+$ ]] || die "invalid --remote-dir: $REMOTE_DIR"
 [[ "$HEALTH_URL" =~ ^https?://[A-Za-z0-9._:/?=\&%-]+$ ]] || die "invalid --health-url: $HEALTH_URL"
+REGISTRY_NAME="${REGISTRY:-ghcr.io}"
+[[ "$REGISTRY_NAME" =~ ^[a-z0-9][a-z0-9.-]*(:[0-9]+)?$ ]] || die "invalid REGISTRY: $REGISTRY_NAME"
+[ -z "${REGISTRY_USER:-}" ] || [[ "$REGISTRY_USER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "invalid REGISTRY_USER"
 [ -f "$KEY" ] || die "SSH key not found: $KEY"
 [ -z "$ENV_FILE" ] || [ -f "$ENV_FILE" ] || die "env file not found: $ENV_FILE"
 
@@ -94,8 +100,10 @@ case "$HOST" in
     SSH_OPTS+=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
     ;;
   *)
-    SSH_OPTS+=(-o StrictHostKeyChecking=accept-new)
-    [ -z "$KNOWN_HOSTS" ] || SSH_OPTS+=(-o "UserKnownHostsFile=$KNOWN_HOSTS")
+    # Real servers: the host key must come from a known_hosts file checked by a human (no TOFU).
+    [ -n "$KNOWN_HOSTS" ] || die "--known-hosts FILE is required for host $HOST (create it with ssh-keyscan and verify the fingerprint)"
+    [ -s "$KNOWN_HOSTS" ] || die "known_hosts file is missing or empty: $KNOWN_HOSTS"
+    SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS")
     ;;
 esac
 
@@ -114,7 +122,9 @@ fi
 log "Deploying tag $TAG to $USER_NAME@$HOST:$PORT ($REMOTE_DIR)"
 remote "mkdir -p '$REMOTE_DIR'" </dev/null || die "cannot reach the server over SSH (is the fake VPS up and the key right?)"
 
-# 1. Compose file and (optionally) the environment file.
+# 1. Compose file and (optionally) the environment file. The current copies are kept as *.previous so that a
+# failed release can be rolled back together with its configuration.
+remote "cd '$REMOTE_DIR' && for f in docker-compose.prod.yml .env; do if [ -f \"\$f\" ]; then cp -p \"\$f\" \"\$f.previous\"; fi; done" </dev/null
 log "Uploading docker-compose.prod.yml"
 remote "cat > '$REMOTE_DIR/docker-compose.prod.yml'" <"$COMPOSE_FILE"
 if [ -n "$ENV_FILE" ]; then
@@ -132,9 +142,9 @@ if [ "$LOAD_LOCAL" = "1" ]; then
   docker save "${IMAGE_PREFIX}-api:$TAG" "${IMAGE_PREFIX}-web:$TAG" | gzip -1 | remote "gunzip | docker load"
 elif [ -n "${REGISTRY_TOKEN:-}" ]; then
   [ -n "${REGISTRY_USER:-}" ] || die "REGISTRY_TOKEN is set but REGISTRY_USER is not"
-  registry="${REGISTRY:-ghcr.io}"
-  log "Logging in to $registry on the server as $REGISTRY_USER"
-  printf '%s' "$REGISTRY_TOKEN" | remote "docker login '$registry' -u '$REGISTRY_USER' --password-stdin >/dev/null"
+  log "Logging in to $REGISTRY_NAME on the server as $REGISTRY_USER"
+  printf '%s' "$REGISTRY_TOKEN" | remote "docker login '$REGISTRY_NAME' -u '$REGISTRY_USER' --password-stdin >/dev/null"
+  REGISTRY_LOGGED_IN=1
 fi
 
 # 3-5. Everything else runs on the server in one SSH session. The release script is uploaded as a file (not
@@ -186,14 +196,18 @@ up_ok=1
 compose up -d --quiet-pull --remove-orphans || up_ok=0
 
 if [ "$up_ok" = "1" ] && health_ok; then
-  if [ "$seed" = "1" ]; then
-    echo "--- seeding"
-    compose run --rm -T api node dist/prisma/seed.js
-  fi
+  # Record the release first: the optional seed must not turn a healthy release into a rollback.
   printf '%s\n' "$tag" >.deployed_tag
   set_env_tag "$tag"
   docker image prune -f >/dev/null
   echo "deployed $tag"
+  if [ "$seed" = "1" ]; then
+    echo "--- seeding"
+    if ! compose run --rm -T api node dist/prisma/seed.js; then
+      echo "release $tag is up and recorded, but the seed failed" >&2
+      exit 2
+    fi
+  fi
   exit 0
 fi
 
@@ -202,6 +216,9 @@ compose logs --no-color --tail 100 api >/tmp/taskflow-failed-api.log 2>&1 || tru
 if [ -f .previous_tag ]; then
   previous="$(cat .previous_tag)"
   echo "--- restoring $previous" >&2
+  for f in docker-compose.prod.yml .env; do
+    if [ -f "$f.previous" ]; then cp -p "$f.previous" "$f"; fi
+  done
   export IMAGE_TAG="$previous"
   compose up -d --remove-orphans >&2 || echo "rollback: compose up failed" >&2
   if health_ok; then
@@ -225,7 +242,14 @@ remote bash "'$REMOTE_DIR/.release.sh'" "'$REMOTE_DIR'" "'$TAG'" "'$SEED'" "'$HE
 status=$?
 set -e
 
-if [ "$status" -ne 0 ]; then
+if [ "$REGISTRY_LOGGED_IN" = "1" ]; then
+  remote "docker logout '$REGISTRY_NAME' >/dev/null" </dev/null || echo "deploy: warning: docker logout failed on the server" >&2
+fi
+
+if [ "$status" -eq 2 ]; then
+  echo "deploy: release $TAG is deployed and recorded, but the seed step failed (see the log above)" >&2
+  exit 2
+elif [ "$status" -ne 0 ]; then
   die "release $TAG failed on the server (exit $status); see the log above"
 fi
 log "Deploy of $TAG finished"
