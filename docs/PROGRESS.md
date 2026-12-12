@@ -30,6 +30,13 @@ Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
 
+### 2026-12-12 — Push GitHub lần đầu + CI/CD thật (Lead)
+
+- Quét toàn bộ lịch sử git trước khi push: không có secret thật. Push `main` lên `origin`. Repo variable `SMOKE_HEALTH_ONLY=true` (vì `scripts/smoke.sh` chưa gửi `Origin` → full smoke sẽ 403; files-devops sửa ở round sau rồi bỏ biến này).
+- CI run 48985455724 xanh (lint/typecheck/build, unit + e2e Postgres, build 2 image). CD run 48985715941 xanh: publish `ghcr.io/duongkhang3666/taskflow-{api,web}`, deploy rehearsal vào fake VPS đạt; `deploy-vps` bỏ qua (chưa có VPS).
+- Google OAuth (WP 1.10): biến `GOOGLE_*` đúng, API redirect đúng, nhưng Google trả `redirect_uri_mismatch` → chủ dự án cần thêm 3 Authorized redirect URI (spec §13). Chưa thử được đăng nhập Google thật.
+- Việc chủ dự án: đặt 2 package GHCR thành public (GitHub không có API cho việc này).
+
 ### 2026-12-12 — Kết thúc phiên (sau round B) — Lead
 
 - **Trạng thái `main` (de69b7b):** `pnpm lint && pnpm typecheck && pnpm test && pnpm build` xanh; `pnpm api test:e2e` 270 pass, 1 todo (Postgres thật). Lead đã thử trên trình duyệt (API thật + Vite): đăng nhập, tải lại giữ phiên, đăng xuất, trang workspace, board 3 list, kéo card sang list khác (lưu sau reload), thêm card bằng Enter.
