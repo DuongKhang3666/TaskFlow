@@ -30,7 +30,11 @@ export function isAccessTokenPayload(value: unknown): value is AccessTokenPayloa
   return typeof sub === 'string' && sub.length > 0 && typeof email === 'string';
 }
 
-/** Signs short-lived HS256 access tokens `{ sub, email }`. Verification lives in JwtStrategy. */
+/**
+ * Signs and verifies short-lived HS256 access tokens `{ sub, email }`. HTTP requests are verified
+ * by JwtStrategy (global JwtAuthGuard); everything else (Socket.IO handshake) uses `verify()`.
+ * Exported by AuthModule: import AuthModule and inject AccessTokenService.
+ */
 @Injectable()
 export class AccessTokenService {
   private readonly expiresIn: number;
@@ -48,8 +52,12 @@ export class AccessTokenService {
   }
 
   /**
-   * Verification outside the HTTP guard (Socket.IO handshake, spec 9.1): tells an expired token
-   * (`AUTH_TOKEN_EXPIRED`) apart from an invalid one (`UNAUTHORIZED`).
+   * Verification outside the HTTP guard (Socket.IO handshake, spec 9.1). Never throws:
+   * - `{ ok: true, user: { id, email } }` for a valid token;
+   * - `{ ok: false, reason: 'expired' }` -> answer `AUTH_TOKEN_EXPIRED` (client refreshes, retries);
+   * - `{ ok: false, reason: 'invalid' }` (bad signature, other algorithm, malformed, wrong claims)
+   *   -> answer `UNAUTHORIZED`.
+   * Pass the raw token without the `Bearer ` prefix.
    */
   async verify(token: string): Promise<AccessTokenVerification> {
     try {
