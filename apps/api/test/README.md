@@ -67,6 +67,6 @@ non-member 404 cases are generated.
 
 ## Demo seed
 
-`pnpm api db:seed` (or `node dist/prisma/seed.js`) recreates the "TaskFlow Demo" workspace; it needs
+`pnpm api build` then `node dist/prisma/seed.js` (the same file the Docker image runs; `pnpm api db:seed` is broken until `prisma.config.ts` stops relying on `&&`, see the WP report) recreates the "TaskFlow Demo" workspace; it needs
 `DATABASE_URL` and `SEED_DEMO_PASSWORD`, deletes only `*@taskflow.test` users and the demo workspace,
 and refuses `NODE_ENV=production` unless `DEMO_MODE=true`.
