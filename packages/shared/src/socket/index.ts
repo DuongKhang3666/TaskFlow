@@ -107,7 +107,10 @@ export type BoardLeavePayload = BoardJoinPayload;
 /** Ack error shape mirrors the REST error body (spec 10.3). */
 export interface SocketAckError {
   ok: false;
-  error: { code: Extract<ErrorCode, 'NOT_FOUND' | 'VALIDATION_ERROR'>; message: string };
+  error: {
+    code: Extract<ErrorCode, 'NOT_FOUND' | 'VALIDATION_ERROR' | 'RATE_LIMITED' | 'INTERNAL_ERROR'>;
+    message: string;
+  };
 }
 export type BoardJoinAck = { ok: true } | SocketAckError;
 export type BoardLeaveAck = { ok: true };

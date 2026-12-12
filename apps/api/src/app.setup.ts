@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { requestIdMiddleware } from './common/interceptors/request-id.middleware';
 import { requestLoggerMiddleware } from './common/interceptors/request-logger.middleware';
 import { AppConfig } from './config/app-config';
+import { RealtimeIoAdapter } from './realtime/realtime-io.adapter';
 
 export const GLOBAL_PREFIX = 'api/v1';
 
@@ -28,6 +29,8 @@ export function configureApp(app: NestExpressApplication): AppConfig {
     allowedHeaders: ['Authorization', 'Content-Type', HEADERS.clientMutationId, HEADERS.requestId],
     exposedHeaders: [HEADERS.requestId, HEADERS.retryAfter],
   });
+  // Socket.IO CORS from CORS_ORIGINS (spec 10.1 S7); must run before app.init().
+  app.useWebSocketAdapter(new RealtimeIoAdapter(app));
   app.setGlobalPrefix(GLOBAL_PREFIX);
   app.enableShutdownHooks();
 

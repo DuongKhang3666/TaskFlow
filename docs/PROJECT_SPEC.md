@@ -1690,7 +1690,7 @@ Tên event và payload type nằm trong `packages/shared/src/socket/` (hằng `S
 
 | Event | Payload | Ack | Xử lý |
 |---|---|---|---|
-| `board:join` | `{ boardId: string }` | `{ ok: true } \| { ok: false, error: { code: 'NOT_FOUND' \| 'VALIDATION_ERROR' } }` | `AccessService.forBoard`; hợp lệ → `socket.join('board:' + boardId)` |
+| `board:join` | `{ boardId: string }` | `{ ok: true } \| { ok: false, error: { code: 'NOT_FOUND' \| 'VALIDATION_ERROR' \| 'RATE_LIMITED' \| 'INTERNAL_ERROR' } }` (NOT_FOUND cho mọi lỗi quyền/không tồn tại; RATE_LIMITED/INTERNAL_ERROR là lỗi tạm, client thử lại, không rời board) | `AccessService.forBoard`; hợp lệ → `socket.join('board:' + boardId)` |
 | `board:leave` | `{ boardId: string }` | `{ ok: true }` | `socket.leave('board:' + boardId)` |
 
 Client **không** gửi thay đổi dữ liệu qua socket; mọi thay đổi đi qua REST (ADR-10).
