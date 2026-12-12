@@ -7,7 +7,6 @@ import { FullPageSpinner } from '../../components/ui/Spinner';
 import { useToast } from '../../components/ui/Toaster';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/messages';
-import { loginPath } from '../../lib/navigation';
 import { useAuth } from '../auth/AuthProvider';
 import { RoleBadge } from '../workspaces/RoleBadge';
 import { useAcceptInvitation, useDeclineInvitation, useInvitationPreview } from './queries';
@@ -41,7 +40,15 @@ export function InviteAcceptPage() {
   }
   if (query.isError) {
     if (isMissingResource(query.error)) {
-      return <NotFoundState />;
+      return (
+        <NotFoundState
+          action={
+            <Link to="/w" className="text-sm font-medium text-blue-700 hover:underline">
+              {t('workspace.nav.allWorkspaces')}
+            </Link>
+          }
+        />
+      );
     }
     return (
       <ErrorState
@@ -78,8 +85,7 @@ export function InviteAcceptPage() {
       onError: (error) => toast.apiError(error),
     });
   const onSwitchAccount = () => {
-    const back = `${location.pathname}${location.search}`;
-    void logout().then(() => navigate(loginPath(back), { replace: true }));
+    void logout(`${location.pathname}${location.search}`);
   };
 
   return (

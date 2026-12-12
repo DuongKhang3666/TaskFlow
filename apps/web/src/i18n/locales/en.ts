@@ -133,7 +133,7 @@ export const en: Messages = {
       title: 'Your workspaces',
       create: 'Create workspace',
       loadFailed: 'Could not load your workspaces.',
-      memberCount: '{count} members',
+      memberCount: { one: '{count} member', other: '{count} members' },
       empty: {
         title: 'You do not belong to any workspace yet',
         description:
@@ -205,6 +205,9 @@ export const en: Messages = {
     you: '(You)',
     joinedAt: 'Joined {date}',
     roleOf: 'Role of {name}',
+    roleConfirmTitle: 'Change {name} to {role}?',
+    roleConfirmMessage: 'Their permissions in this workspace change immediately.',
+    roleConfirm: 'Change role',
     roleChanged: '{name} is now {role}.',
     remove: 'Remove',
     removeLabel: 'Remove {name} from the workspace',
@@ -283,14 +286,9 @@ export const en: Messages = {
   placeholder: {
     comingSoon: 'This page is under construction.',
     pages: {
-      workspaces: 'Your workspaces',
-      workspaceBoards: 'Workspace boards',
-      workspaceSettings: 'Workspace settings',
       workspaceSearch: 'Search cards',
       board: 'Board',
       card: 'Card details',
-      inviteAccept: 'Workspace invitation',
-      myInvitations: 'My invitations',
     },
   },
   notFound: {

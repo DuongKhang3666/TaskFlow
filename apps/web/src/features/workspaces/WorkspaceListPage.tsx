@@ -5,7 +5,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { PlusIcon } from '../../components/ui/icons';
 import { ErrorState } from '../../components/ui/QueryStates';
 import { Spinner } from '../../components/ui/Spinner';
-import { useT } from '../../i18n/I18nProvider';
+import { usePlural, useT } from '../../i18n/I18nProvider';
 import { MyInvitationsList } from '../invitations/MyInvitationsList';
 import { useMyInvitations } from '../invitations/queries';
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog';
@@ -15,6 +15,7 @@ import { RoleBadge } from './RoleBadge';
 /** `/w`: my workspaces (newest first) and the invitations waiting for me (US-WS-01, US-WS-02). */
 export function WorkspaceListPage() {
   const t = useT();
+  const plural = usePlural();
   const navigate = useNavigate();
   const workspaces = useWorkspaces();
   const invitations = useMyInvitations();
@@ -71,7 +72,10 @@ export function WorkspaceListPage() {
                 </span>
               ) : null}
               <span className="mt-auto pt-2 text-xs text-slate-600">
-                {t('workspace.list.memberCount', { count: workspace.memberCount })}
+                {plural(workspace.memberCount, {
+                  one: 'workspace.list.memberCount.one',
+                  other: 'workspace.list.memberCount.other',
+                })}
               </span>
             </Link>
           </li>

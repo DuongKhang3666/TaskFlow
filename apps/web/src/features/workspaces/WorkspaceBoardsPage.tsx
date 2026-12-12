@@ -1,4 +1,4 @@
-import { can } from '@taskflow/shared';
+import { can, type Role } from '@taskflow/shared';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
@@ -7,7 +7,7 @@ import { PlusIcon } from '../../components/ui/icons';
 import { ErrorState } from '../../components/ui/QueryStates';
 import { Spinner } from '../../components/ui/Spinner';
 import { useFormat, useT } from '../../i18n/I18nProvider';
-import { BOARD_COLOR_CLASSES } from './board-colors';
+import { BOARD_COLOR_CLASSES } from '../../lib/board-colors';
 import { CreateBoardDialog } from './CreateBoardDialog';
 import { useWorkspaceBoards } from './queries';
 import { WorkspaceShell } from './WorkspaceShell';
@@ -21,13 +21,7 @@ export function WorkspaceBoardsPage() {
   );
 }
 
-function Boards({
-  workspaceId,
-  role,
-}: {
-  workspaceId: string;
-  role: 'OWNER' | 'ADMIN' | 'MEMBER';
-}) {
+function Boards({ workspaceId, role }: { workspaceId: string; role: Role }) {
   const t = useT();
   const format = useFormat();
   const navigate = useNavigate();

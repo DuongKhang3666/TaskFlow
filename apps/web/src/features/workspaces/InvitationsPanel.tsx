@@ -32,7 +32,7 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
   const t = useT();
   const format = useFormat();
   const toast = useToast();
-  const invitations = useWorkspaceInvitations(workspace.id, true);
+  const invitations = useWorkspaceInvitations(workspace.id);
   const revoke = useRevokeInvitation(workspace.id);
   const [inviting, setInviting] = useState(false);
   const [revoking, setRevoking] = useState<InvitationDto | null>(null);

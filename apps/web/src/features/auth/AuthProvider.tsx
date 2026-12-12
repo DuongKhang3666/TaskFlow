@@ -24,6 +24,7 @@ import {
   subscribeSession,
   subscribeSessionEnd,
 } from '../../lib/auth-session';
+import { loginPath } from '../../lib/navigation';
 import { clearMutations } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 
@@ -44,7 +45,8 @@ export interface AuthContextValue {
   register: (input: RegisterInput) => Promise<UserDto>;
   /** `POST /auth/demo-login` (only offered when `GET /config` says `demoMode`). */
   demoLogin: () => Promise<UserDto>;
-  logout: () => Promise<void>;
+  /** `next` (same-origin path) is appended to the login URL so the user can come back after signing in. */
+  logout: (next?: string | null) => Promise<void>;
   /** True after the user pressed "log out": the guard then goes to a plain `/login`. */
   loggedOutByUser: boolean;
 }
@@ -155,20 +157,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const demoLogin = useCallback(() => authenticate('/auth/demo-login'), [authenticate]);
 
-  const logout = useCallback(async () => {
-    setLoggedOutByUser(true);
-    // Let a refresh that is already in flight finish first, so the server call below revokes the
-    // newest rotated token, then drop the session locally (this also bumps the session epoch, which
-    // makes any later-arriving refresh response a no-op instead of resurrecting the session).
-    await Promise.race([waitForPendingRefresh(), wait(PENDING_REFRESH_WAIT_MS)]);
-    clearSession(); // -> caches cleared, socket disconnected by SocketProvider
-    void navigate('/login', { replace: true });
-    try {
-      await api.post('/auth/logout', undefined, { auth: false, keepalive: true });
-    } catch {
-      // The server call is best effort: the local session is already gone (logout is idempotent).
-    }
-  }, [navigate]);
+  const logout = useCallback(
+    async (next?: string | null) => {
+      setLoggedOutByUser(true);
+      // Let a refresh that is already in flight finish first, so the server call below revokes the
+      // newest rotated token, then drop the session locally (this also bumps the session epoch, which
+      // makes any later-arriving refresh response a no-op instead of resurrecting the session).
+      await Promise.race([waitForPendingRefresh(), wait(PENDING_REFRESH_WAIT_MS)]);
+      clearSession(); // -> caches cleared, socket disconnected by SocketProvider
+      void navigate(loginPath(next), { replace: true });
+      try {
+        await api.post('/auth/logout', undefined, { auth: false, keepalive: true });
+      } catch {
+        // The server call is best effort: the local session is already gone (logout is idempotent).
+      }
+    },
+    [navigate],
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({ status, user, login, register, demoLogin, logout, loggedOutByUser }),

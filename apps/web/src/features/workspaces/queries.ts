@@ -4,6 +4,7 @@ import type {
   CreateInvitationInput,
   CreateInvitationResponse,
   CreateWorkspaceInput,
+  InvitableRole,
   InvitationDto,
   MemberDto,
   Role,
@@ -19,8 +20,7 @@ const ROLE_ORDER: Record<Role, number> = { OWNER: 0, ADMIN: 1, MEMBER: 2 };
 /** Spec 8.4: OWNER -> ADMIN -> MEMBER, then by name. */
 export function sortMembers(members: readonly MemberDto[]): MemberDto[] {
   return [...members].sort(
-    (a, b) =>
-      ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name) || 0,
+    (a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name),
   );
 }
 
@@ -58,13 +58,12 @@ export function useWorkspaceMembers(workspaceId: string) {
   });
 }
 
-/** Only OWNER/ADMIN may list invitations (`invitation:manage`); pass `enabled` accordingly. */
-export function useWorkspaceInvitations(workspaceId: string, enabled: boolean) {
+/** Only OWNER/ADMIN may list invitations (`invitation:manage`): render this below that check. */
+export function useWorkspaceInvitations(workspaceId: string) {
   return useQuery({
     queryKey: queryKeys.workspaceInvitations(workspaceId),
     queryFn: ({ signal }) =>
       api.get<InvitationDto[]>(`/workspaces/${workspaceId}/invitations`, { signal }),
-    enabled,
   });
 }
 
@@ -97,6 +96,13 @@ export function forgetWorkspace(queryClient: QueryClient, workspaceId: string): 
     list?.filter((item) => item.id !== workspaceId),
   );
   queryClient.removeQueries({ queryKey: queryKeys.workspace(workspaceId) });
+}
+
+function invalidateMembers(queryClient: QueryClient, workspaceId: string): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.workspaceMembers(workspaceId),
+    exact: true,
+  });
 }
 
 // --- mutations ---------------------------------------------------------------------------------
@@ -140,7 +146,7 @@ export function useCreateBoard(workspaceId: string) {
 export function useChangeMemberRole(workspaceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, role }: { userId: string; role: 'ADMIN' | 'MEMBER' }) =>
+    mutationFn: ({ userId, role }: { userId: string; role: InvitableRole }) =>
       api.patch<MemberDto>(`/workspaces/${workspaceId}/members/${userId}`, { role }),
     onSuccess: (member) => {
       queryClient.setQueryData<MemberDto[]>(queryKeys.workspaceMembers(workspaceId), (list) =>
@@ -149,6 +155,8 @@ export function useChangeMemberRole(workspaceId: string) {
           : list,
       );
     },
+    // 403 / 404 / 409: the member list we acted on is stale (someone else changed it first).
+    onError: () => invalidateMembers(queryClient, workspaceId),
   });
 }
 
@@ -158,10 +166,10 @@ export function useRemoveMember(workspaceId: string) {
   return useMutation({
     mutationFn: ({ userId }: { userId: string; self: boolean }) =>
       api.delete(`/workspaces/${workspaceId}/members/${userId}`),
+    onError: () => invalidateMembers(queryClient, workspaceId),
     onSuccess: (_data, { userId, self }) => {
       if (self) {
-        forgetWorkspace(queryClient, workspaceId);
-        return;
+        return; // the caller navigates away first, then calls `forgetWorkspace`
       }
       queryClient.setQueryData<MemberDto[]>(queryKeys.workspaceMembers(workspaceId), (list) =>
         list?.filter((item) => item.user.id !== userId),

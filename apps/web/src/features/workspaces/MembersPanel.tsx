@@ -1,4 +1,4 @@
-import { can, type MemberDto, type WorkspaceDto } from '@taskflow/shared';
+import { can, type InvitableRole, type MemberDto, type WorkspaceDto } from '@taskflow/shared';
 import { useState } from 'react';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
@@ -21,6 +21,7 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
   const members = useWorkspaceMembers(workspace.id);
   const changeRole = useChangeMemberRole(workspace.id);
   const remove = useRemoveMember(workspace.id);
+  const [changing, setChanging] = useState<{ member: MemberDto; role: InvitableRole } | null>(null);
   const [removing, setRemoving] = useState<MemberDto | null>(null);
   const myRole = workspace.myRole;
 
@@ -31,21 +32,24 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
     return can(myRole, member.role === 'ADMIN' ? 'member:remove_admin' : 'member:remove_member');
   };
 
-  const onRoleChange = (member: MemberDto, role: 'ADMIN' | 'MEMBER') => {
-    if (role === member.role) {
+  /** Confirm-then-write: arrow keys on a closed select also fire `change`, so never write directly. */
+  const confirmRoleChange = async () => {
+    if (!changing) {
       return;
     }
-    changeRole.mutate(
-      { userId: member.user.id, role },
-      {
-        onSuccess: () =>
-          toast.success('member.roleChanged', {
-            name: member.user.name,
-            role: t(ROLE_LABEL_KEYS[role]),
-          }),
-        onError: (error) => toast.apiError(error),
-      },
-    );
+    const { member, role } = changing;
+    try {
+      await changeRole.mutateAsync({ userId: member.user.id, role });
+    } catch (error) {
+      toast.apiError(error);
+      setChanging(null);
+      return;
+    }
+    toast.success('member.roleChanged', {
+      name: member.user.name,
+      role: t(ROLE_LABEL_KEYS[role]),
+    });
+    setChanging(null);
   };
 
   const confirmRemove = async () => {
@@ -109,10 +113,13 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
                     hideLabel
                     label={t('member.roleOf', { name: member.user.name })}
                     value={member.role}
-                    disabled={changeRole.isPending}
-                    onChange={(event) =>
-                      onRoleChange(member, event.target.value === 'ADMIN' ? 'ADMIN' : 'MEMBER')
-                    }
+                    aria-busy={changeRole.isPending || undefined}
+                    onChange={(event) => {
+                      const role = event.target.value === 'ADMIN' ? 'ADMIN' : 'MEMBER';
+                      if (role !== member.role) {
+                        setChanging({ member, role });
+                      }
+                    }}
                   >
                     <option value="ADMIN">{t(ROLE_LABEL_KEYS.ADMIN)}</option>
                     <option value="MEMBER">{t(ROLE_LABEL_KEYS.MEMBER)}</option>
@@ -150,6 +157,18 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
         ) : null}
       </h2>
       {content}
+      <ConfirmDialog
+        open={changing !== null}
+        onClose={() => setChanging(null)}
+        onConfirm={confirmRoleChange}
+        tone="primary"
+        title={t('member.roleConfirmTitle', {
+          name: changing?.member.user.name ?? '',
+          role: changing ? t(ROLE_LABEL_KEYS[changing.role]) : '',
+        })}
+        message={t('member.roleConfirmMessage')}
+        confirmLabel={t('member.roleConfirm')}
+      />
       <ConfirmDialog
         open={removing !== null}
         onClose={() => setRemoving(null)}

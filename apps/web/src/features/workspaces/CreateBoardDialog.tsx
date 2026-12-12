@@ -16,7 +16,7 @@ import { useToast } from '../../components/ui/Toaster';
 import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
 import { applyApiErrorOrToast, zodFormResolver } from '../../lib/form';
-import { BOARD_COLOR_CLASSES, BOARD_COLOR_LABEL_KEYS } from './board-colors';
+import { BOARD_COLOR_CLASSES, BOARD_COLOR_LABEL_KEYS } from '../../lib/board-colors';
 import { useCreateBoard } from './queries';
 
 const FIELDS = ['title', 'color'] as const;

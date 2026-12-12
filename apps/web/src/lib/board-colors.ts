@@ -1,5 +1,5 @@
 import type { BoardColor } from '@taskflow/shared';
-import type { MessageKey } from '../../i18n/messages';
+import type { MessageKey } from '../i18n/messages';
 
 /** Full class names (Tailwind scans the source); `-700` shades keep white text above AA contrast. */
 export const BOARD_COLOR_CLASSES = {

@@ -135,7 +135,7 @@ export const vi = {
       title: 'Workspace của bạn',
       create: 'Tạo workspace',
       loadFailed: 'Không tải được danh sách workspace.',
-      memberCount: '{count} thành viên',
+      memberCount: { one: '{count} thành viên', other: '{count} thành viên' },
       empty: {
         title: 'Bạn chưa thuộc workspace nào',
         description: 'Tạo workspace để gom board của nhóm, hoặc chấp nhận một lời mời đang chờ.',
@@ -206,6 +206,9 @@ export const vi = {
     you: '(Bạn)',
     joinedAt: 'Tham gia ngày {date}',
     roleOf: 'Vai trò của {name}',
+    roleConfirmTitle: 'Đổi vai trò của {name} thành {role}?',
+    roleConfirmMessage: 'Quyền của người này trong workspace sẽ thay đổi ngay.',
+    roleConfirm: 'Đổi vai trò',
     roleChanged: 'Đã đổi vai trò của {name} thành {role}.',
     remove: 'Xoá',
     removeLabel: 'Xoá {name} khỏi workspace',
@@ -284,14 +287,9 @@ export const vi = {
   placeholder: {
     comingSoon: 'Trang này đang được xây dựng.',
     pages: {
-      workspaces: 'Workspace của bạn',
-      workspaceBoards: 'Board trong workspace',
-      workspaceSettings: 'Cài đặt workspace',
       workspaceSearch: 'Tìm kiếm card',
       board: 'Board',
       card: 'Chi tiết card',
-      inviteAccept: 'Lời mời tham gia workspace',
-      myInvitations: 'Lời mời của tôi',
     },
   },
   notFound: {

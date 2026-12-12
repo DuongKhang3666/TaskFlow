@@ -6,7 +6,7 @@ import {
   type WorkspaceDto,
 } from '@taskflow/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import type { z } from 'zod';
@@ -86,6 +86,13 @@ function GeneralSection({ workspace }: { workspace: WorkspaceDto }) {
     defaultValues: { name: workspace.name, description: workspace.description ?? '' },
   });
 
+  // Follow server-side changes (e.g. another admin renamed it) unless the user is mid-edit.
+  useEffect(() => {
+    if (!isDirty) {
+      reset({ name: workspace.name, description: workspace.description ?? '' });
+    }
+  }, [isDirty, reset, workspace.name, workspace.description]);
+
   const onSubmit = handleSubmit(async (values) => {
     try {
       const saved = await update.mutateAsync(values);
@@ -143,6 +150,12 @@ function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
   const canDelete = can(workspace.myRole, 'workspace:delete');
   const canLeave = can(workspace.myRole, 'member:leave');
 
+  /** Navigate away first, then drop the caches, so no page refetches a workspace we cannot see. */
+  const leaveWorkspacePages = () => {
+    void navigate('/w', { replace: true });
+    forgetWorkspace(queryClient, workspace.id);
+  };
+
   const confirmDelete = async () => {
     try {
       await remove.mutateAsync();
@@ -151,8 +164,7 @@ function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
       return;
     }
     toast.success('workspace.danger.deleted');
-    void navigate('/w', { replace: true });
-    forgetWorkspace(queryClient, workspace.id);
+    leaveWorkspacePages();
   };
 
   const confirmLeave = async () => {
@@ -163,7 +175,7 @@ function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
       return;
     }
     toast.success('workspace.danger.left', { name: workspace.name });
-    void navigate('/w', { replace: true });
+    leaveWorkspacePages();
   };
 
   return (
