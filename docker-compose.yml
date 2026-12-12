@@ -1,0 +1,27 @@
+# Dev only: Postgres in Docker, the apps run on the host with `pnpm dev` (spec 12.2).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: taskflow
+      POSTGRES_PASSWORD: taskflow
+      POSTGRES_DB: taskflow
+    ports: ['5432:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U taskflow']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  mailpit: # bonus (email)
+    image: axllent/mailpit
+    profiles: ['mail']
+    ports: ['8025:8025', '1025:1025']
+  redis: # bonus
+    image: redis:7-alpine
+    profiles: ['redis']
+    ports: ['6379:6379']
+volumes:
+  pgdata:

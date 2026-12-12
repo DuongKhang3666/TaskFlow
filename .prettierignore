@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+dist
+coverage
+node_modules
+apps/api/src/generated
+apps/api/prisma/migrations
+docs/PROJECT_SPEC.md

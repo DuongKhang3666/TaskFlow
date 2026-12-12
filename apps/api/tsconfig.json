@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "strictPropertyInitialization": false,
+    "isolatedModules": false,
+    "types": ["node", "jest"],
+    "outDir": "dist",
+    "noEmit": true
+  },
+  "include": ["src", "test", "prisma/seed.ts", "*.config.ts"]
+}

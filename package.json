@@ -1,0 +1,35 @@
+{
+  "name": "taskflow",
+  "private": true,
+  "version": "0.0.0",
+  "description": "TaskFlow - real-time Kanban for small teams (mini-Trello)",
+  "license": "MIT",
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @taskflow/shared build && pnpm -r --parallel --stream dev",
+    "build": "pnpm -r build",
+    "build:shared": "pnpm --filter @taskflow/shared build",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
+    "test": "pnpm build:shared && pnpm -r test",
+    "api": "pnpm --filter @taskflow/api",
+    "web": "pnpm --filter @taskflow/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

@@ -1,0 +1,363 @@
+// TaskFlow data model (spec 7). Owner: Lead. Agents propose changes, never edit this file.
+// Constraints Prisma cannot express (COLLATE "C", partial unique indexes) live in the first
+// migration as hand-written SQL (spec 7.4).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+enum OAuthProvider {
+  GOOGLE
+}
+
+enum BoardColor {
+  BLUE
+  GREEN
+  ORANGE
+  RED
+  PURPLE
+  PINK
+  TEAL
+  GRAY
+}
+
+enum LabelColor {
+  GREEN
+  YELLOW
+  ORANGE
+  RED
+  PURPLE
+  BLUE
+  SKY
+  GRAY
+}
+
+enum NotificationType {
+  CARD_ASSIGNED
+  COMMENT_ADDED
+  WORKSPACE_INVITED
+  CARD_DUE_SOON
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  /// Lowercase, trimmed.
+  email           String    @unique @db.VarChar(254)
+  /// `scrypt$<N>$<r>$<p>$<saltB64>$<hashB64>`; null = Google-only account.
+  passwordHash    String?   @map("password_hash")
+  name            String    @db.VarChar(50)
+  avatarUrl       String?   @map("avatar_url")
+  /// 'vi' | 'en'
+  locale          String    @default("vi") @db.VarChar(5)
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  oauthAccounts         OAuthAccount[]
+  refreshTokens         RefreshToken[]
+  memberships           WorkspaceMember[]
+  invitationsSent       WorkspaceInvitation[]
+  boardsCreated         Board[]
+  cardsCreated          Card[]
+  assignments           CardAssignee[]        @relation("CardAssigneeUser")
+  assignmentsMade       CardAssignee[]        @relation("CardAssigneeAssignedBy")
+  comments              Comment[]
+  attachments           Attachment[]
+  notifications         Notification[]        @relation("NotificationRecipient")
+  notificationsAsActor  Notification[]        @relation("NotificationActor")
+
+  @@map("users")
+}
+
+model OAuthAccount {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  provider          OAuthProvider
+  /// Google `sub`.
+  providerAccountId String        @map("provider_account_id") @db.VarChar(255)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@unique([userId, provider])
+  @@map("oauth_accounts")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  /// One login = one family.
+  familyId     String    @map("family_id") @db.Uuid
+  /// sha256 hex of the opaque token.
+  tokenHash    String    @unique @map("token_hash") @db.Char(64)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  userAgent    String?   @map("user_agent") @db.VarChar(255)
+  ip           String?   @db.VarChar(45)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy RefreshToken?  @relation("RefreshTokenRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces   RefreshToken[] @relation("RefreshTokenRotation")
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Workspace {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(60)
+  description String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members       WorkspaceMember[]
+  invitations   WorkspaceInvitation[]
+  boards        Board[]
+  notifications Notification[]
+
+  @@map("workspaces")
+}
+
+/// Partial unique index `workspace_members_one_owner` (one OWNER per workspace) is added in SQL.
+model WorkspaceMember {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole
+  joinedAt    DateTime      @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+/// Partial unique index `workspace_invitations_one_pending` (workspace_id, email) WHERE PENDING is added in SQL.
+model WorkspaceInvitation {
+  id          String           @id @default(uuid()) @db.Uuid
+  workspaceId String           @map("workspace_id") @db.Uuid
+  /// Lowercase.
+  email       String           @db.VarChar(254)
+  /// ADMIN or MEMBER only (zod blocks OWNER).
+  role        WorkspaceRole
+  /// sha256 hex of the invitation token.
+  tokenHash   String           @unique @map("token_hash") @db.Char(64)
+  status      InvitationStatus @default(PENDING)
+  invitedById String?          @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime         @map("expires_at") @db.Timestamptz(3)
+  respondedAt DateTime?        @map("responded_at") @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User?     @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status])
+  @@index([email, status])
+  @@map("workspace_invitations")
+}
+
+model Board {
+  id          String     @id @default(uuid()) @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  title       String     @db.VarChar(80)
+  color       BoardColor @default(BLUE)
+  createdById String?    @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy     User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  lists         List[]
+  cards         Card[]
+  labels        Label[]
+  notifications Notification[]
+
+  @@index([workspaceId, createdAt])
+  @@map("boards")
+}
+
+model List {
+  /// May be generated by the client (ADR-08).
+  id        String   @id @default(uuid()) @db.Uuid
+  boardId   String   @map("board_id") @db.Uuid
+  title     String   @db.VarChar(60)
+  /// Fractional key, column is COLLATE "C" (SQL).
+  position  String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards Card[]
+
+  @@index([boardId, position])
+  @@map("lists")
+}
+
+model Card {
+  /// May be generated by the client (ADR-08).
+  id                String    @id @default(uuid()) @db.Uuid
+  /// Denormalised (ADR-13): always equals lists.board_id of list_id.
+  boardId           String    @map("board_id") @db.Uuid
+  listId            String    @map("list_id") @db.Uuid
+  title             String    @db.VarChar(200)
+  /// Plain text, <= 10 000 characters (zod).
+  description       String?
+  /// Fractional key inside the list, column is COLLATE "C" (SQL).
+  position          String
+  dueAt             DateTime? @map("due_at") @db.Timestamptz(3)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
+  /// Reset to null whenever due_at changes.
+  dueReminderSentAt DateTime? @map("due_reminder_sent_at") @db.Timestamptz(3)
+  createdById       String?   @map("created_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  board         Board          @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  list          List           @relation(fields: [listId], references: [id], onDelete: Cascade)
+  createdBy     User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  assignees     CardAssignee[]
+  labels        CardLabel[]
+  comments      Comment[]
+  attachments   Attachment[]
+  notifications Notification[]
+
+  @@index([listId, position])
+  @@index([boardId, updatedAt])
+  @@index([dueAt])
+  @@map("cards")
+}
+
+model CardAssignee {
+  cardId       String   @map("card_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  assignedById String?  @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
+
+  card       Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user       User  @relation("CardAssigneeUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy User? @relation("CardAssigneeAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@id([cardId, userId])
+  @@index([userId])
+  @@map("card_assignees")
+}
+
+model Label {
+  id        String     @id @default(uuid()) @db.Uuid
+  boardId   String     @map("board_id") @db.Uuid
+  /// '' allowed (color-only label).
+  name      String     @default("") @db.VarChar(30)
+  color     LabelColor
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  board Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards CardLabel[]
+
+  @@index([boardId])
+  @@map("labels")
+}
+
+model CardLabel {
+  cardId  String @map("card_id") @db.Uuid
+  labelId String @map("label_id") @db.Uuid
+
+  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, labelId])
+  @@index([labelId])
+  @@map("card_labels")
+}
+
+model Comment {
+  /// May be generated by the client (ADR-08).
+  id        String   @id @default(uuid()) @db.Uuid
+  cardId    String   @map("card_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  /// 1-5 000 characters (zod).
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  card   Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("comments")
+}
+
+model Attachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  cardId       String   @map("card_id") @db.Uuid
+  uploadedById String?  @map("uploaded_by_id") @db.Uuid
+  /// Cloudinary public_id (random, never the original file name).
+  publicId     String   @unique @map("public_id") @db.VarChar(255)
+  /// image | video | raw
+  resourceType String   @map("resource_type") @db.VarChar(10)
+  /// Cloudinary secure_url.
+  url          String
+  /// Original name, sanitised.
+  fileName     String   @map("file_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  card       Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([cardId, createdAt])
+  @@map("attachments")
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  /// Recipient.
+  userId      String           @map("user_id") @db.Uuid
+  type        NotificationType
+  actorId     String?          @map("actor_id") @db.Uuid
+  workspaceId String?          @map("workspace_id") @db.Uuid
+  boardId     String?          @map("board_id") @db.Uuid
+  cardId      String?          @map("card_id") @db.Uuid
+  /// Display snapshot (spec 5.7).
+  data        Json             @db.JsonB
+  readAt      DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User       @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor     User?      @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board?     @relation(fields: [boardId], references: [id], onDelete: SetNull)
+  card      Card?      @relation(fields: [cardId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, readAt])
+  @@map("notifications")
+}

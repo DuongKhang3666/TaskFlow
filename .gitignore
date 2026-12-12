@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+
+# builds
+dist/
+build/
+*.tsbuildinfo
+apps/api/src/generated/
+
+# tests
+coverage/
+
+# env (only examples/demo values are committed)
+.env
+.env.*
+!.env.example
+!.env.demo
+infra/fake-vps/.env.fake-vps
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# local Claude Code settings
+.claude/settings.local.json
+
+# misc
+caddy-root.crt
+
+# git worktrees created for subagents
+.claude/worktrees/
