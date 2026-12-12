@@ -70,11 +70,13 @@ export class RealtimeGateway
     this.logger.log(`Socket connected userId=${userId} socketId=${socket.id}`);
 
     const guard = createJoinGuard(Date.now());
-    socket.on(SOCKET_EVENTS.BOARD_JOIN, (payload: unknown, ack?: unknown) => {
-      void this.joins.join(socket, guard, payload).then((response) => reply(ack, response));
+    socket.on(SOCKET_EVENTS.BOARD_JOIN, (...args: unknown[]) => {
+      const { payload, ack } = splitAckArgs(args);
+      void this.joins.join(socket, guard, payload).then((response) => ack?.(response));
     });
-    socket.on(SOCKET_EVENTS.BOARD_LEAVE, (payload: unknown, ack?: unknown) => {
-      reply(ack, this.joins.leave(socket, payload));
+    socket.on(SOCKET_EVENTS.BOARD_LEAVE, (...args: unknown[]) => {
+      const { payload, ack } = splitAckArgs(args);
+      ack?.(this.joins.leave(socket, payload));
     });
     socket.on('disconnect', (reason) => {
       this.logger.log(
@@ -133,9 +135,17 @@ export class RealtimeGateway
   }
 }
 
-/** Answers through the client's ack callback when it sent one. */
-function reply(ack: unknown, response: BoardJoinAck | BoardLeaveAck): void {
-  if (typeof ack === 'function') {
-    (ack as (value: BoardJoinAck | BoardLeaveAck) => void)(response);
+type AckCallback = (response: BoardJoinAck | BoardLeaveAck) => void;
+
+/**
+ * Socket.IO passes the client's ack callback as the LAST argument, so `emit('board:join', cb)`
+ * arrives as `(cb)`, not `(payload, cb)`. The payload is the first argument unless that is the
+ * callback itself (then it is missing and validation answers VALIDATION_ERROR).
+ */
+export function splitAckArgs(args: readonly unknown[]): { payload: unknown; ack?: AckCallback } {
+  const last = args.at(-1);
+  if (typeof last !== 'function') {
+    return { payload: args[0] };
   }
+  return { payload: args.length > 1 ? args[0] : undefined, ack: last as AckCallback };
 }
