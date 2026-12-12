@@ -38,6 +38,11 @@ function sessionMeta(req: Request): SessionMeta {
   return { userAgent: req.header('user-agent') ?? null, ip: req.ip ?? null };
 }
 
+/**
+ * Every `POST /auth/*` checks `Origin` against CORS_ORIGINS (403 FORBIDDEN, spec 10.1 S4, Q20):
+ * refresh/logout against CSRF on the cookie, register/login/demo-login against login CSRF
+ * (forcing a victim's browser into an attacker's or the demo account).
+ */
 @ApiTags('auth')
 @Public()
 @Controller('auth')
@@ -52,6 +57,7 @@ export class AuthController {
   @Post('register')
   @HttpCode(201)
   @RateLimit('register')
+  @UseGuards(OriginGuard)
   @ApiOperation({ summary: 'Create an account with e-mail + password (sets tf_refresh)' })
   async register(
     @ZodBody(registerSchema) input: RegisterInput,
@@ -64,6 +70,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @RateLimit('login')
+  @UseGuards(OriginGuard)
   @ApiOperation({ summary: 'Log in with e-mail + password (new refresh family)' })
   async login(
     @ZodBody(loginSchema) input: LoginInput,
@@ -76,6 +83,7 @@ export class AuthController {
   @Post('demo-login')
   @HttpCode(200)
   @RateLimit('demoLogin')
+  @UseGuards(OriginGuard)
   @ApiOperation({ summary: 'Log in as DEMO_USER_EMAIL (only when DEMO_MODE=true)' })
   async demoLogin(
     @Req() req: Request,
@@ -106,7 +114,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   @UseGuards(OriginGuard)
-  @ApiOperation({ summary: 'Revoke the current refresh token and clear the cookie (idempotent)' })
+  @ApiOperation({ summary: 'Revoke the refresh family of the cookie and clear it (idempotent)' })
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.logout(readRefreshCookie(req));
     clearRefreshCookie(res, this.config);

@@ -4,9 +4,10 @@ import { AppConfig } from '../../config/app-config';
 import { AppError } from '../errors/app-error';
 
 /**
- * CSRF defence in depth for cookie-authenticated routes (`/auth/refresh`, `/auth/logout`,
- * spec 10.1 S4): the `Origin` header must be one of CORS_ORIGINS. Browsers always send `Origin`
- * on POST, so a missing header is rejected as well. Answers `403 FORBIDDEN`.
+ * CSRF defence in depth for every `POST /auth/*` (spec 10.1 S4, Q18, Q20): cookie-authenticated
+ * refresh/logout, and register/login/demo-login against login CSRF. The `Origin` header must be
+ * one of CORS_ORIGINS. Browsers always send `Origin` on POST, so a missing header is rejected as
+ * well. Answers `403 FORBIDDEN`.
  */
 @Injectable()
 export class OriginGuard implements CanActivate {
