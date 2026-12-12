@@ -1,0 +1,212 @@
+import type {
+  BoardDto,
+  CreateBoardInput,
+  CreateInvitationInput,
+  CreateInvitationResponse,
+  CreateWorkspaceInput,
+  InvitationDto,
+  MemberDto,
+  Role,
+  UpdateWorkspaceInput,
+  WorkspaceDto,
+} from '@taskflow/shared';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../lib/api-client';
+import { queryKeys } from '../../lib/query-keys';
+
+const ROLE_ORDER: Record<Role, number> = { OWNER: 0, ADMIN: 1, MEMBER: 2 };
+
+/** Spec 8.4: OWNER -> ADMIN -> MEMBER, then by name. */
+export function sortMembers(members: readonly MemberDto[]): MemberDto[] {
+  return [...members].sort(
+    (a, b) =>
+      ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name) || 0,
+  );
+}
+
+/** Newest first; ties broken by id so the order is stable. */
+export function sortNewestFirst<T extends { createdAt: string; id: string }>(
+  items: readonly T[],
+): T[] {
+  return [...items].sort((a, b) =>
+    a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? 1 : -1,
+  );
+}
+
+// --- queries ---------------------------------------------------------------------------------
+
+export function useWorkspaces() {
+  return useQuery({
+    queryKey: queryKeys.workspaces(),
+    queryFn: async ({ signal }) =>
+      sortNewestFirst(await api.get<WorkspaceDto[]>('/workspaces', { signal })),
+  });
+}
+
+export function useWorkspace(workspaceId: string) {
+  return useQuery({
+    queryKey: queryKeys.workspace(workspaceId),
+    queryFn: ({ signal }) => api.get<WorkspaceDto>(`/workspaces/${workspaceId}`, { signal }),
+  });
+}
+
+export function useWorkspaceMembers(workspaceId: string) {
+  return useQuery({
+    queryKey: queryKeys.workspaceMembers(workspaceId),
+    queryFn: async ({ signal }) =>
+      sortMembers(await api.get<MemberDto[]>(`/workspaces/${workspaceId}/members`, { signal })),
+  });
+}
+
+/** Only OWNER/ADMIN may list invitations (`invitation:manage`); pass `enabled` accordingly. */
+export function useWorkspaceInvitations(workspaceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.workspaceInvitations(workspaceId),
+    queryFn: ({ signal }) =>
+      api.get<InvitationDto[]>(`/workspaces/${workspaceId}/invitations`, { signal }),
+    enabled,
+  });
+}
+
+export function useWorkspaceBoards(workspaceId: string) {
+  return useQuery({
+    queryKey: queryKeys.workspaceBoards(workspaceId),
+    queryFn: async ({ signal }) =>
+      sortNewestFirst(await api.get<BoardDto[]>(`/workspaces/${workspaceId}/boards`, { signal })),
+  });
+}
+
+// --- cache helpers -----------------------------------------------------------------------------
+
+/** Writes a server `WorkspaceDto` into the detail and list caches. */
+export function putWorkspace(queryClient: QueryClient, workspace: WorkspaceDto): void {
+  queryClient.setQueryData(queryKeys.workspace(workspace.id), workspace);
+  queryClient.setQueryData<WorkspaceDto[]>(queryKeys.workspaces(), (list) => {
+    if (!list) {
+      return list;
+    }
+    return list.some((item) => item.id === workspace.id)
+      ? list.map((item) => (item.id === workspace.id ? workspace : item))
+      : sortNewestFirst([...list, workspace]);
+  });
+}
+
+/** After this user left / the workspace was deleted: forget everything cached for it. */
+export function forgetWorkspace(queryClient: QueryClient, workspaceId: string): void {
+  queryClient.setQueryData<WorkspaceDto[]>(queryKeys.workspaces(), (list) =>
+    list?.filter((item) => item.id !== workspaceId),
+  );
+  queryClient.removeQueries({ queryKey: queryKeys.workspace(workspaceId) });
+}
+
+// --- mutations ---------------------------------------------------------------------------------
+
+export function useCreateWorkspace() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateWorkspaceInput) => api.post<WorkspaceDto>('/workspaces', input),
+    onSuccess: (workspace) => putWorkspace(queryClient, workspace),
+  });
+}
+
+export function useUpdateWorkspace(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateWorkspaceInput) =>
+      api.patch<WorkspaceDto>(`/workspaces/${workspaceId}`, input),
+    onSuccess: (workspace) => putWorkspace(queryClient, workspace),
+  });
+}
+
+export function useDeleteWorkspace(workspaceId: string) {
+  return useMutation({
+    mutationFn: () => api.delete(`/workspaces/${workspaceId}`),
+  });
+}
+
+export function useCreateBoard(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateBoardInput) =>
+      api.post<BoardDto>(`/workspaces/${workspaceId}/boards`, input),
+    onSuccess: (board) => {
+      queryClient.setQueryData<BoardDto[]>(queryKeys.workspaceBoards(workspaceId), (list) =>
+        list ? sortNewestFirst([...list.filter((item) => item.id !== board.id), board]) : list,
+      );
+    },
+  });
+}
+
+export function useChangeMemberRole(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: 'ADMIN' | 'MEMBER' }) =>
+      api.patch<MemberDto>(`/workspaces/${workspaceId}/members/${userId}`, { role }),
+    onSuccess: (member) => {
+      queryClient.setQueryData<MemberDto[]>(queryKeys.workspaceMembers(workspaceId), (list) =>
+        list
+          ? sortMembers(list.map((item) => (item.user.id === member.user.id ? member : item)))
+          : list,
+      );
+    },
+  });
+}
+
+/** Removes another member, or leaves the workspace when `userId` is the current user. */
+export function useRemoveMember(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId }: { userId: string; self: boolean }) =>
+      api.delete(`/workspaces/${workspaceId}/members/${userId}`),
+    onSuccess: (_data, { userId, self }) => {
+      if (self) {
+        forgetWorkspace(queryClient, workspaceId);
+        return;
+      }
+      queryClient.setQueryData<MemberDto[]>(queryKeys.workspaceMembers(workspaceId), (list) =>
+        list?.filter((item) => item.user.id !== userId),
+      );
+      // memberCount lives in WorkspaceDto: refetch it (cheap) instead of patching two caches.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.workspace(workspaceId),
+        exact: true,
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces(), exact: true });
+    },
+  });
+}
+
+export function useCreateInvitation(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateInvitationInput) =>
+      api.post<CreateInvitationResponse>(`/workspaces/${workspaceId}/invitations`, input),
+    onSuccess: ({ invitation }) => {
+      queryClient.setQueryData<InvitationDto[]>(
+        queryKeys.workspaceInvitations(workspaceId),
+        (list) => (list ? sortNewestFirst([...list, invitation]) : list),
+      );
+    },
+  });
+}
+
+export function useRevokeInvitation(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (invitationId: string) =>
+      api.delete(`/workspaces/${workspaceId}/invitations/${invitationId}`),
+    onSuccess: (_data, invitationId) => {
+      queryClient.setQueryData<InvitationDto[]>(
+        queryKeys.workspaceInvitations(workspaceId),
+        (list) => list?.filter((item) => item.id !== invitationId),
+      );
+    },
+    onError: () => {
+      // 409 INVITATION_INVALID_STATE etc.: the list is stale, reload it.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.workspaceInvitations(workspaceId),
+        exact: true,
+      });
+    },
+  });
+}

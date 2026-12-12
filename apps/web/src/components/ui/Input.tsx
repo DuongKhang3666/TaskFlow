@@ -9,7 +9,7 @@ import { EyeIcon, EyeOffIcon } from './icons';
  * Error text of a field. react-hook-form stores either a translation key (set by
  * `zodFormResolver` / `applyApiError`, so it re-translates on locale switch) or plain text.
  */
-function useErrorText(error: FieldError | string | undefined): string | undefined {
+export function useErrorText(error: FieldError | string | undefined): string | undefined {
   const t = useT();
   const raw = typeof error === 'string' ? error : error?.message;
   if (!raw) {
@@ -19,7 +19,7 @@ function useErrorText(error: FieldError | string | undefined): string | undefine
   return decoded ? t(decoded.key, decoded.params) : raw;
 }
 
-interface FieldChromeProps {
+export interface FieldChromeProps {
   /** Already translated label text. */
   label: string;
   error?: FieldError | string;
@@ -28,12 +28,12 @@ interface FieldChromeProps {
   hideLabel?: boolean;
 }
 
-const CONTROL_CLASS =
+export const CONTROL_CLASS =
   'block w-full rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-500 ' +
   'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-blue-600 ' +
   'disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500';
 
-function Field({
+export function Field({
   id,
   label,
   hideLabel,
@@ -71,7 +71,7 @@ function Field({
   );
 }
 
-function describedBy(id: string, hint: string | undefined, errorText: string | undefined) {
+export function describedBy(id: string, hint: string | undefined, errorText: string | undefined) {
   if (errorText) {
     return `${id}-error`;
   }

@@ -16,6 +16,7 @@ import {
   issueMessage,
   type TranslatableMessage,
 } from '../i18n/error-messages';
+import type { ToastApi } from '../components/ui/Toaster';
 import { isApiError } from './api-error';
 
 /**
@@ -87,4 +88,19 @@ export function applyApiError<T extends FieldValues>(
     return unmatched ? apiErrorMessage(error) : null;
   }
   return apiErrorMessage(error);
+}
+
+/**
+ * `applyApiError` for dialogs: field-level problems go on the inputs, everything else becomes an
+ * error toast (e.g. `FORBIDDEN`, `CANNOT_MODIFY_OWNER`).
+ */
+export function applyApiErrorOrToast<T extends FieldValues>(
+  error: unknown,
+  setError: UseFormSetError<T>,
+  options: ApplyApiErrorOptions<T>,
+  toast: ToastApi,
+): void {
+  if (applyApiError(error, setError, options) !== null) {
+    toast.apiError(error);
+  }
 }
