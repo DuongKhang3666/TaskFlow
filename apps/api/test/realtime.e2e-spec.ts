@@ -167,10 +167,7 @@ describe('realtime (e2e)', () => {
       });
     });
 
-    // BUG (low, realtime-notifications): `socket.emit('board:join', cb)` arrives as (cb, undefined);
-    // realtime.gateway.ts:73 ignores `ack` and reply() (line 133) never sees the callback, so the
-    // client waits forever. Remove `.failing` once the handler also accepts a callback as payload.
-    it.failing('answers VALIDATION_ERROR when the payload itself is missing', async () => {
+    it('answers VALIDATION_ERROR when the payload itself is missing', async () => {
       const socket = await connectSocket(url, fx.members[0]!.token);
       const ack: unknown = await socket.timeout(2000).emitWithAck('board:join');
       expect(ack).toMatchObject({ ok: false, error: { code: ErrorCode.VALIDATION_ERROR } });
