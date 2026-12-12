@@ -5,6 +5,7 @@ import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
 import { LogoMark } from '../components/ui/icons';
 import { useAuth, useCurrentUser } from '../features/auth/AuthProvider';
 import { useT } from '../i18n/I18nProvider';
+import { useWorkspaceRealtime } from '../features/realtime/use-workspace-realtime';
 import { HeaderActionsSlot, HeaderStatusSlot } from './header-slots';
 
 function UserMenu() {
@@ -44,6 +45,8 @@ function UserMenu() {
 
 /** Shell of every signed-in page: header (logo, status slot, actions slot, language, user menu). */
 export function AppLayout() {
+  // Workspace-level socket events (access revoked, membership changed) on every page.
+  useWorkspaceRealtime();
   const t = useT();
   return (
     <div className="flex min-h-full flex-col">
