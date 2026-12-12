@@ -1,8 +1,10 @@
 import { type BoardDetailDto, ErrorCode } from '@taskflow/shared';
-import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../components/ui/Toaster';
 import { isApiError } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
+import { requestBoardResync } from './board-resync';
+import { withoutDeleted } from './deleted-entities';
 import {
   beginMutation,
   endMutation,
@@ -49,35 +51,6 @@ const RESYNC_CODES: ReadonlySet<string> = new Set([
   ErrorCode.NOT_FOUND,
   ErrorCode.LIST_BOARD_MISMATCH,
 ]);
-
-const pendingResyncs = new Set<string>();
-
-/**
- * Refetches the board once NO board mutation is in flight any more: refetching earlier would
- * bring back server state that the still-running optimistic changes are about to replace
- * (flicker). Several requests for the same board collapse into one refetch.
- */
-export function requestBoardResync(queryClient: QueryClient, boardId: string): void {
-  if (pendingResyncs.has(boardId)) {
-    return;
-  }
-  pendingResyncs.add(boardId);
-  const boardKey = queryKeys.board(boardId);
-  const mutationCache = queryClient.getMutationCache();
-  let unsubscribe: (() => void) | null = null;
-  const tryRun = () => {
-    if (!pendingResyncs.has(boardId) || queryClient.isMutating({ mutationKey: boardKey }) > 0) {
-      return;
-    }
-    pendingResyncs.delete(boardId);
-    unsubscribe?.();
-    // Active board -> refetched now; inactive -> marked stale and refetched on next mount.
-    void queryClient.invalidateQueries({ queryKey: boardKey, exact: true });
-  };
-  unsubscribe = mutationCache.subscribe(tryRun);
-  // The mutation that asked is still "pending" while its callbacks run: check again right after.
-  setTimeout(tryRun, 0);
-}
 
 /**
  * The optimistic pattern of spec 5.5 / 6.4 for everything stored in `['board', boardId]`:
@@ -143,7 +116,8 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
         kind === 'create' || (!ownCreateFailed && (kind === 'delete' || outcome.isLatest));
       if (snapshot && mayRollback) {
         queryClient.setQueryData<BoardDetailDto>(boardKey, (current) =>
-          current ? rollback(current, snapshot, vars) : current,
+          // A rollback re-inserts from the snapshot: never bring back what the server deleted.
+          current ? withoutDeleted(rollback(current, snapshot, vars)) : current,
         );
       }
       if (dependencyFailed) {
@@ -154,11 +128,12 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
       }
       toast.apiError(error);
       onFailed?.(vars);
-      // A create that failed without a 4xx (network, 5xx) may still exist on the server.
-      const createMayExist = kind === 'create' && !(isApiError(error) && error.isClientError);
+      // Without a 4xx (network failure, 5xx) the server may still have committed the change, and
+      // its socket echo is dropped as our own: refetch instead of trusting the rollback.
+      const mayHaveCommitted = !(isApiError(error) && error.isClientError);
       if (
         outcome.needsResync ||
-        createMayExist ||
+        mayHaveCommitted ||
         (isApiError(error) && RESYNC_CODES.has(error.code))
       ) {
         resync();
@@ -169,7 +144,7 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
       onServerData?.(data, vars);
       if (commit && outcome.isLatest) {
         queryClient.setQueryData<BoardDetailDto>(boardKey, (current) =>
-          current ? commit(current, data, vars) : current,
+          current ? withoutDeleted(commit(current, data, vars)) : current,
         );
       }
       if (outcome.needsResync) {

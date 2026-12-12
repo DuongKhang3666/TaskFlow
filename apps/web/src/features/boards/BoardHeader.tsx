@@ -12,6 +12,8 @@ import { Dropdown, type DropdownItem } from '../../components/ui/Dropdown';
 import { Modal } from '../../components/ui/Modal';
 import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
+import type { BoardJoinState } from '../realtime/board-rooms';
+import { ConnectionIndicator } from '../realtime/ConnectionIndicator';
 import { BOARD_COLOR_CLASSES } from './colors';
 import { ArrowLeftIcon, DotsIcon } from './icons';
 import { EditableTitle } from './TitleEditor';
@@ -74,6 +76,8 @@ function BoardColorDialog({
 export interface BoardHeaderProps {
   board: BoardDto;
   permissions: BoardPermissions;
+  /** Live-update state of this board (ConnectionIndicator, US-RT-03 AC2). */
+  joinState: BoardJoinState;
   onRename: (title: string) => void;
   onChangeColor: (color: BoardColor) => void;
   /** Resolves after the board is gone; rejects (already toasted) to keep the dialog open. */
@@ -84,6 +88,7 @@ export interface BoardHeaderProps {
 export function BoardHeader({
   board,
   permissions,
+  joinState,
   onRename,
   onChangeColor,
   onDelete,
@@ -133,6 +138,7 @@ export function BoardHeader({
           className="text-lg font-semibold text-slate-900"
         />
       </div>
+      <ConnectionIndicator joinState={joinState} />
       {items.length > 0 ? (
         <Dropdown
           label={t('board.menu')}

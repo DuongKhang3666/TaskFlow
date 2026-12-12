@@ -386,4 +386,30 @@ export const en: Messages = {
     moreAssignees: '+{count}',
     hasDescription: 'Has a description',
   },
+  realtime: {
+    connection: {
+      connecting: 'Connecting…',
+      connectingHint: 'Connecting to receive live board updates.',
+      connected: 'Live',
+      connectedHint: "Everyone's changes appear on the board right away.",
+      reconnecting: 'Reconnecting…',
+      reconnectingHint:
+        'Live updates are interrupted. You can keep working; the board syncs again once reconnected.',
+      offlineHint: 'No network connection. The board syncs again when you are back online.',
+    },
+    boardDeleted: 'The board was deleted by {name}.',
+    boardDeletedUnknown: 'The board was deleted.',
+    cardDeleted: 'The card was deleted by {name}.',
+    cardDeletedUnknown: 'The card was deleted.',
+    accessRevoked: {
+      REMOVED: 'You were removed from the workspace "{name}".',
+      LEFT: 'You left the workspace "{name}".',
+      WORKSPACE_DELETED: 'The workspace "{name}" was deleted.',
+    },
+    accessRevokedUnnamed: {
+      REMOVED: 'You were removed from a workspace.',
+      LEFT: 'You left a workspace.',
+      WORKSPACE_DELETED: 'One of your workspaces was deleted.',
+    },
+  },
 };
