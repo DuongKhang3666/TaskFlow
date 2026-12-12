@@ -1,0 +1,31 @@
+# Fake VPS for deploy rehearsals (spec 12.5). Needs `privileged` for Docker-in-Docker.
+#   export DEPLOY_PUBLIC_KEY="$(cat ~/.ssh/taskflow_fake_vps.pub)"
+#   docker compose -f infra/fake-vps/docker-compose.yml up -d --build --wait
+name: taskflow-fake-vps
+
+services:
+  fake-vps:
+    build: .
+    container_name: taskflow-fake-vps
+    privileged: true
+    restart: unless-stopped
+    # Bound to loopback: the fake VPS is a dev/CI tool and must not be reachable from the network.
+    ports:
+      - '127.0.0.1:2222:22' # SSH (deploy user, key only)
+      - '127.0.0.1:8080:80' # HTTP of the inner Caddy
+      - '127.0.0.1:8443:443' # HTTPS of the inner Caddy
+    environment:
+      DEPLOY_PUBLIC_KEY: ${DEPLOY_PUBLIC_KEY:?set DEPLOY_PUBLIC_KEY to the contents of your *.pub key}
+    volumes:
+      - fakevps-docker:/var/lib/docker # images + database survive restarts
+      - fakevps-opt:/opt/taskflow # compose file, .env, .deployed_tag
+    healthcheck:
+      test: ['CMD-SHELL', 'docker info >/dev/null 2>&1 && nc -z 127.0.0.1 22']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+volumes:
+  fakevps-docker:
+  fakevps-opt:
