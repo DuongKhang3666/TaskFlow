@@ -69,7 +69,10 @@ export const router = createBrowserRouter([
                   },
                   {
                     path: '/b/:boardId',
-                    element: <PlaceholderPage titleKey="placeholder.pages.board" />,
+                    // Lazy: BoardPage and dnd-kit stay out of the initial bundle (spec 10.2).
+                    lazy: async () => ({
+                      Component: (await import('../features/boards/BoardPage')).BoardPage,
+                    }),
                     children: [{ path: 'c/:cardId', element: null }],
                   },
                   {

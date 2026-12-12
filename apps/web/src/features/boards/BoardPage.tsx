@@ -1,0 +1,235 @@
+import {
+  type BoardColor,
+  type BoardDetailDto,
+  can,
+  canWithOwnership,
+  uuidSchema,
+} from '@taskflow/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
+import { Link, Outlet, useNavigate, useParams } from 'react-router';
+import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { useToast } from '../../components/ui/Toaster';
+import { translateApiError } from '../../i18n/error-messages';
+import { useT } from '../../i18n/I18nProvider';
+import { isApiError } from '../../lib/api-error';
+import { createMutationId } from '../../lib/mutation-registry';
+import { queryKeys } from '../../lib/query-keys';
+import { cn } from '../../lib/cn';
+import { useCurrentUser } from '../auth/AuthProvider';
+import {
+  useCreateCard,
+  useDeleteCard,
+  useMoveCard,
+  useRenameCard,
+} from '../cards/use-card-mutations';
+import { AddListForm } from './AddListForm';
+import { boardApi } from './api';
+import { buildBoardView } from './board-view';
+import { BoardHeader } from './BoardHeader';
+import { BoardSkeleton } from './BoardSkeleton';
+import { BOARD_COLOR_CLASSES } from './colors';
+import { DndBoard } from './dnd/DndBoard';
+import { NowProvider } from './now-context';
+import type { BoardActions, BoardLookups, BoardPermissions } from './types';
+import {
+  useCreateList,
+  useDeleteBoard,
+  useDeleteList,
+  useMoveList,
+  useRenameList,
+  useUpdateBoard,
+} from './use-board-mutations';
+
+function BoardNotFound() {
+  const t = useT();
+  return (
+    <div className="mx-auto w-full max-w-xl px-6 py-12">
+      <EmptyState
+        title={t('board.notFound.title')}
+        description={t('board.notFound.description')}
+        action={
+          <Link
+            to="/w"
+            className="inline-flex h-10 items-center rounded-md bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            {t('board.notFound.action')}
+          </Link>
+        }
+      />
+    </div>
+  );
+}
+
+function BoardLoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div className="mx-auto w-full max-w-xl px-6 py-12">
+      <EmptyState
+        title={t('board.loadError')}
+        description={translateApiError(t, error)}
+        action={<Button onClick={onRetry}>{t('common.retry')}</Button>}
+      />
+    </div>
+  );
+}
+
+/** The loaded board: header + lists canvas. All mutations are optimistic (spec 5.5). */
+function BoardScreen({ boardId, data }: { boardId: string; data: BoardDetailDto }) {
+  const t = useT();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const user = useCurrentUser();
+
+  const { myRole } = data;
+  const boardCreatorId = data.board.createdById;
+  const permissions = useMemo<BoardPermissions>(
+    () => ({
+      role: myRole,
+      userId: user.id,
+      canUpdateBoard: canWithOwnership(myRole, 'board:update', boardCreatorId === user.id),
+      canDeleteBoard: can(myRole, 'board:delete'),
+      canWriteList: can(myRole, 'list:write'),
+      canDeleteList: can(myRole, 'list:delete'),
+      canWriteCard: can(myRole, 'card:write'),
+    }),
+    [myRole, boardCreatorId, user.id],
+  );
+
+  const { labels, members } = data;
+  const lookups = useMemo<BoardLookups>(
+    () => ({
+      labels: new Map(labels.map((label) => [label.id, label])),
+      members: new Map(members.map((member) => [member.userId, member])),
+    }),
+    [labels, members],
+  );
+  const view = useMemo(() => buildBoardView(data), [data]);
+
+  const { mutate: updateBoard } = useUpdateBoard(boardId);
+  const { mutateAsync: deleteBoard } = useDeleteBoard(boardId);
+  const { mutate: createList } = useCreateList(boardId);
+  const { mutate: renameList } = useRenameList(boardId);
+  const { mutate: moveList } = useMoveList(boardId);
+  const { mutate: deleteList } = useDeleteList(boardId);
+  const { mutate: createCard } = useCreateCard(boardId);
+  const { mutate: renameCard } = useRenameCard(boardId);
+  const { mutate: moveCard } = useMoveCard(boardId);
+  const { mutate: deleteCard } = useDeleteCard(boardId);
+
+  const userId = user.id;
+  const actions = useMemo<BoardActions>(
+    () => ({
+      renameList: (listId, title) => renameList({ mutationId: createMutationId(), listId, title }),
+      deleteList: (listId) => deleteList({ mutationId: createMutationId(), listId }),
+      createCard: (listId, title, onFailed) =>
+        createCard({
+          mutationId: createMutationId(),
+          id: crypto.randomUUID(),
+          listId,
+          title,
+          createdById: userId,
+          onFailed,
+        }),
+      renameCard: (cardId, title) => renameCard({ mutationId: createMutationId(), cardId, title }),
+      deleteCard: (cardId) => deleteCard({ mutationId: createMutationId(), cardId }),
+    }),
+    [renameList, deleteList, createCard, renameCard, deleteCard, userId],
+  );
+
+  const onMoveCard = useCallback(
+    (cardId: string, listId: string, afterCardId: string | null) =>
+      moveCard({ mutationId: createMutationId(), cardId, listId, afterCardId }),
+    [moveCard],
+  );
+  const onMoveList = useCallback(
+    (listId: string, afterListId: string | null) =>
+      moveList({ mutationId: createMutationId(), listId, afterListId }),
+    [moveList],
+  );
+  const onCreateList = useCallback(
+    (title: string) =>
+      createList({ mutationId: createMutationId(), id: crypto.randomUUID(), title }),
+    [createList],
+  );
+
+  const { board } = data;
+  const onDeleteBoard = async () => {
+    try {
+      await deleteBoard();
+    } catch (error) {
+      toast.apiError(error);
+      throw error; // keeps the confirm dialog open
+    }
+    toast.success('board.deleted', { title: board.title });
+    void navigate(`/w/${board.workspaceId}`, { replace: true });
+  };
+
+  return (
+    <div className={cn('flex min-h-0 flex-1 flex-col', BOARD_COLOR_CLASSES[board.color].canvas)}>
+      <BoardHeader
+        board={board}
+        permissions={permissions}
+        onRename={(title) => updateBoard({ mutationId: createMutationId(), input: { title } })}
+        onChangeColor={(color: BoardColor) =>
+          updateBoard({ mutationId: createMutationId(), input: { color } })
+        }
+        onDelete={onDeleteBoard}
+      />
+      <section
+        aria-label={t('board.canvasLabel')}
+        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3"
+      >
+        {view.lists.length === 0 ? (
+          <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
+        ) : null}
+        <NowProvider>
+          <DndBoard
+            data={data}
+            view={view}
+            lookups={lookups}
+            permissions={permissions}
+            actions={actions}
+            moveCard={onMoveCard}
+            moveList={onMoveList}
+            trailing={permissions.canWriteList ? <AddListForm onCreate={onCreateList} /> : null}
+          />
+        </NowProvider>
+      </section>
+      {/* `/b/:boardId/c/:cardId` (card modal, WP 2.2) renders here. */}
+      <Outlet />
+    </div>
+  );
+}
+
+/** `/b/:boardId` (lazy-loaded with dnd-kit): `GET /boards/:boardId`, skeleton, 404 state. */
+export function BoardPage() {
+  const { boardId = '' } = useParams();
+  const queryClient = useQueryClient();
+  const valid = uuidSchema.safeParse(boardId).success;
+  const query = useQuery({
+    queryKey: queryKeys.board(boardId),
+    queryFn: ({ signal }) => boardApi.getBoard(boardId, signal),
+    enabled: valid,
+    // A refetch racing an optimistic mutation could briefly show the old order: wait for it.
+    refetchOnWindowFocus: () =>
+      queryClient.isMutating({ mutationKey: queryKeys.board(boardId) }) === 0,
+  });
+
+  const notFound = !valid || (isApiError(query.error) && query.error.status === 404);
+
+  return (
+    <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
+      {notFound ? (
+        <BoardNotFound />
+      ) : query.data ? (
+        <BoardScreen key={boardId} boardId={boardId} data={query.data} />
+      ) : query.isError ? (
+        <BoardLoadError error={query.error} onRetry={() => void query.refetch()} />
+      ) : (
+        <BoardSkeleton />
+      )}
+    </div>
+  );
+}
