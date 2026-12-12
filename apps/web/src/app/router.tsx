@@ -53,15 +53,24 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: '/w',
-                    element: <PlaceholderPage titleKey="placeholder.pages.workspaces" />,
+                    lazy: async () => ({
+                      Component: (await import('../features/workspaces/WorkspaceListPage'))
+                        .WorkspaceListPage,
+                    }),
                   },
                   {
                     path: '/w/:workspaceId',
-                    element: <PlaceholderPage titleKey="placeholder.pages.workspaceBoards" />,
+                    lazy: async () => ({
+                      Component: (await import('../features/workspaces/WorkspaceBoardsPage'))
+                        .WorkspaceBoardsPage,
+                    }),
                   },
                   {
                     path: '/w/:workspaceId/settings',
-                    element: <PlaceholderPage titleKey="placeholder.pages.workspaceSettings" />,
+                    lazy: async () => ({
+                      Component: (await import('../features/workspaces/WorkspaceSettingsPage'))
+                        .WorkspaceSettingsPage,
+                    }),
                   },
                   {
                     path: '/w/:workspaceId/search',
@@ -74,11 +83,17 @@ export const router = createBrowserRouter([
                   },
                   {
                     path: '/invite/:token',
-                    element: <PlaceholderPage titleKey="placeholder.pages.inviteAccept" />,
+                    lazy: async () => ({
+                      Component: (await import('../features/invitations/InviteAcceptPage'))
+                        .InviteAcceptPage,
+                    }),
                   },
                   {
                     path: '/invitations',
-                    element: <PlaceholderPage titleKey="placeholder.pages.myInvitations" />,
+                    lazy: async () => ({
+                      Component: (await import('../features/invitations/MyInvitationsPage'))
+                        .MyInvitationsPage,
+                    }),
                   },
                 ],
               },

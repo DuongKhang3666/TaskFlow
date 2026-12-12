@@ -140,6 +140,24 @@ export function useT(): TranslateFn {
   return useI18n().t;
 }
 
+/** Message keys for the plural categories used by vi/en (`Intl.PluralRules`: one / other). */
+export interface PluralKeys {
+  one: MessageKey;
+  other: MessageKey;
+}
+
+/** `plural(3, keys)` picks `keys.one` / `keys.other` for the active locale; `{count}` is filled in. */
+export function usePlural(): (count: number, keys: PluralKeys, params?: MessageParams) => string {
+  const { locale, t } = useI18n();
+  return useCallback(
+    (count, keys, params) => {
+      const category = new Intl.PluralRules(locale).select(count);
+      return t(category === 'one' ? keys.one : keys.other, { ...params, count });
+    },
+    [locale, t],
+  );
+}
+
 export interface Formatters {
   locale: Locale;
   date: (value: DateInput, options?: Intl.DateTimeFormatOptions) => string;

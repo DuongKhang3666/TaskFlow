@@ -13,6 +13,7 @@ export const queryKeys = {
   cardComments: (cardId: string) => ['card', cardId, 'comments'] as const,
   cardActivities: (cardId: string) => ['card', cardId, 'activities'] as const,
   myInvitations: () => ['invitations', 'mine'] as const,
+  invitationByToken: (token: string) => ['invitations', 'by-token', token] as const,
   notifications: (params: { unreadOnly: boolean }) => ['notifications', params] as const,
   notificationsAll: () => ['notifications'] as const,
   unreadCount: () => ['notifications', 'unread-count'] as const,

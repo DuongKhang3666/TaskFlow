@@ -43,7 +43,8 @@ function ConfirmDialogBody({
   const [pending, setPending] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
-  const matches = confirmText === undefined || typed === confirmText;
+  const matches =
+    confirmText === undefined || typed.normalize('NFC') === confirmText.normalize('NFC');
 
   const handleConfirm = async () => {
     setPending(true);
@@ -85,6 +86,12 @@ function ConfirmDialogBody({
           label={t('ui.typeToConfirm', { name: confirmText })}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && matches && !pending) {
+              event.preventDefault();
+              void handleConfirm();
+            }
+          }}
           autoComplete="off"
           spellCheck={false}
         />
