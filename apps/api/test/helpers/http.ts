@@ -22,6 +22,8 @@ export interface RequestOptions {
    * pass `null` to omit the header on purpose.
    */
   origin?: string | null;
+  /** Extra request headers, e.g. `X-Client-Mutation-Id`. */
+  headers?: Record<string, string>;
 }
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -48,6 +50,9 @@ export class TestClient {
         : options.origin;
     if (origin) {
       req.set('Origin', origin);
+    }
+    for (const [name, value] of Object.entries(options.headers ?? {})) {
+      req.set(name, value);
     }
     if (body !== undefined) {
       req.send(body);
