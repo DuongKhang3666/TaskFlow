@@ -22,13 +22,20 @@ export type RealtimeSocket = Socket<
  * Hard caps against `board:join` spam. A tab normally has one board open (the client re-joins
  * every open board after a reconnect), so these are far above real use.
  */
+const MAX_JOINS_PER_WINDOW = 60;
+
 export const REALTIME_LIMITS = {
   /** Board rooms one socket may be in at the same time. */
   maxBoardRoomsPerSocket: 20,
   /** `board:join` requests of one socket waiting for their access check. */
   maxPendingJoinsPerSocket: 5,
-  /** `board:join` requests of one socket per window (each one may cost a DB query). */
-  maxJoinsPerWindow: 60,
+  /**
+   * `board:join` packets of one socket per window, valid or not (each one may cost a DB query
+   * and a log line). Above it every join is answered RATE_LIMITED until the window ends.
+   */
+  maxJoinsPerWindow: MAX_JOINS_PER_WINDOW,
+  /** Packets per window after which the socket is disconnected (a client ignoring RATE_LIMITED). */
+  disconnectAfterJoinsPerWindow: MAX_JOINS_PER_WINDOW * 10,
   joinWindowMs: 60_000,
   /** Access re-checks when a revocation happened while a join was waiting (see BoardAccessTracker). */
   maxJoinAttempts: 3,

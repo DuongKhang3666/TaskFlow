@@ -104,7 +104,8 @@ function envelope<T>(data: T, boardId: string | null = IDS.board): SocketEnvelop
 type Call =
   | { kind: 'board' | 'user'; target: string; event: ServerToClientEventName; envelope: unknown }
   | { kind: 'revoke'; userId: string; workspaceId: string; boardIds: readonly string[] }
-  | { kind: 'close'; boardIds: readonly string[] };
+  | { kind: 'close'; boardIds: readonly string[] }
+  | { kind: 'closeWorkspace'; workspaceId: string; boardIds: readonly string[] };
 
 class RecordingBroadcaster extends RealtimeBroadcaster {
   readonly calls: Call[] = [];
@@ -134,6 +135,10 @@ class RecordingBroadcaster extends RealtimeBroadcaster {
 
   closeBoardRooms(boardIds: readonly string[]): void {
     this.calls.push({ kind: 'close', boardIds });
+  }
+
+  closeWorkspaceRooms(workspaceId: string, boardIds: readonly string[]): void {
+    this.calls.push({ kind: 'closeWorkspace', workspaceId, boardIds });
   }
 
   private maybeFail(): void {
@@ -422,7 +427,7 @@ describe('RealtimeListener: user room events (spec 9.4)', () => {
     expect(broadcaster.calls).toEqual([
       { kind: 'user', target: IDS.actor, event: 'workspace:access_revoked', envelope: revoked },
       { kind: 'user', target: IDS.other, event: 'workspace:access_revoked', envelope: revoked },
-      { kind: 'close', boardIds: [IDS.board, IDS.board2] },
+      { kind: 'closeWorkspace', workspaceId: IDS.workspace, boardIds: [IDS.board, IDS.board2] },
     ]);
   });
 });

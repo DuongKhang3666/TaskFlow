@@ -6,7 +6,7 @@
  */
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -501,6 +501,7 @@ describe('Realtime over a real Socket.IO server', () => {
     });
 
     it('workspace.deleted: every member gets access_revoked WORKSPACE_DELETED, rooms emptied', async () => {
+      // B2 is missing from the event: the tracker still empties its room (joined on this instance).
       const an = await connected(U.an);
       const binh = await connected(U.binh);
       await join(an, B1);
@@ -512,9 +513,10 @@ describe('Realtime over a real Socket.IO server', () => {
         ...base(null, 'e-ws-deleted'),
         workspace: { id: W, name: 'Acme' },
         memberUserIds: [U.an, U.binh],
-        boardIds: [B1, B2],
+        boardIds: [B1],
         attachments: [],
       });
+      events.emit(DOMAIN_EVENTS.LIST_CREATED, { ...base(B1, 'e-late-1'), list: listDto(B1) });
       events.emit(DOMAIN_EVENTS.LIST_CREATED, { ...base(B2, 'e-late-2'), list: listDto(B2) });
       await flush([an], U.an, 'e-flush-6');
       await flush([binh], U.binh, 'e-flush-7');
@@ -527,6 +529,61 @@ describe('Realtime over a real Socket.IO server', () => {
         expect(seen[0]?.envelope).toMatchObject({
           data: { workspaceId: W, reason: 'WORKSPACE_DELETED' },
         });
+      }
+    });
+  });
+
+  describe('listener isolation (spec 6.3)', () => {
+    it('a throwing broadcaster breaks neither DomainEvents.emit nor another listener of the event', async () => {
+      const gateway = app.get(RealtimeGateway);
+      const toBoard = jest.spyOn(gateway, 'toBoard').mockImplementationOnce(() => {
+        throw new Error('socket layer down');
+      });
+      let resolveOther: (payload: unknown) => void = () => undefined;
+      const otherGot = new Promise<unknown>((resolve) => {
+        resolveOther = resolve;
+      });
+      // A sibling listener (e.g. notifications) registered after the realtime one.
+      const other = jest.fn((payload: unknown) => resolveOther(payload));
+      emitter.on(DOMAIN_EVENTS.LIST_CREATED, other, { async: true, promisify: true });
+      const binh = await connected(U.binh);
+      await join(binh, B1);
+      const seen = record(binh);
+      // A listener error must not surface as an unhandled rejection either (it would crash Node).
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', onUnhandled);
+      const logError = jest.spyOn(Logger.prototype, 'error');
+      try {
+        const payload = { ...base(B1, 'e-isolated'), list: listDto(B1) };
+
+        expect(() => events.emit(DOMAIN_EVENTS.LIST_CREATED, payload)).not.toThrow();
+
+        await expect(otherGot).resolves.toBe(payload);
+        expect(toBoard).toHaveBeenCalledTimes(1);
+        // Caught by the realtime listener itself (event name + eventId), not by the emitter.
+        expect(logError).toHaveBeenCalledWith(
+          'Realtime broadcast failed event=list.created eventId=e-isolated',
+          expect.any(String),
+        );
+        // The realtime listener keeps working for the next event.
+        const delivered = next(binh, 'list:created');
+        events.emit(DOMAIN_EVENTS.LIST_CREATED, {
+          ...base(B1, 'e-after-failure'),
+          list: listDto(B1),
+        });
+        await expect(delivered).resolves.toMatchObject({ eventId: 'e-after-failure' });
+        expect(seen.map((s) => s.envelope)).toEqual([
+          expect.objectContaining({ eventId: 'e-after-failure' }),
+        ]);
+        expect(other).toHaveBeenCalledTimes(2);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+        logError.mockRestore();
+        emitter.off(DOMAIN_EVENTS.LIST_CREATED, other);
+        toBoard.mockRestore();
       }
     });
   });

@@ -1,12 +1,31 @@
+/** Revisions seen when an access check started (opaque to callers). */
+export interface AccessCheck {
+  readonly userId: string;
+  readonly userRevision: number;
+  readonly deletionRevision: number;
+}
+
+interface PendingUser {
+  /** Access checks of this user currently waiting for their query. */
+  checks: number;
+  /** Bumped when this user loses access to a workspace. */
+  revision: number;
+}
+
 /**
  * In-memory bookkeeping that closes two races between `board:join` and access revocation
  * (single API instance, ADR-18).
  *
- * 1. Join vs revocation. `board:join` checks access (DB query), THEN joins the room. If a member is
- *    removed while that query is in flight, the listener's `socketsLeave` runs before the socket is
- *    in the room and the join would land afterwards. Every revocation bumps `revision`
- *    synchronously; a join that sees a different revision after its query re-checks access
- *    (the removal is committed by then, so the re-check answers 404).
+ * 1. Join vs revocation. `board:join` checks access (DB query), THEN joins the room. If access is
+ *    revoked while that query is in flight, the listener's `socketsLeave` runs before the socket is
+ *    in the room and the join would land afterwards. So a join brackets its query with
+ *    `beginCheck()` / `endCheck()` and re-checks when `isStale()` says a revocation that may
+ *    concern it happened meanwhile (the revocation is committed by then, so the re-check
+ *    answers 404):
+ *    - member removed / left -> `revokeUser(userId)`: only pending joins of THAT user re-check;
+ *    - board / workspace deleted -> `revokeAll()`: every pending join re-checks (the join does not
+ *      know the workspace of its board before the query; deletions are rare).
+ *    Per-user revisions exist only while the user has a check in flight, so memory stays bounded.
  *
  * 2. Boards the event does not list. `workspace.member_removed` carries the board ids read inside
  *    the removal transaction; a board created concurrently may be missing. `boardsOf()` adds every
@@ -15,18 +34,54 @@
  * All methods are synchronous: the listener must revoke before any other event is broadcast.
  */
 export class BoardAccessTracker {
-  private revisionValue = 0;
+  private deletionRevision = 0;
+  private readonly pendingUsers = new Map<string, PendingUser>();
   /** boardId -> workspaceId of every board joined through this instance (boards never move). */
   private readonly workspaceOfBoard = new Map<string, string>();
 
-  /** Changes whenever access may have been taken away from someone. */
-  get revision(): number {
-    return this.revisionValue;
+  /** Call right before the access query of a join; pair with `endCheck()` in a `finally`. */
+  beginCheck(userId: string): AccessCheck {
+    let pending = this.pendingUsers.get(userId);
+    if (!pending) {
+      pending = { checks: 0, revision: 0 };
+      this.pendingUsers.set(userId, pending);
+    }
+    pending.checks += 1;
+    return { userId, userRevision: pending.revision, deletionRevision: this.deletionRevision };
   }
 
-  /** Call synchronously, before leaving rooms, on every revocation (member removed, deletions). */
-  bumpRevision(): void {
-    this.revisionValue += 1;
+  /** True when access of `check.userId` may have been revoked since `beginCheck()`. */
+  isStale(check: AccessCheck): boolean {
+    const pending = this.pendingUsers.get(check.userId);
+    return (
+      this.deletionRevision !== check.deletionRevision ||
+      pending === undefined ||
+      pending.revision !== check.userRevision
+    );
+  }
+
+  endCheck(check: AccessCheck): void {
+    const pending = this.pendingUsers.get(check.userId);
+    if (!pending) {
+      return;
+    }
+    pending.checks -= 1;
+    if (pending.checks <= 0) {
+      this.pendingUsers.delete(check.userId);
+    }
+  }
+
+  /** `userId` lost access to a workspace (removed / left). Call before leaving rooms. */
+  revokeUser(userId: string): void {
+    const pending = this.pendingUsers.get(userId);
+    if (pending) {
+      pending.revision += 1;
+    }
+  }
+
+  /** A board or workspace was deleted. Call before emptying its rooms. */
+  revokeAll(): void {
+    this.deletionRevision += 1;
   }
 
   rememberBoard(boardId: string, workspaceId: string): void {

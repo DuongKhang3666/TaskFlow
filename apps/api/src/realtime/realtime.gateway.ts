@@ -67,7 +67,7 @@ export class RealtimeGateway
   handleConnection(socket: RealtimeSocket): void {
     const { userId } = socket.data;
     void socket.join(userRoom(userId));
-    this.logger.debug(`Socket connected userId=${userId} socketId=${socket.id}`);
+    this.logger.log(`Socket connected userId=${userId} socketId=${socket.id}`);
 
     const guard = createJoinGuard(Date.now());
     socket.on(SOCKET_EVENTS.BOARD_JOIN, (payload: unknown, ack?: unknown) => {
@@ -77,7 +77,7 @@ export class RealtimeGateway
       reply(ack, this.joins.leave(socket, payload));
     });
     socket.on('disconnect', (reason) => {
-      this.logger.debug(
+      this.logger.log(
         `Socket disconnected userId=${userId} socketId=${socket.id} reason=${reason}`,
       );
     });
@@ -102,7 +102,7 @@ export class RealtimeGateway
   }
 
   revokeWorkspace(userId: string, workspaceId: string, boardIds: readonly string[]): void {
-    this.tracker.bumpRevision();
+    this.tracker.revokeUser(userId);
     const rooms = this.tracker.boardsOf(workspaceId, boardIds).map(boardRoom);
     if (rooms.length > 0) {
       this.server.in(userRoom(userId)).socketsLeave(rooms);
@@ -110,11 +110,15 @@ export class RealtimeGateway
   }
 
   closeBoardRooms(boardIds: readonly string[]): void {
-    this.tracker.bumpRevision();
+    this.tracker.revokeAll();
     for (const boardId of boardIds) {
       this.server.in(boardRoom(boardId)).socketsLeave(boardRoom(boardId));
     }
     this.tracker.forgetBoards(boardIds);
+  }
+
+  closeWorkspaceRooms(workspaceId: string, boardIds: readonly string[]): void {
+    this.closeBoardRooms(this.tracker.boardsOf(workspaceId, boardIds));
   }
 
   private emit<K extends ServerToClientEventName>(
