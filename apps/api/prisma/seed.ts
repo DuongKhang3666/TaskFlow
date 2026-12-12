@@ -356,7 +356,8 @@ async function main(): Promise<void> {
   try {
     const passwordHash = await new PasswordService().hash(password);
     const now = Date.now();
-    const email = (key: UserKey): string => (key === 'an' ? demoOwnerEmail : `${key}${DEMO_DOMAIN}`);
+    const email = (key: UserKey): string =>
+      key === 'an' ? demoOwnerEmail : `${key}${DEMO_DOMAIN}`;
 
     const counts = await prisma.$transaction(
       async (tx) => {

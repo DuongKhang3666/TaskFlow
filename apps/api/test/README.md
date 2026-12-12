@@ -53,3 +53,20 @@ rate limits, Google/Cloudinary off), so `apps/api/.env` and your shell cannot ch
 `access.e2e-spec.ts` is table driven. Append a row to `WORKSPACE_ROUTES` (or `CHILD_ID_ROUTES`
 for board/list/card/... ids) with the expected outcome of OWNER / ADMIN / MEMBER; the 401 and
 non-member 404 cases are generated.
+
+## Board, list and card specs
+
+- `helpers/boards.ts`: `apiCreateBoard/List/Card` and `apiGetBoard` (responses parsed with the
+  shared DTO schemas) and `spyOnDomainEvents(t)`, which records the events emitted through the real
+  `EventEmitter2` so specs can assert "emitted once" and "not emitted on a no-op / failed request".
+- `cards.e2e-spec.ts` inserts child rows (labels, assignees, comments, attachments) with Prisma to
+  test the raw SQL of `card.queries.ts`, and replays 50 random moves (seeded PRNG) against an
+  in-memory model.
+- `access.e2e-spec.ts`: add a row to `CHILD_ID_ROUTES` for every new route addressed by a board,
+  list or card id; the 401 / non-member 404 / per-role cases are generated.
+
+## Demo seed
+
+`pnpm api db:seed` (or `node dist/prisma/seed.js`) recreates the "TaskFlow Demo" workspace; it needs
+`DATABASE_URL` and `SEED_DEMO_PASSWORD`, deletes only `*@taskflow.test` users and the demo workspace,
+and refuses `NODE_ENV=production` unless `DEMO_MODE=true`.

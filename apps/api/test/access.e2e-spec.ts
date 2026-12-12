@@ -54,10 +54,13 @@ interface Scenario {
   invitationId: string;
   /** The link token of that invitation. */
   inviteToken: string;
-  /** Board tree of this workspace, for rows added by the board/list/card WPs. */
+  /** Board tree created by the OWNER (board, its first list, the card in that list). */
   boardId: string;
   listId: string;
   cardId: string;
+  /** Board and card created by the MEMBER actor: the 🟡 "own resource" rows (spec 3.2). */
+  memberBoardId: string;
+  memberCardId: string;
 }
 
 interface WorkspaceRoute {
@@ -170,10 +173,20 @@ const WORKSPACE_ROUTES: WorkspaceRoute[] = [
     path: (s, id) => `/workspaces/${id}/invitations/${s.invitationId}`,
     expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
   },
-  // Append rows for boards / lists / cards / labels / comments / attachments here, e.g.
-  // { name: 'GET /boards/:boardId', method: 'GET', path: (s) => `/boards/${s.boardId}`, ... }
-  // For routes addressed by a child id the non-member case works the same way: see
-  // `CHILD_ID_ROUTES` below.
+  {
+    name: 'GET /workspaces/:workspaceId/boards',
+    method: 'GET',
+    path: (_s, id) => `/workspaces/${id}/boards`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'POST /workspaces/:workspaceId/boards',
+    method: 'POST',
+    path: (_s, id) => `/workspaces/${id}/boards`,
+    body: () => ({ title: 'New board' }),
+    expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
+  },
+  // Routes addressed by a board / list / card id are in `CHILD_ID_ROUTES` below.
 ];
 
 /** Same table shape for routes whose guarded id is a child resource (board, list, card ...). */
@@ -182,16 +195,131 @@ interface ChildIdRoute {
   method: Method;
   /** Builds the path from an id of the resource (real for the real case, random otherwise). */
   path: (resourceId: string) => string;
-  resource: 'boardId' | 'listId' | 'cardId';
+  resource: 'boardId' | 'listId' | 'cardId' | 'memberBoardId' | 'memberCardId';
   body?: (s: Scenario) => object;
   expected: Record<Actors, Outcome>;
 }
 
 /**
- * No board / list / card routes are merged yet. Rows added here get the 404-for-non-members and
- * 403-per-role checks automatically.
+ * Every route addressed by a board / list / card id. Rows added here get the 401, the
+ * 404-for-non-members (identical to an unknown id) and the per-role checks automatically.
+ * Label, comment and attachment rows are appended by the WPs that add those routes.
  */
-const CHILD_ID_ROUTES: ChildIdRoute[] = [];
+const CHILD_ID_ROUTES: ChildIdRoute[] = [
+  {
+    name: 'GET /boards/:boardId',
+    method: 'GET',
+    resource: 'boardId',
+    path: (id) => `/boards/${id}`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'PATCH /boards/:boardId (board of another user)',
+    method: 'PATCH',
+    resource: 'boardId',
+    path: (id) => `/boards/${id}`,
+    body: () => ({ title: 'Renamed' }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: denied },
+  },
+  {
+    name: 'PATCH /boards/:boardId (board created by the MEMBER)',
+    method: 'PATCH',
+    resource: 'memberBoardId',
+    path: (id) => `/boards/${id}`,
+    body: () => ({ title: 'Renamed' }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'DELETE /boards/:boardId',
+    method: 'DELETE',
+    resource: 'boardId',
+    path: (id) => `/boards/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
+  },
+  {
+    name: 'DELETE /boards/:boardId (board created by the MEMBER: still 403)',
+    method: 'DELETE',
+    resource: 'memberBoardId',
+    path: (id) => `/boards/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
+  },
+  {
+    name: 'POST /boards/:boardId/lists',
+    method: 'POST',
+    resource: 'boardId',
+    path: (id) => `/boards/${id}/lists`,
+    body: () => ({ title: 'New list' }),
+    expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
+  },
+  {
+    name: 'PATCH /lists/:listId',
+    method: 'PATCH',
+    resource: 'listId',
+    path: (id) => `/lists/${id}`,
+    body: () => ({ title: 'Renamed list' }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'POST /lists/:listId/move',
+    method: 'POST',
+    resource: 'listId',
+    path: (id) => `/lists/${id}/move`,
+    body: () => ({ afterListId: null }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'DELETE /lists/:listId',
+    method: 'DELETE',
+    resource: 'listId',
+    path: (id) => `/lists/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
+  },
+  {
+    name: 'POST /lists/:listId/cards',
+    method: 'POST',
+    resource: 'listId',
+    path: (id) => `/lists/${id}/cards`,
+    body: () => ({ title: 'New card' }),
+    expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
+  },
+  {
+    name: 'GET /cards/:cardId',
+    method: 'GET',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'PATCH /cards/:cardId',
+    method: 'PATCH',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}`,
+    body: () => ({ title: 'Renamed card', completed: true }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'POST /cards/:cardId/move',
+    method: 'POST',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}/move`,
+    body: (s) => ({ listId: s.listId, afterCardId: null }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'DELETE /cards/:cardId (card of another user)',
+    method: 'DELETE',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
+  },
+  {
+    name: 'DELETE /cards/:cardId (card created by the MEMBER)',
+    method: 'DELETE',
+    resource: 'memberCardId',
+    path: (id) => `/cards/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
+];
 
 /** Routes whose access rule is "the invited e-mail", not workspace membership (spec 3.2, 8.4). */
 interface RecipientRoute {
@@ -295,6 +423,7 @@ describe('access control matrix (e2e)', () => {
       },
     });
     const tree = await createBoardWithLists(t.prisma, workspace.id, owner.id, { lists: 1 });
+    const memberTree = await createBoardWithLists(t.prisma, workspace.id, member.id, { lists: 1 });
     return {
       workspaceId: workspace.id,
       ownerId: owner.id,
@@ -308,6 +437,8 @@ describe('access control matrix (e2e)', () => {
       boardId: tree.boardId,
       listId: tree.listIds[0] ?? '',
       cardId: tree.cardIds[0] ?? '',
+      memberBoardId: memberTree.boardId,
+      memberCardId: memberTree.cardIds[0] ?? '',
     };
   }
 
@@ -348,51 +479,41 @@ describe('access control matrix (e2e)', () => {
     );
   });
 
-  // A loop instead of describe.each: the table is empty until the board WPs append rows.
-  describe.each(CHILD_ID_ROUTES.length > 0 ? CHILD_ID_ROUTES : [null])(
-    'child-id routes',
-    (route) => {
-      if (!route) {
-        it.todo(
-          'board / list / card / label / comment / attachment rows are appended to CHILD_ID_ROUTES',
-        );
-        return;
-      }
-      it('answers 401 without a token and 404 to a non-member (same as a random id)', async () => {
-        const s = await scenario();
-        expectError(
-          await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {}),
-          401,
-          ErrorCode.UNAUTHORIZED,
-        );
-        const real = await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {
-          token: outsider.token,
-        });
-        const phantom = await t.call(route.method, route.path(randomUUID()), route.body?.(s), {
-          token: outsider.token,
-        });
-        const a = expectError(real, 404, ErrorCode.NOT_FOUND);
-        const b = expectError(phantom, 404, ErrorCode.NOT_FOUND);
-        expect({ ...a.error, requestId: '' }).toEqual({ ...b.error, requestId: '' });
-      });
-
-      it.each(['OWNER', 'ADMIN', 'MEMBER'] as const)(
-        '%s gets the documented outcome',
-        async (role) => {
-          const s = await scenario();
-          const expected = route.expected[role];
-          const res = await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {
-            token: tokens[role](),
-          });
-          if (expected.code) {
-            expectError(res, expected.status, expected.code);
-          } else {
-            expect(res.status).toBe(expected.status);
-          }
-        },
+  describe.each(CHILD_ID_ROUTES)('$method $name', (route) => {
+    it('answers 401 without a token and 404 to a non-member (same as a random id)', async () => {
+      const s = await scenario();
+      expectError(
+        await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {}),
+        401,
+        ErrorCode.UNAUTHORIZED,
       );
-    },
-  );
+      const real = await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {
+        token: outsider.token,
+      });
+      const phantom = await t.call(route.method, route.path(randomUUID()), route.body?.(s), {
+        token: outsider.token,
+      });
+      const a = expectError(real, 404, ErrorCode.NOT_FOUND);
+      const b = expectError(phantom, 404, ErrorCode.NOT_FOUND);
+      expect({ ...a.error, requestId: '' }).toEqual({ ...b.error, requestId: '' });
+    });
+
+    it.each(['OWNER', 'ADMIN', 'MEMBER'] as const)(
+      '%s gets the documented outcome',
+      async (role) => {
+        const s = await scenario();
+        const expected = route.expected[role];
+        const res = await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {
+          token: tokens[role](),
+        });
+        if (expected.code) {
+          expectError(res, expected.status, expected.code);
+        } else {
+          expect(res.status).toBe(expected.status);
+        }
+      },
+    );
+  });
 
   describe('a sub-resource id that is not in the workspace answers 404, never 403, to every role', () => {
     it.each(['OWNER', 'ADMIN', 'MEMBER'] as const)('%s', async (role) => {
