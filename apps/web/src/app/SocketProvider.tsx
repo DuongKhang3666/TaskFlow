@@ -1,0 +1,120 @@
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../features/auth/AuthProvider';
+import { refreshSession } from '../lib/api-client';
+import { getAccessToken } from '../lib/auth-session';
+import { type AppSocket, createSocket } from '../lib/socket';
+
+/**
+ * `connected`: handshake done. `reconnecting`: connecting for the first time or retrying after a drop.
+ * `disconnected`: not connected and not retrying (logged out, or gave up).
+ */
+export type ConnectionState = 'connected' | 'reconnecting' | 'disconnected';
+
+interface SocketContextValue {
+  socket: AppSocket;
+  connectionState: ConnectionState;
+}
+
+const SocketContext = createContext<SocketContextValue | null>(null);
+
+/** Refresh-and-reconnect attempts after an `AUTH_TOKEN_EXPIRED` handshake error, reset on connect. */
+const MAX_AUTH_RECONNECTS = 2;
+
+function handshakeCode(error: Error): string | undefined {
+  return (error as { data?: { code?: string } }).data?.code;
+}
+
+/**
+ * Owns the ONE Socket.IO client (spec 9.1): connected while the user is authenticated, disconnected
+ * on logout. The handshake reads the newest access token on every (re)connect. Board / notification
+ * subscriptions are built on top of `useSocket()` by other features.
+ */
+export function SocketProvider({ children }: { children: ReactNode }) {
+  const { status } = useAuth();
+  const [socket] = useState(() => createSocket(getAccessToken));
+  // `idle` = no event seen yet since the provider mounted (first connection attempt).
+  const [rawState, setConnectionState] = useState<ConnectionState | 'idle'>('idle');
+  const authReconnects = useRef(0);
+
+  useEffect(() => {
+    const onConnect = () => {
+      authReconnects.current = 0;
+      setConnectionState('connected');
+    };
+    const onDisconnect = (reason: string) => {
+      if (reason === 'io client disconnect') {
+        setConnectionState('idle');
+        return;
+      }
+      if (reason === 'io server disconnect') {
+        socket.connect(); // the server dropped us on purpose: socket.io will not retry by itself
+      }
+      setConnectionState('reconnecting');
+    };
+    const onConnectError = (error: Error) => {
+      const code = handshakeCode(error);
+      if (
+        (code === 'AUTH_TOKEN_EXPIRED' || code === 'UNAUTHORIZED') &&
+        authReconnects.current < MAX_AUTH_RECONNECTS
+      ) {
+        authReconnects.current += 1;
+        setConnectionState('reconnecting');
+        refreshSession().then(
+          () => socket.connect(),
+          () => setConnectionState('disconnected'), // a fatal refresh error also logs the user out
+        );
+        return;
+      }
+      setConnectionState(socket.active ? 'reconnecting' : 'disconnected');
+    };
+    const onReconnectAttempt = () => setConnectionState('reconnecting');
+    const onReconnectFailed = () => setConnectionState('disconnected');
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('connect_error', onConnectError);
+    socket.io.on('reconnect_attempt', onReconnectAttempt);
+    socket.io.on('reconnect_failed', onReconnectFailed);
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('connect_error', onConnectError);
+      socket.io.off('reconnect_attempt', onReconnectAttempt);
+      socket.io.off('reconnect_failed', onReconnectFailed);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    if (status === 'authenticated') {
+      socket.connect();
+    } else {
+      socket.disconnect();
+    }
+    return () => {
+      socket.disconnect();
+    };
+  }, [status, socket]);
+
+  // Logged out => never connected; logged in but nothing heard yet => still connecting.
+  const connectionState: ConnectionState =
+    status !== 'authenticated' ? 'disconnected' : rawState === 'idle' ? 'reconnecting' : rawState;
+  const value = { socket, connectionState };
+  return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>;
+}
+
+function useSocketContext(): SocketContextValue {
+  const context = useContext(SocketContext);
+  if (!context) {
+    throw new Error('useSocket must be used inside <SocketProvider>');
+  }
+  return context;
+}
+
+/** The shared socket (stable identity). Subscribe in effects and clean up with `socket.off`. */
+export function useSocket(): AppSocket {
+  return useSocketContext().socket;
+}
+
+export function useConnectionState(): ConnectionState {
+  return useSocketContext().connectionState;
+}
