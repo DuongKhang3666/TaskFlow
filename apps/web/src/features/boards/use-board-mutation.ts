@@ -128,11 +128,12 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
       }
       toast.apiError(error);
       onFailed?.(vars);
-      // A create that failed without a 4xx (network, 5xx) may still exist on the server.
-      const createMayExist = kind === 'create' && !(isApiError(error) && error.isClientError);
+      // Without a 4xx (network failure, 5xx) the server may still have committed the change, and
+      // its socket echo is dropped as our own: refetch instead of trusting the rollback.
+      const mayHaveCommitted = !(isApiError(error) && error.isClientError);
       if (
         outcome.needsResync ||
-        createMayExist ||
+        mayHaveCommitted ||
         (isApiError(error) && RESYNC_CODES.has(error.code))
       ) {
         resync();
