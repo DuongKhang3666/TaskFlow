@@ -99,7 +99,7 @@ Bảng này cũng là checklist cho README: mỗi dòng phải trỏ được t�
 | ID | Tính năng |
 |---|---|
 | F-AUTH-1 | Đăng ký, đăng nhập bằng email/mật khẩu; access token JWT 15 phút; refresh token 7 ngày trong httpOnly cookie, **rotation** mỗi lần refresh, phát hiện reuse → thu hồi cả family |
-| F-AUTH-2 | Đăng xuất (thu hồi refresh token hiện tại) |
+| F-AUTH-2 | Đăng xuất (thu hồi cả family của refresh token hiện tại) |
 | F-AUTH-3 | Đăng nhập Google OAuth 2.0; tạo user mới hoặc **liên kết** vào user có sẵn nếu trùng email (email Google đã xác minh) |
 | F-WS-1 | CRUD Workspace; người tạo là `OWNER` |
 | F-WS-2 | Mời thành viên bằng email (role `ADMIN`/`MEMBER`), chấp nhận/từ chối lời mời in-app hoặc qua link mời; thu hồi lời mời |
@@ -289,7 +289,7 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 - AC4: Given refresh token hết hạn hoặc không tồn tại, When refresh, Then nhận `401 REFRESH_TOKEN_INVALID`, cookie bị xoá, client chuyển tới `/login?next=<đường dẫn hiện tại>`. (Riêng `401 REFRESH_TOKEN_ROTATED` — tab khác vừa refresh — client thử lại 1 lần sau 500 ms, không logout.)
 
 **US-AUTH-04 — Đăng xuất (GĐ1).** *Là User, tôi muốn đăng xuất để bảo vệ tài khoản trên máy dùng chung.*
-- AC1: Given tôi đang đăng nhập, When bấm Đăng xuất, Then `POST /auth/logout` thu hồi refresh token hiện tại, xoá cookie, client ngắt socket, xoá cache TanStack Query và chuyển tới `/login`.
+- AC1: Given tôi đang đăng nhập, When bấm Đăng xuất, Then `POST /auth/logout` thu hồi refresh token hiện tại **và cả family của nó** (token vừa được rotate song song cũng chết), xoá cookie, client ngắt socket, xoá cache TanStack Query và chuyển tới `/login`.
 - AC2: Given tôi đã đăng xuất, When dùng lại refresh token cũ, Then nhận `401 REFRESH_TOKEN_INVALID`.
 
 **US-AUTH-05 — Đăng nhập Google (GĐ1).** *Là Guest, tôi muốn đăng nhập bằng Google để không phải nhớ thêm mật khẩu.*
@@ -1018,7 +1018,7 @@ apps/web/src/
 ├── main.tsx
 ├── app/
 │   ├── router.tsx               # createBrowserRouter, route guards
-│   ├── providers.tsx            # QueryClientProvider, AuthProvider, SocketProvider, Toaster
+│   ├── providers.tsx            # QueryClientProvider, I18nProvider, Toaster (AuthProvider + SocketProvider nằm trong route gốc AppRoot vì cần useNavigate)
 │   └── query-client.ts          # retry: 1 (không retry 4xx), staleTime: 30s
 ├── lib/
 │   ├── api-client.ts            # fetch wrapper: base URL, Bearer, X-Client-Mutation-Id, refresh single-flight, parse ApiError
@@ -1089,7 +1089,7 @@ apps/web/src/
 - Server state chỉ nằm trong TanStack Query. Không dùng thư viện state global khác; state UI cục bộ dùng `useState`/context.
 - Access token nằm trong `AuthProvider` (biến trong bộ nhớ + ref cho `api-client`), không lưu `localStorage`/`sessionStorage`.
 - Mọi mutation dùng mẫu `onMutate` (snapshot + optimistic) → `onError` (rollback + toast) → `onSuccess` (ghi giá trị server) → **không** `invalidateQueries` board sau mỗi mutation thành công (tránh nháy); chỉ invalidate khi lỗi 409 hoặc reconnect.
-- Mọi form dùng `react-hook-form` + `zodResolver(<schema từ @taskflow/shared>)`.
+- Mọi form dùng `react-hook-form` + `zodFormResolver(<schema từ @taskflow/shared>)` từ `lib/form.ts` (không thêm `@hookform/resolvers`; resolver lưu khoá dịch để đổi ngôn ngữ không mất lỗi).
 - Mọi chuỗi hiển thị đi qua `t('key')`; ESLint `react/jsx-no-literals` chặn chuỗi cứng trong JSX. Khoá dịch đặt theo feature: `board.addList`, `card.dueSoon`, `errors.FORBIDDEN`, …
 - Cờ tính năng (Google, đính kèm, demo) đọc từ `GET /config` khi app khởi động, **không** dùng biến `VITE_*` (để image web build một lần, chạy mọi môi trường).
 - Sắp xếp list/card ở client: `(a, b) => a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1`.
@@ -1852,7 +1852,7 @@ Prisma error mapping: `P2002` (unique) → code nghiệp vụ tương ứng ho�
 
 - Một nguồn: zod schema trong `packages/shared/src/schemas`, export cả schema và type (`export type CreateCardInput = z.infer<typeof createCardSchema>`).
 - Backend: `ZodValidationPipe` + decorator `@ZodBody(schema)`, `@ZodQuery(schema)`, `@ZodParam(schema)`; Swagger nhận JSON Schema sinh bằng `z.toJSONSchema(schema)` (zod 4) qua `@ApiBody({ schema })`.
-- Frontend: `zodResolver(schema)`; thông điệp lỗi field hiển thị theo ngôn ngữ hiện tại (map `issue.code` → khoá dịch trong `i18n/error-messages.ts`).
+- Frontend: `zodFormResolver(schema)` (`lib/form.ts`); thông điệp lỗi field hiển thị theo ngôn ngữ hiện tại (map `issue.code` → khoá dịch trong `i18n/error-messages.ts`).
 - Chuẩn hoá: email `trim().toLowerCase()`; tiêu đề `trim()` và không rỗng sau trim; `z.uuid()` cho mọi id.
 - Giới hạn độ dài là hằng số trong `constants.ts` (`LIMITS.cardTitle = 200`, …) dùng chung cho zod và `maxLength` của input.
 - Env: `apps/api/src/config/env.schema.ts` (zod) validate khi boot; frontend validate `import.meta.env` trong `src/lib/env.ts`.
@@ -2408,3 +2408,4 @@ Không còn câu hỏi mở (2026-12-12). Câu hỏi mới phát sinh khi code �
 | Q16 | `RequestIdInterceptor`/`LoggingInterceptor` (6.2, 10.4) | Làm bằng **Express middleware** (`common/interceptors/request-id.middleware.ts`, `request-logger.middleware.ts`), đăng ký trong `app.setup.ts` | Guard chạy trước interceptor: request bị JwtAuthGuard từ chối vẫn phải có `requestId` và được log |
 | Q17 | Dev compose tên file | Giữ `docker-compose.yml` như mục 12.2 | Thống nhất với lệnh `docker compose up -d` trong tài liệu |
 | Q18 | Refresh/logout: Origin sai và token bị revoke không có successor | Origin thiếu/lạ → `403 FORBIDDEN`; token revoke bởi logout → `401 REFRESH_TOKEN_INVALID` | S4 không nêu mã lỗi; US-AUTH-04 AC2 yêu cầu INVALID sau logout |
+| Q19 | Logout có thu hồi cả family? / form resolver / vị trí provider | Logout thu hồi **cả family**; web dùng `zodFormResolver` tự viết; AuthProvider/SocketProvider trong `AppRoot` | Chặn race logout ↔ refresh đang chạy (token C2 sống sót); không thêm dependency; AuthProvider cần router |
