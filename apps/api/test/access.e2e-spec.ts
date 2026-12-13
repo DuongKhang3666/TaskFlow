@@ -199,6 +199,12 @@ const WORKSPACE_ROUTES: WorkspaceRoute[] = [
     body: () => ({ title: 'New board' }),
     expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
   },
+  {
+    name: 'GET /workspaces/:workspaceId/search/cards',
+    method: 'GET',
+    path: (_s, id) => `/workspaces/${id}/search/cards?q=card`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
   // Routes addressed by a board / list / card id are in `CHILD_ID_ROUTES` below.
 ];
 
