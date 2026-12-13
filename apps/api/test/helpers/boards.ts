@@ -5,6 +5,9 @@ import {
   boardDtoSchema,
   type CardSummaryDto,
   cardSummaryDtoSchema,
+  type LabelColor,
+  type LabelDto,
+  labelDtoSchema,
   type ListDto,
   listDtoSchema,
 } from '@taskflow/shared';
@@ -89,4 +92,17 @@ export function spyOnDomainEvents(t: TestApp): EventSpy {
     },
     restore: () => spy.mockRestore(),
   };
+}
+
+/** `POST /boards/:boardId/labels` through the API. */
+export async function apiCreateLabel(
+  t: TestApp,
+  token: string,
+  boardId: string,
+  input: { name?: string; color?: LabelColor } = {},
+): Promise<LabelDto> {
+  const res = await t
+    .post(`/boards/${boardId}/labels`, { name: 'Label', color: 'RED', ...input }, { token })
+    .expect(201);
+  return labelDtoSchema.parse(res.body);
 }

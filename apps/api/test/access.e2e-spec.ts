@@ -1,14 +1,20 @@
 import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { ErrorCode, type Role } from '@taskflow/shared';
+import request from 'supertest';
 import { generateInvitationToken, hashInvitationToken } from '../src/workspaces/invitation-token';
 import {
   type Actor,
   addMember,
+  CLOUDINARY_TEST_ENV,
   createActor,
   createBoardWithLists,
   createTestApp,
   createWorkspace,
   expectError,
+  type FakeCloudinary,
+  fakeCloudinary,
   resetDb,
   type TestApp,
 } from './helpers';
@@ -23,7 +29,8 @@ import {
  *
  * To cover a new route, append a row to `WORKSPACE_ROUTES` (or `RECIPIENT_ROUTES`); the board,
  * list, card, label, comment and attachment ids are already part of the scenario (`Scenario`),
- * so their rows only need a `path`.
+ * so their rows only need a `path`. The last test of the file reads the controllers' source and
+ * fails when a route is neither in a table nor listed in `COVERED_ELSEWHERE`.
  */
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -61,6 +68,12 @@ interface Scenario {
   /** Board and card created by the MEMBER actor: the 🟡 "own resource" rows (spec 3.2). */
   memberBoardId: string;
   memberCardId: string;
+  /** A label of the board; comments and attachments of the card, by the OWNER and by the MEMBER. */
+  labelId: string;
+  ownerCommentId: string;
+  memberCommentId: string;
+  ownerAttachmentId: string;
+  memberAttachmentId: string;
 }
 
 interface WorkspaceRoute {
@@ -186,6 +199,12 @@ const WORKSPACE_ROUTES: WorkspaceRoute[] = [
     body: () => ({ title: 'New board' }),
     expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
   },
+  {
+    name: 'GET /workspaces/:workspaceId/search/cards',
+    method: 'GET',
+    path: (_s, id) => `/workspaces/${id}/search/cards?q=card`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
   // Routes addressed by a board / list / card id are in `CHILD_ID_ROUTES` below.
 ];
 
@@ -194,8 +213,18 @@ interface ChildIdRoute {
   name: string;
   method: Method;
   /** Builds the path from an id of the resource (real for the real case, random otherwise). */
-  path: (resourceId: string) => string;
-  resource: 'boardId' | 'listId' | 'cardId' | 'memberBoardId' | 'memberCardId';
+  path: (resourceId: string, scenario: Scenario) => string;
+  resource:
+    | 'boardId'
+    | 'listId'
+    | 'cardId'
+    | 'memberBoardId'
+    | 'memberCardId'
+    | 'labelId'
+    | 'ownerCommentId'
+    | 'memberCommentId'
+    | 'ownerAttachmentId'
+    | 'memberAttachmentId';
   body?: (s: Scenario) => object;
   expected: Record<Actors, Outcome>;
 }
@@ -203,7 +232,7 @@ interface ChildIdRoute {
 /**
  * Every route addressed by a board / list / card id. Rows added here get the 401, the
  * 404-for-non-members (identical to an unknown id) and the per-role checks automatically.
- * Label, comment and attachment rows are appended by the WPs that add those routes.
+ * Uploading a file (multipart) has its own describe block below.
  */
 const CHILD_ID_ROUTES: ChildIdRoute[] = [
   {
@@ -319,6 +348,120 @@ const CHILD_ID_ROUTES: ChildIdRoute[] = [
     path: (id) => `/cards/${id}`,
     expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
   },
+  // ---- assignees and labels of a card (card:write) ----
+  {
+    name: 'PUT /cards/:cardId/assignees/:userId',
+    method: 'PUT',
+    resource: 'cardId',
+    path: (id, s) => `/cards/${id}/assignees/${s.memberId}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
+  {
+    name: 'DELETE /cards/:cardId/assignees/:userId',
+    method: 'DELETE',
+    resource: 'cardId',
+    path: (id, s) => `/cards/${id}/assignees/${s.memberId}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
+  {
+    name: 'PUT /cards/:cardId/labels/:labelId',
+    method: 'PUT',
+    resource: 'cardId',
+    path: (id, s) => `/cards/${id}/labels/${s.labelId}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
+  {
+    name: 'DELETE /cards/:cardId/labels/:labelId',
+    method: 'DELETE',
+    resource: 'cardId',
+    path: (id, s) => `/cards/${id}/labels/${s.labelId}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
+  // ---- labels (label:write open, label:delete OWNER/ADMIN) ----
+  {
+    name: 'POST /boards/:boardId/labels',
+    method: 'POST',
+    resource: 'boardId',
+    path: (id) => `/boards/${id}/labels`,
+    body: () => ({ name: 'New label', color: 'BLUE' }),
+    expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
+  },
+  {
+    name: 'PATCH /labels/:labelId',
+    method: 'PATCH',
+    resource: 'labelId',
+    path: (id) => `/labels/${id}`,
+    body: () => ({ name: 'Renamed label' }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'DELETE /labels/:labelId',
+    method: 'DELETE',
+    resource: 'labelId',
+    path: (id) => `/labels/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
+  },
+  // ---- comments (write open; edit author only; delete OWNER/ADMIN or own) ----
+  {
+    name: 'GET /cards/:cardId/comments',
+    method: 'GET',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}/comments`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'POST /cards/:cardId/comments',
+    method: 'POST',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}/comments`,
+    body: () => ({ body: 'A comment' }),
+    expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
+  },
+  {
+    name: 'PATCH /comments/:commentId (comment of the OWNER: author only)',
+    method: 'PATCH',
+    resource: 'ownerCommentId',
+    path: (id) => `/comments/${id}`,
+    body: () => ({ body: 'Edited' }),
+    expected: { OWNER: ok(200), ADMIN: denied, MEMBER: denied },
+  },
+  {
+    name: 'PATCH /comments/:commentId (comment of the MEMBER: author only)',
+    method: 'PATCH',
+    resource: 'memberCommentId',
+    path: (id) => `/comments/${id}`,
+    body: () => ({ body: 'Edited' }),
+    expected: { OWNER: denied, ADMIN: denied, MEMBER: ok(200) },
+  },
+  {
+    name: 'DELETE /comments/:commentId (comment of the OWNER)',
+    method: 'DELETE',
+    resource: 'ownerCommentId',
+    path: (id) => `/comments/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
+  },
+  {
+    name: 'DELETE /comments/:commentId (comment of the MEMBER)',
+    method: 'DELETE',
+    resource: 'memberCommentId',
+    path: (id) => `/comments/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
+  // ---- attachments (delete OWNER/ADMIN or own upload) ----
+  {
+    name: 'DELETE /attachments/:attachmentId (file of the OWNER)',
+    method: 'DELETE',
+    resource: 'ownerAttachmentId',
+    path: (id) => `/attachments/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
+  },
+  {
+    name: 'DELETE /attachments/:attachmentId (file of the MEMBER)',
+    method: 'DELETE',
+    resource: 'memberAttachmentId',
+    path: (id) => `/attachments/${id}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
 ];
 
 /** Routes whose access rule is "the invited e-mail", not workspace membership (spec 3.2, 8.4). */
@@ -377,6 +520,7 @@ describe('access control matrix (e2e)', () => {
   let outsider: Actor;
   /** An outsider whose e-mail matches the pending invitation of every scenario. */
   let invitee: Actor;
+  let cloud: FakeCloudinary;
   const INVITEE_EMAIL = 'invited.person@example.test';
 
   const tokens: Record<Actors, () => string> = {
@@ -386,7 +530,9 @@ describe('access control matrix (e2e)', () => {
   };
 
   beforeAll(async () => {
-    t = await createTestApp();
+    // Attachments are enabled (with a fake provider) so that upload / delete routes are reachable.
+    t = await createTestApp({ env: CLOUDINARY_TEST_ENV });
+    cloud = fakeCloudinary(t);
     await resetDb(t.prisma);
     // Users and tokens are created once; every case gets its own workspace (see `scenario`).
     owner = await createActor(t, { name: 'Owner' });
@@ -398,7 +544,10 @@ describe('access control matrix (e2e)', () => {
     outsider = await createActor(t, { name: 'Outsider' });
     invitee = await createActor(t, { name: 'Invitee', email: INVITEE_EMAIL });
   });
-  afterAll(() => t.close());
+  afterAll(async () => {
+    cloud.restore();
+    await t.close();
+  });
 
   /** A fresh workspace with the standard cast, a pending invitation and a board tree. */
   async function scenario(): Promise<Scenario> {
@@ -424,6 +573,33 @@ describe('access control matrix (e2e)', () => {
     });
     const tree = await createBoardWithLists(t.prisma, workspace.id, owner.id, { lists: 1 });
     const memberTree = await createBoardWithLists(t.prisma, workspace.id, member.id, { lists: 1 });
+    const cardId = tree.cardIds[0] ?? '';
+    const label = await t.prisma.label.create({
+      data: { boardId: tree.boardId, name: 'Bug', color: 'RED' },
+      select: { id: true },
+    });
+    const comment = (authorId: string) =>
+      t.prisma.comment.create({ data: { cardId, authorId, body: 'seed' }, select: { id: true } });
+    const attachment = (uploadedById: string) =>
+      t.prisma.attachment.create({
+        data: {
+          cardId,
+          uploadedById,
+          publicId: `taskflow-test/${randomUUID()}`,
+          resourceType: 'image',
+          url: 'https://res.cloudinary.com/demo/image/upload/v1/seed.png',
+          fileName: 'seed.png',
+          mimeType: 'image/png',
+          sizeBytes: 4,
+        },
+        select: { id: true },
+      });
+    const [ownerComment, memberComment, ownerAttachment, memberAttachment] = await Promise.all([
+      comment(owner.id),
+      comment(member.id),
+      attachment(owner.id),
+      attachment(member.id),
+    ]);
     return {
       workspaceId: workspace.id,
       ownerId: owner.id,
@@ -439,6 +615,11 @@ describe('access control matrix (e2e)', () => {
       cardId: tree.cardIds[0] ?? '',
       memberBoardId: memberTree.boardId,
       memberCardId: memberTree.cardIds[0] ?? '',
+      labelId: label.id,
+      ownerCommentId: ownerComment.id,
+      memberCommentId: memberComment.id,
+      ownerAttachmentId: ownerAttachment.id,
+      memberAttachmentId: memberAttachment.id,
     };
   }
 
@@ -483,14 +664,14 @@ describe('access control matrix (e2e)', () => {
     it('answers 401 without a token and 404 to a non-member (same as a random id)', async () => {
       const s = await scenario();
       expectError(
-        await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {}),
+        await t.call(route.method, route.path(s[route.resource], s), route.body?.(s), {}),
         401,
         ErrorCode.UNAUTHORIZED,
       );
-      const real = await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {
+      const real = await t.call(route.method, route.path(s[route.resource], s), route.body?.(s), {
         token: outsider.token,
       });
-      const phantom = await t.call(route.method, route.path(randomUUID()), route.body?.(s), {
+      const phantom = await t.call(route.method, route.path(randomUUID(), s), route.body?.(s), {
         token: outsider.token,
       });
       const a = expectError(real, 404, ErrorCode.NOT_FOUND);
@@ -503,7 +684,7 @@ describe('access control matrix (e2e)', () => {
       async (role) => {
         const s = await scenario();
         const expected = route.expected[role];
-        const res = await t.call(route.method, route.path(s[route.resource]), route.body?.(s), {
+        const res = await t.call(route.method, route.path(s[route.resource], s), route.body?.(s), {
           token: tokens[role](),
         });
         if (expected.code) {
@@ -609,6 +790,148 @@ describe('access control matrix (e2e)', () => {
     for (const route of merged) {
       expect(covered).toContain(route);
     }
+  });
+
+  describe('POST /cards/:cardId/attachments (multipart, attachment:write)', () => {
+    const upload = (path: string, token?: string) => {
+      const req = request(t.server)
+        .post(`/api/v1${path}`)
+        .attach('file', Buffer.from('png'), { filename: 'a.png', contentType: 'image/png' });
+      return token ? req.set('Authorization', `Bearer ${token}`) : req;
+    };
+
+    it('answers 401 without a token', async () => {
+      const s = await scenario();
+      expectError(await upload(`/cards/${s.cardId}/attachments`), 401, ErrorCode.UNAUTHORIZED);
+    });
+
+    it('answers 404 to a non-member, byte-identical to a random card id', async () => {
+      const s = await scenario();
+      const real = await upload(`/cards/${s.cardId}/attachments`, outsider.token);
+      const phantom = await upload(`/cards/${randomUUID()}/attachments`, outsider.token);
+      const a = expectError(real, 404, ErrorCode.NOT_FOUND);
+      const b = expectError(phantom, 404, ErrorCode.NOT_FOUND);
+      expect({ ...a.error, requestId: '' }).toEqual({ ...b.error, requestId: '' });
+    });
+
+    it.each(['OWNER', 'ADMIN', 'MEMBER'] as const)('%s may upload', async (role) => {
+      const s = await scenario();
+      const res = await upload(`/cards/${s.cardId}/attachments`, tokens[role]());
+      expect(res.status).toBe(201);
+    });
+  });
+
+  describe('notification routes are scoped to the caller, never to a workspace', () => {
+    it.each([
+      ['GET', '/notifications'],
+      ['GET', '/notifications/unread-count'],
+      ['POST', '/notifications/read-all'],
+      ['PATCH', `/notifications/${randomUUID()}/read`],
+    ] as const)('%s %s answers 401 without a token', async (method, path) => {
+      expectError(await t.call(method, path, undefined, {}), 401, ErrorCode.UNAUTHORIZED);
+    });
+
+    it('answers 404 to everybody but the recipient (even workspace OWNER) and never lists foreign rows', async () => {
+      const s = await scenario();
+      const row = await t.prisma.notification.create({
+        data: {
+          userId: member.id,
+          type: 'CARD_ASSIGNED',
+          actorId: owner.id,
+          workspaceId: s.workspaceId,
+          boardId: s.boardId,
+          cardId: s.cardId,
+          data: { cardTitle: 'Card 1', boardTitle: 'Roadmap' },
+        },
+      });
+      for (const other of [owner, admin, outsider]) {
+        expectError(
+          await t.patch(`/notifications/${row.id}/read`, undefined, { token: other.token }),
+          404,
+          ErrorCode.NOT_FOUND,
+        );
+        const list = await t.get('/notifications', { token: other.token }).expect(200);
+        expect((list.body as { items: { id: string }[] }).items.map((n) => n.id)).not.toContain(
+          row.id,
+        );
+      }
+      await t
+        .patch(`/notifications/${row.id}/read`, undefined, { token: member.token })
+        .expect(200);
+    });
+  });
+
+  it('every controller route is in a matrix table or explicitly covered elsewhere', () => {
+    // Reads the @Controller / @Get... decorators of src/**/*.controller.ts, so a route added later
+    // fails this test until it gets a row above (or an entry with the reason in COVERED_ELSEWHERE).
+    const normalise = (path: string) => path.replace(/:[A-Za-z]+/g, ':p');
+    const inTables = new Set(
+      [...WORKSPACE_ROUTES, ...CHILD_ID_ROUTES, ...RECIPIENT_ROUTES].map(
+        (route) => `${route.method} ${normalise(route.name.split(' ')[1] ?? '')}`,
+      ),
+    );
+    const COVERED_ELSEWHERE = new Set(
+      [
+        // Session-only routes (workspace independent): 401 test above and in auth/members specs.
+        'GET /workspaces',
+        'POST /workspaces',
+        'GET /users/me',
+        'PATCH /users/me',
+        // Public or auth-flow routes: auth.e2e-spec.ts, app-config.e2e-spec.ts, health.e2e-spec.ts.
+        'POST /auth/register',
+        'POST /auth/login',
+        'POST /auth/demo-login',
+        'POST /auth/refresh',
+        'POST /auth/logout',
+        'GET /auth/google',
+        'GET /auth/google/callback',
+        'GET /config',
+        'GET /health',
+        // Multipart upload and caller-scoped notifications: dedicated describe blocks above.
+        'POST /cards/:cardId/attachments',
+        'GET /notifications',
+        'GET /notifications/unread-count',
+        'PATCH /notifications/:notificationId/read',
+        'POST /notifications/read-all',
+      ].map(normalise),
+    );
+
+    const srcDir = join(__dirname, '..', 'src');
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) {
+          walk(full);
+        } else if (entry.endsWith('.controller.ts')) {
+          files.push(full);
+        }
+      }
+    };
+    walk(srcDir);
+
+    const found: string[] = [];
+    for (const file of files) {
+      let prefix = '';
+      const source = readFileSync(file, 'utf8');
+      for (const match of source.matchAll(
+        /@(Controller|Get|Post|Put|Patch|Delete)\(\s*(?:'([^']*)')?\s*\)/g,
+      )) {
+        const [, decorator, argument = ''] = match;
+        if (decorator === 'Controller') {
+          prefix = argument;
+        } else {
+          const path = [prefix, argument].filter(Boolean).join('/');
+          found.push(`${decorator?.toUpperCase()} /${path}`);
+        }
+      }
+    }
+    expect(found.length).toBeGreaterThan(50);
+
+    const uncovered = found
+      .map(normalise)
+      .filter((route) => !inTables.has(route) && !COVERED_ELSEWHERE.has(route));
+    expect(uncovered).toEqual([]);
   });
 
   it('keeps the matrix aligned with the roles of the shared permission table', () => {

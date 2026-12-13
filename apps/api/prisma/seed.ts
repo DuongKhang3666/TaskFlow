@@ -330,6 +330,24 @@ const BOARDS: BoardSeed[] = [
   },
 ];
 
+/** A notification the demo users would have received while the seeded activity happened. */
+interface NotificationSeed {
+  to: UserKey;
+  type: 'CARD_ASSIGNED' | 'COMMENT_ADDED';
+  actor: UserKey;
+  boardId: string;
+  boardTitle: string;
+  cardId: string;
+  cardTitle: string;
+  commentId?: string;
+  commentBody?: string;
+  createdAt: Date;
+}
+
+/** Per user: how many notifications are kept, and how many of them stay unread (the newest). */
+const NOTIFICATIONS_PER_USER = 5;
+const UNREAD_PER_USER = 3;
+
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -396,7 +414,8 @@ async function main(): Promise<void> {
           select: { id: true },
         });
 
-        const counts = { boards: 0, lists: 0, cards: 0, labels: 0, comments: 0 };
+        const counts = { boards: 0, lists: 0, cards: 0, labels: 0, comments: 0, notifications: 0 };
+        const notificationSeeds: NotificationSeed[] = [];
         for (const boardSeed of BOARDS) {
           const board = await tx.board.create({
             data: {
@@ -470,21 +489,86 @@ async function main(): Promise<void> {
               select: { id: true },
             });
             counts.cards += 1;
+            const about = {
+              boardId: board.id,
+              boardTitle: boardSeed.title,
+              cardId: created.id,
+              cardTitle: card.title,
+            };
+            (card.assignees ?? []).forEach((assignee, index) => {
+              if (assignee !== card.by) {
+                notificationSeeds.push({
+                  ...about,
+                  to: assignee,
+                  type: 'CARD_ASSIGNED',
+                  actor: card.by,
+                  createdAt: new Date(now - (6 * 60 + index) * 60_000),
+                });
+              }
+            });
 
             // Comments are spaced one hour apart so their order is stable.
             let minutesAgo = (card.comments?.length ?? 0) * 60;
             for (const [author, body] of card.comments ?? []) {
-              await tx.comment.create({
+              const commentCreatedAt = new Date(now - minutesAgo * 60_000);
+              const comment = await tx.comment.create({
                 data: {
                   cardId: created.id,
                   authorId: ids[author],
                   body,
-                  createdAt: new Date(now - minutesAgo * 60_000),
+                  createdAt: commentCreatedAt,
                 },
+                select: { id: true },
               });
+              for (const recipient of new Set([...(card.assignees ?? []), card.by])) {
+                if (recipient !== author) {
+                  notificationSeeds.push({
+                    ...about,
+                    to: recipient,
+                    type: 'COMMENT_ADDED',
+                    actor: author,
+                    commentId: comment.id,
+                    commentBody: body,
+                    createdAt: commentCreatedAt,
+                  });
+                }
+              }
               minutesAgo -= 60;
               counts.comments += 1;
             }
+          }
+        }
+
+        // Notifications: the newest NOTIFICATIONS_PER_USER of each user, the latest UNREAD_PER_USER
+        // unread, so the bell shows a badge and an "earlier" part right after the first login.
+        for (const user of USERS) {
+          const own = notificationSeeds
+            .filter((seed) => seed.to === user.key)
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+            .slice(0, NOTIFICATIONS_PER_USER);
+          for (const [index, seed] of own.entries()) {
+            await tx.notification.create({
+              data: {
+                userId: ids[user.key],
+                type: seed.type,
+                actorId: ids[seed.actor],
+                workspaceId: workspace.id,
+                boardId: seed.boardId,
+                cardId: seed.cardId,
+                data:
+                  seed.type === 'CARD_ASSIGNED'
+                    ? { cardTitle: seed.cardTitle, boardTitle: seed.boardTitle }
+                    : {
+                        cardTitle: seed.cardTitle,
+                        boardTitle: seed.boardTitle,
+                        commentId: seed.commentId ?? '',
+                        commentExcerpt: (seed.commentBody ?? '').slice(0, 140),
+                      },
+                readAt: index < UNREAD_PER_USER ? null : new Date(now - DAY),
+                createdAt: seed.createdAt,
+              },
+            });
+            counts.notifications += 1;
           }
         }
         return { users: USERS.length, ...counts };
@@ -494,7 +578,7 @@ async function main(): Promise<void> {
 
     console.log(
       `Seed done: workspace "${WORKSPACE_NAME}" with ${counts.users} users, ${counts.boards} boards, ` +
-        `${counts.lists} lists, ${counts.cards} cards, ${counts.labels} labels, ${counts.comments} comments.`,
+        `${counts.lists} lists, ${counts.cards} cards, ${counts.labels} labels, ${counts.comments} comments, ${counts.notifications} notifications.`,
     );
     console.log(
       `Sign in as ${email('an')} (OWNER), ${email('chi')} (ADMIN), ${email('binh')} or ${email('dung')} (MEMBER) with SEED_DEMO_PASSWORD.`,
