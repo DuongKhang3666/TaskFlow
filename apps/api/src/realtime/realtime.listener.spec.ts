@@ -1,9 +1,13 @@
 import { Logger } from '@nestjs/common';
 import type {
+  AttachmentDto,
   BoardDto,
   CardSummaryDto,
+  CommentDto,
+  LabelDto,
   ListDto,
   MemberDto,
+  NotificationDto,
   Role,
   ServerToClientEventName,
   ServerToClientPayloads,
@@ -27,6 +31,10 @@ const IDS = {
   card: '50000000-0000-4000-8000-000000000001',
   event: '60000000-0000-4000-8000-000000000001',
   mutation: '70000000-0000-4000-8000-000000000001',
+  label: '80000000-0000-4000-8000-000000000001',
+  comment: '90000000-0000-4000-8000-000000000001',
+  attachment: 'a0000000-0000-4000-8000-000000000001',
+  notification: 'b0000000-0000-4000-8000-000000000001',
 } as const;
 
 const AT = '2026-12-12T08:30:00.000Z';
@@ -77,6 +85,38 @@ const card: CardSummaryDto = {
   createdById: IDS.actor,
   createdAt: AT,
   updatedAt: AT,
+};
+
+const label: LabelDto = { id: IDS.label, boardId: IDS.board, name: 'Bug', color: 'RED' };
+
+const comment: CommentDto = {
+  id: IDS.comment,
+  cardId: IDS.card,
+  author: { id: IDS.actor, name: 'An', avatarUrl: null },
+  body: 'Looks good',
+  createdAt: AT,
+  updatedAt: AT,
+};
+
+const attachment: AttachmentDto = {
+  id: IDS.attachment,
+  cardId: IDS.card,
+  fileName: 'spec.pdf',
+  mimeType: 'application/pdf',
+  sizeBytes: 1024,
+  url: 'https://res.cloudinary.com/demo/raw/upload/spec.pdf',
+  thumbnailUrl: null,
+  resourceType: 'raw',
+  uploadedBy: { id: IDS.actor, name: 'An', avatarUrl: null },
+  createdAt: AT,
+};
+
+const cardRef = {
+  id: IDS.card,
+  title: 'Login page',
+  listId: IDS.list,
+  createdById: IDS.actor,
+  assigneeIds: [IDS.other],
 };
 
 function member(userId: string, role: Role): MemberDto {
@@ -315,6 +355,180 @@ describe('RealtimeListener: board room events (spec 9.4)', () => {
     expect(broadcaster.calls[0]).toMatchObject({
       envelope: { actorId: null, clientMutationId: null, eventId: IDS.event },
     });
+  });
+});
+
+describe('RealtimeListener: card details, labels, comments, attachments (spec 9.4, phase 2)', () => {
+  const assignee = { id: IDS.other, name: 'Binh', avatarUrl: null };
+  const boardRef = { id: IDS.board, title: 'Sprint 12' };
+
+  it('card.assignee_added / assignee_removed / label_added / label_removed -> card:updated { card }', () => {
+    const { broadcaster, listener } = setup();
+    const withAssignee = { ...card, assigneeIds: [IDS.other] };
+    const withLabel = { ...card, labelIds: [IDS.label] };
+
+    listener.onCardAssigneeAdded({ ...base(), card: withAssignee, assignee, board: boardRef });
+    listener.onCardAssigneeRemoved({ ...base(), card, assignee, board: boardRef });
+    listener.onCardLabelAdded({ ...base(), card: withLabel, label });
+    listener.onCardLabelRemoved({ ...base(), card, label });
+
+    expect(broadcaster.calls).toEqual(
+      [withAssignee, card, withLabel, card].map((summary) => ({
+        kind: 'board',
+        target: IDS.board,
+        event: 'card:updated',
+        envelope: envelope({ card: summary }),
+      })),
+    );
+  });
+
+  it('label.created / label.updated -> label:* { label }; label.deleted -> { labelId }', () => {
+    const { broadcaster, listener } = setup();
+
+    listener.onLabelCreated({ ...base(), label });
+    listener.onLabelUpdated({ ...base(), label: { ...label, name: 'Bugs' } });
+    listener.onLabelDeleted({ ...base(), label });
+
+    expect(broadcaster.calls).toEqual([
+      { kind: 'board', target: IDS.board, event: 'label:created', envelope: envelope({ label }) },
+      {
+        kind: 'board',
+        target: IDS.board,
+        event: 'label:updated',
+        envelope: envelope({ label: { ...label, name: 'Bugs' } }),
+      },
+      {
+        kind: 'board',
+        target: IDS.board,
+        event: 'label:deleted',
+        envelope: envelope({ labelId: IDS.label }),
+      },
+    ]);
+  });
+
+  it('comment.created / comment.updated -> comment:* { comment } (no card/board snapshot)', () => {
+    const { broadcaster, listener } = setup();
+
+    listener.onCommentCreated({ ...base(), comment, card: cardRef, board: boardRef });
+    listener.onCommentUpdated({ ...base(), comment });
+
+    expect(broadcaster.calls).toEqual(
+      (['comment:created', 'comment:updated'] as const).map((event) => ({
+        kind: 'board',
+        target: IDS.board,
+        event,
+        envelope: envelope({ comment }),
+      })),
+    );
+  });
+
+  it('comment.deleted -> comment:deleted { commentId, cardId }', () => {
+    const { broadcaster, listener } = setup();
+
+    listener.onCommentDeleted({ ...base(), commentId: IDS.comment, cardId: IDS.card });
+
+    expect(broadcaster.calls).toEqual([
+      {
+        kind: 'board',
+        target: IDS.board,
+        event: 'comment:deleted',
+        envelope: envelope({ commentId: IDS.comment, cardId: IDS.card }),
+      },
+    ]);
+  });
+
+  it('attachment.created -> attachment:created { attachment }', () => {
+    const { broadcaster, listener } = setup();
+
+    listener.onAttachmentCreated({ ...base(), attachment, card: cardRef });
+
+    expect(broadcaster.calls).toEqual([
+      {
+        kind: 'board',
+        target: IDS.board,
+        event: 'attachment:created',
+        envelope: envelope({ attachment }),
+      },
+    ]);
+  });
+
+  it('attachment.deleted -> attachment:deleted { attachmentId, cardId } without the Cloudinary ref', () => {
+    const { broadcaster, listener } = setup();
+
+    listener.onAttachmentDeleted({
+      ...base(),
+      attachmentId: IDS.attachment,
+      cardId: IDS.card,
+      file: { publicId: 'secret-public-id', resourceType: 'raw' },
+    });
+
+    expect(broadcaster.calls).toEqual([
+      {
+        kind: 'board',
+        target: IDS.board,
+        event: 'attachment:deleted',
+        envelope: envelope({ attachmentId: IDS.attachment, cardId: IDS.card }),
+      },
+    ]);
+    expect(JSON.stringify(broadcaster.calls)).not.toContain('secret-public-id');
+  });
+
+  it.each([
+    ['label.created', (l: RealtimeListener) => l.onLabelCreated({ ...base(null), label })],
+    [
+      'comment.deleted',
+      (l: RealtimeListener) =>
+        l.onCommentDeleted({ ...base(null), commentId: IDS.comment, cardId: IDS.card }),
+    ],
+    [
+      'card.label_added',
+      (l: RealtimeListener) => l.onCardLabelAdded({ ...base(null), card, label }),
+    ],
+  ])('%s without boardId is logged and not broadcast', (name, call) => {
+    const { broadcaster, listener } = setup();
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    call(listener);
+
+    expect(broadcaster.calls).toEqual([]);
+    expect(error).toHaveBeenCalledWith(
+      `Realtime broadcast failed event=${name} eventId=${IDS.event}`,
+      expect.any(String),
+    );
+    error.mockRestore();
+  });
+});
+
+describe('RealtimeListener: notification.created', () => {
+  const notification: NotificationDto = {
+    id: IDS.notification,
+    type: 'CARD_ASSIGNED',
+    actor: { id: IDS.actor, name: 'An', avatarUrl: null },
+    workspaceId: IDS.workspace,
+    boardId: IDS.board,
+    cardId: IDS.card,
+    data: { cardTitle: 'Login page', boardTitle: 'Sprint 12' },
+    readAt: null,
+    createdAt: AT,
+  };
+
+  it('-> notification:created { notification } to user:{recipientId} only', () => {
+    const { broadcaster, listener } = setup();
+
+    listener.onNotificationCreated({
+      ...base(),
+      recipientId: IDS.other,
+      notification,
+    });
+
+    expect(broadcaster.calls).toEqual([
+      {
+        kind: 'user',
+        target: IDS.other,
+        event: 'notification:created',
+        envelope: envelope({ notification }, null),
+      },
+    ]);
   });
 });
 
