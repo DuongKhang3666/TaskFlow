@@ -38,7 +38,8 @@ import { markEventSeen } from './seen-events';
  *   events: it is refetched (reconnect, back-navigation to a cached board, US-RT-03 AC1). A board
  *   GET that is still running at that moment is restarted.
  * - An event applied while a board GET is running would be overwritten by the older answer:
- *   the board is refetched once more after that GET.
+ *   the board is refetched once more after that GET. The same holds for a comment thread GET,
+ *   but then only that thread is refetched (the board did not miss anything).
  * Every refetch goes through `requestBoardResync`, i.e. waits until no optimistic board mutation
  * is in flight (no flicker) and collapses into one request.
  */
@@ -84,11 +85,23 @@ function isBoardQueryKey(key: readonly unknown[], boardId: string): boolean {
   return key.length === 2 && key[0] === 'board' && key[1] === boardId;
 }
 
+/** `['card', cardId, 'comments']` -> `cardId`, else `null`. */
+function threadCardId(key: readonly unknown[]): string | null {
+  return key.length === 3 &&
+    key[0] === 'card' &&
+    key[2] === 'comments' &&
+    typeof key[1] === 'string'
+    ? key[1]
+    : null;
+}
+
 export function startBoardSync(options: BoardSyncOptions): () => void {
   const { socket, queryClient, boardId } = options;
   const boardKey = queryKeys.board(boardId);
   const queryCache = queryClient.getQueryCache();
   let refetchAfterFetch = false;
+  /** Cards whose running thread GET may answer with a state older than an applied event. */
+  const threadsToRefetch = new Set<string>();
 
   const resync = (cardIds?: Iterable<string>) =>
     requestBoardResync(queryClient, boardId, { cardIds });
@@ -156,6 +169,11 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     }
     const cardId = commentEventCardId(event);
     const threadKey = queryKeys.cardComments(cardId);
+    // A thread GET still running (first load included) may answer with a state older than this
+    // event: refetch just that thread once it answered (see the cache subscription below).
+    if (queryClient.getQueryState(threadKey)?.fetchStatus === 'fetching') {
+      threadsToRefetch.add(cardId);
+    }
     const thread = queryClient.getQueryData<CommentThread>(threadKey);
     if (!thread) {
       return;
@@ -164,11 +182,22 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     if (outcome.thread !== thread) {
       queryClient.setQueryData(threadKey, outcome.thread);
     }
-    // A thread GET still running may answer with a state older than this event: refetch after.
-    const fetching = queryClient.getQueryState(threadKey)?.fetchStatus === 'fetching';
-    if (outcome.refetch || fetching) {
+    if (outcome.refetch) {
+      // An optimistic comment mutation of ours is in flight: refetch once board mutations settled.
       resync([cardId]);
     }
+  };
+
+  /**
+   * Refetches one comment thread after its GET finished. While an optimistic board mutation is in
+   * flight the refetch could flash old values: the board resync (which waits) takes it instead.
+   */
+  const refetchThread = (cardId: string) => {
+    if (queryClient.isMutating({ mutationKey: boardKey }) > 0) {
+      resync([cardId]);
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: queryKeys.cardComments(cardId), exact: true });
   };
 
   const dispatch = (event: BoardRoomEvent) => {
@@ -219,14 +248,21 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
   const unlisten = listenBoardRoom(socket, dispatch);
 
   const unsubscribeCache = queryCache.subscribe((cacheEvent) => {
-    if (
-      refetchAfterFetch &&
-      cacheEvent.type === 'updated' &&
-      isBoardQueryKey(cacheEvent.query.queryKey, boardId) &&
-      cacheEvent.query.state.fetchStatus === 'idle'
-    ) {
+    if (cacheEvent.type !== 'updated' || cacheEvent.query.state.fetchStatus !== 'idle') {
+      return;
+    }
+    const { queryKey } = cacheEvent.query;
+    if (refetchAfterFetch && isBoardQueryKey(queryKey, boardId)) {
       refetchAfterFetch = false;
       resync();
+      return;
+    }
+    const cardId = threadsToRefetch.size > 0 ? threadCardId(queryKey) : null;
+    if (cardId !== null && threadsToRefetch.delete(cardId)) {
+      // A failed GET keeps its own error / retry state; a refetch now would only repeat it.
+      if (cacheEvent.action.type !== 'error') {
+        refetchThread(cardId);
+      }
     }
   });
 
@@ -241,6 +277,7 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
 
   return () => {
     releaseRoom();
+    threadsToRefetch.clear();
     unsubscribeCache();
     unlisten();
   };

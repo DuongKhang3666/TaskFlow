@@ -5,7 +5,6 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { AppLayout } from './AppLayout';
 import { AppRoot } from './AppRoot';
 import { NotFoundPage } from './NotFoundPage';
-import { PlaceholderPage } from './PlaceholderPage';
 import { RouteErrorPage } from './RouteErrorPage';
 
 /**
@@ -74,7 +73,10 @@ export const router = createBrowserRouter([
                   },
                   {
                     path: '/w/:workspaceId/search',
-                    element: <PlaceholderPage titleKey="placeholder.pages.workspaceSearch" />,
+                    lazy: async () => ({
+                      Component: (await import('../features/search/WorkspaceSearchPage'))
+                        .WorkspaceSearchPage,
+                    }),
                   },
                   {
                     path: '/b/:boardId',

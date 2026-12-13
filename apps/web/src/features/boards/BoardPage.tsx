@@ -6,7 +6,7 @@ import {
   uuidSchema,
 } from '@taskflow/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -21,6 +21,15 @@ import { useCurrentUser } from '../auth/AuthProvider';
 import type { BoardJoinState } from '../realtime/board-rooms';
 import { useBoardRealtime } from '../realtime/use-board-realtime';
 import {
+  type BoardFilter,
+  createCardMatcher,
+  filterBoardCards,
+  isBoardFilterActive,
+  sanitizeBoardFilter,
+} from '../search/board-filter';
+import { BoardFilterBar } from '../search/BoardFilterBar';
+import { useBoardFilter } from '../search/use-board-filter';
+import {
   useCreateCard,
   useDeleteCard,
   useMoveCard,
@@ -28,13 +37,13 @@ import {
 } from '../cards/use-card-mutations';
 import { AddListForm } from './AddListForm';
 import { boardApi } from './api';
-import { buildBoardView } from './board-view';
+import { type BoardView, buildBoardView } from './board-view';
 import { BoardHeader } from './BoardHeader';
 import { BoardSkeleton } from './BoardSkeleton';
 import { BOARD_COLOR_CLASSES } from './colors';
 import { withoutDeleted } from './deleted-entities';
 import { DndBoard } from './dnd/DndBoard';
-import { NowProvider } from './now-context';
+import { NowProvider, useNow } from './now-context';
 import type { BoardActions, BoardLookups, BoardOutletContext, BoardPermissions } from './types';
 import {
   useCreateList,
@@ -78,6 +87,94 @@ function BoardLoadError({ error, onRetry }: { error: unknown; onRetry: () => voi
   );
 }
 
+const NO_IDS: ReadonlySet<string> = new Set();
+
+interface BoardCanvasProps {
+  data: BoardDetailDto;
+  view: BoardView;
+  lookups: BoardLookups;
+  permissions: BoardPermissions;
+  actions: BoardActions;
+  filter: BoardFilter;
+  /** Cards created by this tab under the current filter: they stay visible. */
+  pinnedIds: ReadonlySet<string>;
+  onFilterChange: (filter: BoardFilter) => void;
+  onFilterClear: () => void;
+  moveCard: (cardId: string, listId: string, afterCardId: string | null) => void;
+  moveList: (listId: string, afterListId: string | null) => void;
+  trailing: ReactNode;
+}
+
+/**
+ * Filter bar + lists (inside `NowProvider`: the due groups of the filter use the board clock, so
+ * they agree with the due badges). Only the lists whose visible cards changed re-render.
+ */
+function BoardCanvas({
+  data,
+  view,
+  lookups,
+  permissions,
+  actions,
+  filter,
+  pinnedIds,
+  onFilterChange,
+  onFilterClear,
+  moveCard,
+  moveList,
+  trailing,
+}: BoardCanvasProps) {
+  const t = useT();
+  const now = useNow();
+  const active = isBoardFilterActive(filter);
+  // The clock only matters to the due groups: other filters do not recompute every minute.
+  const clock = filter.due.length > 0 ? now : 0;
+  const { userId } = permissions;
+  const filtered = useMemo(
+    () =>
+      active
+        ? filterBoardCards(view, createCardMatcher(filter, { userId, now: clock }), pinnedIds)
+        : null,
+    [active, view, filter, userId, clock, pinnedIds],
+  );
+
+  return (
+    <>
+      <BoardFilterBar
+        filter={filter}
+        onChange={onFilterChange}
+        onClear={onFilterClear}
+        labels={data.labels}
+        members={data.members}
+        currentUserId={userId}
+        matchCount={filtered?.matchCount ?? data.cards.length}
+        totalCount={data.cards.length}
+        canReorder={permissions.canWriteCard}
+      />
+      <section
+        aria-label={t('board.canvasLabel')}
+        data-board-canvas=""
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+      >
+        {view.lists.length === 0 ? (
+          <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
+        ) : null}
+        <DndBoard
+          data={data}
+          view={view}
+          lookups={lookups}
+          permissions={permissions}
+          actions={actions}
+          moveCard={moveCard}
+          moveList={moveList}
+          visibleCards={filtered?.cardsByList ?? null}
+          trailing={trailing}
+        />
+      </section>
+    </>
+  );
+}
+
 /** The loaded board: header + lists canvas. All mutations are optimistic (spec 5.5). */
 function BoardScreen({
   boardId,
@@ -88,7 +185,6 @@ function BoardScreen({
   data: BoardDetailDto;
   joinState: BoardJoinState;
 }) {
-  const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -122,6 +218,20 @@ function BoardScreen({
   );
   const view = useMemo(() => buildBoardView(data), [data]);
 
+  // Board filter (US-SEARCH-01) from the URL, without ids this board does not know.
+  const { filter: urlFilter, setFilter, clearFilter } = useBoardFilter();
+  const filter = useMemo(
+    () => sanitizeBoardFilter(urlFilter, lookups.labels, lookups.members),
+    [urlFilter, lookups],
+  );
+  // Cards created under the current filter stay visible; a new filter starts from scratch.
+  const [pinned, setPinned] = useState({ filter, ids: NO_IDS });
+  let pinnedIds = pinned.ids;
+  if (pinned.filter !== filter) {
+    pinnedIds = NO_IDS;
+    setPinned({ filter, ids: NO_IDS });
+  }
+
   const { mutate: updateBoard } = useUpdateBoard(boardId);
   const { mutateAsync: deleteBoard } = useDeleteBoard(boardId);
   const { mutate: createList } = useCreateList(boardId);
@@ -138,15 +248,22 @@ function BoardScreen({
     () => ({
       renameList: (listId, title) => renameList({ mutationId: createMutationId(), listId, title }),
       deleteList: (listId) => deleteList({ mutationId: createMutationId(), listId }),
-      createCard: (listId, title, onFailed) =>
+      createCard: (listId, title, onFailed) => {
+        const id = crypto.randomUUID();
+        setPinned((current) =>
+          isBoardFilterActive(current.filter)
+            ? { filter: current.filter, ids: new Set(current.ids).add(id) }
+            : current,
+        );
         createCard({
           mutationId: createMutationId(),
-          id: crypto.randomUUID(),
+          id,
           listId,
           title,
           createdById: userId,
           onFailed,
-        }),
+        });
+      },
       renameCard: (cardId, title) =>
         updateCard({
           mutationId: createMutationId(),
@@ -211,28 +328,22 @@ function BoardScreen({
         }
         onDelete={onDeleteBoard}
       />
-      {/* One clock for the due badges of the board and of the card modal. */}
+      {/* One clock for the due badges and due filters of the board and of the card modal. */}
       <NowProvider>
-        <section
-          aria-label={t('board.canvasLabel')}
-          data-board-canvas=""
-          tabIndex={-1}
-          className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
-        >
-          {view.lists.length === 0 ? (
-            <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
-          ) : null}
-          <DndBoard
-            data={data}
-            view={view}
-            lookups={lookups}
-            permissions={permissions}
-            actions={actions}
-            moveCard={onMoveCard}
-            moveList={onMoveList}
-            trailing={permissions.canWriteList ? <AddListForm onCreate={onCreateList} /> : null}
-          />
-        </section>
+        <BoardCanvas
+          data={data}
+          view={view}
+          lookups={lookups}
+          permissions={permissions}
+          actions={actions}
+          filter={filter}
+          pinnedIds={pinnedIds}
+          onFilterChange={setFilter}
+          onFilterClear={clearFilter}
+          moveCard={onMoveCard}
+          moveList={onMoveList}
+          trailing={permissions.canWriteList ? <AddListForm onCreate={onCreateList} /> : null}
+        />
         {/* `/b/:boardId/c/:cardId`: the lazy-loaded card modal (WP 2.2). */}
         <Outlet context={outletContext} />
       </NowProvider>

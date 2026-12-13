@@ -1,5 +1,6 @@
 import type { NotificationDto } from '@taskflow/shared';
 import {
+  type FocusEvent,
   type KeyboardEvent,
   useCallback,
   useEffect,
@@ -39,7 +40,8 @@ const isCardDeleted = (cardId: string) => isDeleted(cardId);
  * Bell of the app header (US-NOTI-01/02): unread badge (`['notifications', 'unread-count']`,
  * live through `notification:created`), and a panel with the "All" / "Unread" lists (20 per
  * page, "load more"), "mark all as read", and a click that marks one read and opens its card or
- * the invitations page. Esc / click outside close the panel and focus goes back to the bell.
+ * the invitations page. Esc / click outside close the panel and focus goes back to the bell;
+ * moving the focus out of it (Tab) closes it too.
  */
 export function NotificationBell() {
   useNotificationRealtime();
@@ -74,6 +76,17 @@ export function NotificationBell() {
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
+  /**
+   * Focus moved to something outside the bell and its panel (e.g. Tab past the last item). A
+   * `null` target (window switch, click on a non-focusable spot) is left to the outside-click rule.
+   */
+  const onRootBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (open && next instanceof Node && !event.currentTarget.contains(next)) {
+      setOpen(false);
+    }
+  };
+
   const onPanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -88,7 +101,7 @@ export function NotificationBell() {
       : t('notification.bell');
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative" onBlur={onRootBlur}>
       <button
         ref={buttonRef}
         type="button"
@@ -142,7 +155,12 @@ function NotificationPanel({
   const query = useNotificationList(tab === 'unread');
   const { mutate: markRead } = useMarkNotificationRead();
   const { mutate: markAllRead, isPending: markingAll } = useMarkAllNotificationsRead();
-  const items = useMemo(() => (query.data ? pageItems(query.data) : []), [query.data]);
+  // "Unread": an item marked read here (one or all) leaves the list at once; a failed request
+  // sets `readAt` back to `null`, which brings it back in place.
+  const items = useMemo(() => {
+    const all = query.data ? pageItems(query.data) : [];
+    return tab === 'unread' ? all.filter((notification) => notification.readAt === null) : all;
+  }, [query.data, tab]);
 
   const onOpen = useCallback(
     (notification: NotificationDto) => {
