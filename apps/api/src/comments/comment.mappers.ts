@@ -1,5 +1,6 @@
 import type { CommentDto } from '@taskflow/shared';
 import type { Prisma } from '../generated/prisma/client';
+import { USER_SUMMARY_SELECT } from '../workspaces/workspace.mappers';
 
 export const COMMENT_SELECT = {
   id: true,
@@ -7,7 +8,7 @@ export const COMMENT_SELECT = {
   body: true,
   createdAt: true,
   updatedAt: true,
-  author: { select: { id: true, name: true, avatarUrl: true } },
+  author: { select: USER_SUMMARY_SELECT },
 } satisfies Prisma.CommentSelect;
 
 export type CommentRow = Prisma.CommentGetPayload<{ select: typeof COMMENT_SELECT }>;

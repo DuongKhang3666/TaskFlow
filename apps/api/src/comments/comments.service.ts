@@ -65,22 +65,23 @@ export class CommentsService {
     this.access.assert(access, 'comment:write');
 
     const { row, card, board } = await this.prisma.$transaction(async (tx) => {
-      const [card, board] = await Promise.all([
-        tx.card.findUnique({
-          where: { id: cardId },
-          select: {
-            id: true,
-            title: true,
-            listId: true,
-            createdById: true,
-            assignees: {
-              select: { userId: true },
-              orderBy: [{ assignedAt: 'asc' }, { userId: 'asc' }],
-            },
+      const card = await tx.card.findUnique({
+        where: { id: cardId },
+        select: {
+          id: true,
+          title: true,
+          listId: true,
+          createdById: true,
+          assignees: {
+            select: { userId: true },
+            orderBy: [{ assignedAt: 'asc' }, { userId: 'asc' }],
           },
-        }),
-        tx.board.findUnique({ where: { id: access.boardId }, select: { id: true, title: true } }),
-      ]);
+        },
+      });
+      const board = await tx.board.findUnique({
+        where: { id: access.boardId },
+        select: { id: true, title: true },
+      });
       if (!card || !board) {
         throw AppError.notFound();
       }

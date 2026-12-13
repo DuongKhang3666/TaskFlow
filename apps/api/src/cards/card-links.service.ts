@@ -7,16 +7,32 @@ import { AppError } from '../common/errors/app-error';
 import { DOMAIN_EVENTS } from '../events/domain-events';
 import { baseEvent, DomainEvents } from '../events/domain-events.service';
 import { LABEL_SELECT } from '../labels/label.mappers';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, type PrismaTx } from '../prisma/prisma.service';
+import { USER_SUMMARY_SELECT } from '../workspaces/workspace.mappers';
 import { CARD_SELECT, toCardSummary } from './card.mappers';
 
-const USER_SUMMARY_SELECT = { id: true, name: true, avatarUrl: true } as const;
+/**
+ * Bumps `updated_at` and returns the card summary row. A card deleted since the link change makes
+ * Prisma throw `P2025`, which the global filter answers as `404`.
+ */
+function touchCard(tx: PrismaTx, cardId: string) {
+  return tx.card.update({
+    where: { id: cardId },
+    data: { updatedAt: new Date() },
+    select: CARD_SELECT,
+  });
+}
 
 /**
  * Assignees and card labels (spec 8.6). All four operations are idempotent: a link that already
  * exists (PUT) or does not exist (DELETE) answers `204` and emits nothing, so listeners never see
  * duplicates. The insert/delete itself reports whether anything changed (`count`), which also
- * makes two concurrent identical requests emit exactly once.
+ * makes two concurrent identical requests emit exactly once. A change also bumps `cards.updated_at`
+ * (`touchCard`), so the event's card summary carries a newer `updatedAt` than any earlier one: the
+ * web's `updatedAt` guard keeps it and the workspace search (ordered by `updatedAt`) surfaces it.
+ *
+ * Statements on an interactive transaction client run one after another: the client is a single
+ * connection, so `Promise.all` would only queue them.
  */
 @Injectable()
 export class CardLinksService {
@@ -49,11 +65,12 @@ export class CardLinksService {
       if (created.count === 0) {
         return null;
       }
-      const [card, board] = await Promise.all([
-        tx.card.findUnique({ where: { id: cardId }, select: CARD_SELECT }),
-        tx.board.findUnique({ where: { id: access.boardId }, select: { id: true, title: true } }),
-      ]);
-      if (!card || !board) {
+      const card = await touchCard(tx, cardId);
+      const board = await tx.board.findUnique({
+        where: { id: access.boardId },
+        select: { id: true, title: true },
+      });
+      if (!board) {
         throw AppError.notFound();
       }
       return { card, board, assignee: member.user };
@@ -78,12 +95,16 @@ export class CardLinksService {
       if (removed.count === 0) {
         return null;
       }
-      const [card, board, assignee] = await Promise.all([
-        tx.card.findUnique({ where: { id: cardId }, select: CARD_SELECT }),
-        tx.board.findUnique({ where: { id: access.boardId }, select: { id: true, title: true } }),
-        tx.user.findUnique({ where: { id: userId }, select: USER_SUMMARY_SELECT }),
-      ]);
-      if (!card || !board || !assignee) {
+      const card = await touchCard(tx, cardId);
+      const board = await tx.board.findUnique({
+        where: { id: access.boardId },
+        select: { id: true, title: true },
+      });
+      const assignee = await tx.user.findUnique({
+        where: { id: userId },
+        select: USER_SUMMARY_SELECT,
+      });
+      if (!board || !assignee) {
         throw AppError.notFound();
       }
       return { card, board, assignee };
@@ -122,10 +143,7 @@ export class CardLinksService {
       if (created.count === 0) {
         return null;
       }
-      const card = await tx.card.findUnique({ where: { id: cardId }, select: CARD_SELECT });
-      if (!card) {
-        throw AppError.notFound();
-      }
+      const card = await touchCard(tx, cardId);
       return { card, label };
     });
 
@@ -147,11 +165,9 @@ export class CardLinksService {
       if (removed.count === 0) {
         return null;
       }
-      const [card, label] = await Promise.all([
-        tx.card.findUnique({ where: { id: cardId }, select: CARD_SELECT }),
-        tx.label.findUnique({ where: { id: labelId }, select: LABEL_SELECT }),
-      ]);
-      if (!card || !label) {
+      const card = await touchCard(tx, cardId);
+      const label = await tx.label.findUnique({ where: { id: labelId }, select: LABEL_SELECT });
+      if (!label) {
         throw AppError.notFound();
       }
       return { card, label };

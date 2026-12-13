@@ -15,7 +15,7 @@ import { DOMAIN_EVENTS, type FieldChange } from '../events/domain-events';
 import { baseEvent, DomainEvents } from '../events/domain-events.service';
 import { toListDto, LIST_SELECT } from '../lists/list.mappers';
 import { PrismaService } from '../prisma/prisma.service';
-import { toAttachmentRef } from '../workspaces/workspace.mappers';
+import { toAttachmentRef, USER_SUMMARY_SELECT } from '../workspaces/workspace.mappers';
 import {
   BOARD_SELECT,
   toBoardDto,
@@ -95,7 +95,7 @@ export class BoardsService {
       findBoardCardSummaries(this.prisma, boardId),
       this.prisma.workspaceMember.findMany({
         where: { workspaceId: access.workspaceId },
-        select: { role: true, user: { select: { id: true, name: true, avatarUrl: true } } },
+        select: { role: true, user: { select: USER_SUMMARY_SELECT } },
       }),
     ]);
     if (!board) {
