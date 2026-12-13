@@ -6,6 +6,7 @@ import type { AppSocket } from '../../lib/socket';
 import { requestBoardResync } from '../boards/board-resync';
 import { isDeleted, markDeleted } from '../boards/deleted-entities';
 import { isEntityInFlight } from '../boards/mutation-chains';
+import { stripLabelFromCardDetails } from '../cards/card-detail-cache';
 import {
   type ApplyContext,
   applyBoardEvent,
@@ -162,6 +163,12 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
       markDeleted([event.envelope.data.cardId]);
     } else if (event.name === 'list:deleted') {
       markDeleted([event.envelope.data.listId]);
+    } else if (event.name === 'label:deleted') {
+      markDeleted([event.envelope.data.labelId]);
+    }
+    if (event.name === 'label:deleted') {
+      // Not tied to one card: every open detail of the board loses the label (spec 9.4).
+      stripLabelFromCardDetails(queryClient, boardId, event.envelope.data.labelId);
     }
     if (isBoardFetching()) {
       refetchAfterFetch = true; // the running GET may answer with a state older than this event

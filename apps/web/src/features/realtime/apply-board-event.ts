@@ -2,7 +2,6 @@ import type {
   BoardDetailDto,
   CardDetailDto,
   CardSummaryDto,
-  LabelDto,
   ServerToClientEventName,
   ServerToClientPayloads,
   SocketEnvelope,
@@ -11,11 +10,13 @@ import {
   findCard,
   findList,
   removeCard,
+  removeLabel,
   removeList,
   replaceBoard,
   replaceCard,
   replaceList,
   upsertCard,
+  upsertLabel,
   upsertList,
 } from '../boards/board-cache';
 
@@ -29,7 +30,9 @@ import {
  * - A deleted entity is never resurrected: events for a tombstoned id are dropped.
  * - An entity with an optimistic mutation of this tab in flight is left alone and the board is
  *   refetched once the mutations settled (`resync`): the server state wins, without flicker.
- * - An entity the cache does not know (rule 4) also asks for a `resync`.
+ * - An entity the cache does not know (rule 4) also asks for a `resync`; so does a card that
+ *   references an assignee or a label the board does not know yet (e.g. a member who joined
+ *   after the board was loaded: `members` only comes with the board GET).
  * - Untouched lists/cards keep their identity (memoised components do not re-render).
  */
 
@@ -108,41 +111,30 @@ function applyCardChange(
     // Moved into a list we do not have: deleted (drop the card with it) or not loaded yet.
     return ctx.isDeleted(card.listId) ? changed(removeCard(board, card.id)) : resync(board);
   }
-  return changed(replaceCard(board, card));
+  return withReferences(replaceCard(board, card), card, ctx);
 }
 
-function upsertLabel(board: BoardDetailDto, label: LabelDto): BoardDetailDto {
-  const index = board.labels.findIndex((item) => item.id === label.id);
-  if (index === -1) {
-    return { ...board, labels: [...board.labels, label] };
-  }
-  const current = board.labels[index];
-  if (current && current.name === label.name && current.color === label.color) {
-    return board;
-  }
-  const labels = board.labels.slice();
-  labels[index] = label;
-  return { ...board, labels };
+/**
+ * Applied card that references an assignee / label missing from the board: refetch the board
+ * (members and labels only come with the board GET). A tombstoned label is not a reason.
+ */
+function hasUnknownReferences(
+  board: BoardDetailDto,
+  card: CardSummaryDto,
+  ctx: ApplyContext,
+): boolean {
+  return (
+    card.assigneeIds.some((id) => !board.members.some((member) => member.userId === id)) ||
+    card.labelIds.some((id) => !ctx.isDeleted(id) && !board.labels.some((label) => label.id === id))
+  );
 }
 
-/** Removes the label and strips it from every card's `labelIds` (spec 9.4 `label:deleted`). */
-function removeLabel(board: BoardDetailDto, labelId: string): BoardDetailDto {
-  const hasLabel = board.labels.some((label) => label.id === labelId);
-  const cardsWithIt = board.cards.some((card) => card.labelIds.includes(labelId));
-  if (!hasLabel && !cardsWithIt) {
-    return board;
-  }
-  return {
-    ...board,
-    labels: hasLabel ? board.labels.filter((label) => label.id !== labelId) : board.labels,
-    cards: cardsWithIt
-      ? board.cards.map((card) =>
-          card.labelIds.includes(labelId)
-            ? { ...card, labelIds: card.labelIds.filter((id) => id !== labelId) }
-            : card,
-        )
-      : board.cards,
-  };
+function withReferences(
+  next: BoardDetailDto,
+  card: CardSummaryDto,
+  ctx: ApplyContext,
+): BoardEventOutcome {
+  return { board: next, resync: hasUnknownReferences(next, card, ctx), deletedIds: NONE };
 }
 
 type CounterField = 'commentCount' | 'attachmentCount';
@@ -227,9 +219,11 @@ export function applyBoardEvent(
         return resync(board);
       }
       if (!findCard(board, card.id)) {
-        return changed(upsertCard(board, card));
+        return withReferences(upsertCard(board, card), card, ctx);
       }
-      return ctx.isInFlight(card.id) ? resync(board) : changed(replaceCard(board, card));
+      return ctx.isInFlight(card.id)
+        ? resync(board)
+        : withReferences(replaceCard(board, card), card, ctx);
     }
     case 'card:updated':
     case 'card:moved':
@@ -242,7 +236,11 @@ export function applyBoardEvent(
     case 'label:created':
     case 'label:updated': {
       const { label } = event.envelope.data;
-      return ctx.isDeleted(label.id) ? keep(board) : changed(upsertLabel(board, label));
+      if (ctx.isDeleted(label.id)) {
+        return keep(board);
+      }
+      // `LabelDto` has no `updatedAt`: while our own edit of it is in flight, let the server decide.
+      return ctx.isInFlight(label.id) ? resync(board) : changed(upsertLabel(board, label));
     }
     case 'label:deleted': {
       const { labelId } = event.envelope.data;
@@ -319,11 +317,15 @@ export function applyCardDetailEvent(
       if (card.updatedAt < detail.updatedAt) {
         return same;
       }
-      const description =
-        event.name === 'card:updated' && event.envelope.data.description !== undefined
-          ? { description: event.envelope.data.description }
-          : {};
-      return { detail: { ...detail, ...card, ...description }, refetch: false };
+      const sent = event.name === 'card:updated' ? event.envelope.data.description : undefined;
+      if (sent !== undefined) {
+        return { detail: { ...detail, ...card, description: sent }, refetch: false };
+      }
+      if (!card.hasDescription) {
+        return { detail: { ...detail, ...card, description: null }, refetch: false };
+      }
+      // Has a description now but none was sent and we hold none: fetch it.
+      return { detail: { ...detail, ...card }, refetch: detail.description === null };
     }
     case 'card:deleted':
       return { detail: null, refetch: false };

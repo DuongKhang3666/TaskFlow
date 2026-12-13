@@ -55,7 +55,10 @@ export function useBoardRealtime(boardId: string | null): BoardJoinState {
       toast.info('realtime.cardDeleted', { name });
     }
     // Close the modal first: dropping the query of a mounted modal would refetch it (404).
-    await navigate(`/b/${boardId}`, { replace: true });
+    await navigate(
+      { pathname: `/b/${boardId}`, search: window.location.search },
+      { replace: true },
+    );
     queryClient.removeQueries({ queryKey: queryKeys.card(cardId) });
   });
 
