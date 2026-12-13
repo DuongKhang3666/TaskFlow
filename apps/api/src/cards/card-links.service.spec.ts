@@ -50,7 +50,7 @@ function setup(role: Role) {
     workspaceMember: { findUnique: jest.fn() },
     cardAssignee: { createMany: jest.fn(), deleteMany: jest.fn() },
     cardLabel: { createMany: jest.fn(), deleteMany: jest.fn() },
-    card: { findUnique: jest.fn() },
+    card: { update: jest.fn() },
     board: { findUnique: jest.fn() },
     user: { findUnique: jest.fn() },
     label: { findUnique: jest.fn() },
@@ -62,7 +62,7 @@ function setup(role: Role) {
     order.push('tx:end');
     return result;
   });
-  prisma.card.findUnique.mockResolvedValue(cardRow());
+  prisma.card.update.mockResolvedValue(cardRow());
   prisma.board.findUnique.mockResolvedValue(BOARD_ROW);
   const events = { emit: jest.fn((name: string) => order.push(`emit:${name}`)) };
   const access = new AccessService(prisma as unknown as PrismaService);
@@ -102,7 +102,7 @@ describe('CardLinksService.addAssignee', () => {
       const { service, prisma, events, order } = setup(role);
       prisma.workspaceMember.findUnique.mockResolvedValue({ user: BOB_SUMMARY });
       prisma.cardAssignee.createMany.mockResolvedValue({ count: 1 });
-      prisma.card.findUnique.mockResolvedValue(cardRow({ assignees: [{ userId: BOB }] }));
+      prisma.card.update.mockResolvedValue(cardRow({ assignees: [{ userId: BOB }] }));
       await service.addAssignee(CTX, CARD, BOB);
 
       expect(prisma.workspaceMember.findUnique).toHaveBeenCalledWith(
@@ -193,7 +193,7 @@ describe('CardLinksService.addLabel', () => {
       const { service, prisma, events, order } = setup(role);
       prisma.label.findUnique.mockResolvedValue(LABEL_ROW);
       prisma.cardLabel.createMany.mockResolvedValue({ count: 1 });
-      prisma.card.findUnique.mockResolvedValue(cardRow({ labels: [{ labelId: LABEL }] }));
+      prisma.card.update.mockResolvedValue(cardRow({ labels: [{ labelId: LABEL }] }));
       await service.addLabel(CTX, CARD, LABEL);
       expect(prisma.cardLabel.createMany.mock.calls[0]![0]).toMatchObject({
         data: [{ cardId: CARD, labelId: LABEL }],
@@ -267,4 +267,87 @@ describe('CardLinksService.removeLabel', () => {
     await service.removeLabel(CTX, CARD, LABEL);
     expect(events.emit).not.toHaveBeenCalled();
   });
+});
+
+describe('CardLinksService updatedAt bump', () => {
+  const T1 = new Date('2026-12-01T09:00:00.000Z');
+
+  it.each([
+    [
+      'addAssignee',
+      'cardAssignee',
+      'createMany',
+      (s: CardLinksService) => s.addAssignee(CTX, CARD, BOB),
+    ],
+    [
+      'removeAssignee',
+      'cardAssignee',
+      'deleteMany',
+      (s: CardLinksService) => s.removeAssignee(CTX, CARD, BOB),
+    ],
+    ['addLabel', 'cardLabel', 'createMany', (s: CardLinksService) => s.addLabel(CTX, CARD, LABEL)],
+    [
+      'removeLabel',
+      'cardLabel',
+      'deleteMany',
+      (s: CardLinksService) => s.removeLabel(CTX, CARD, LABEL),
+    ],
+  ] as const)(
+    '%s writes cards.updated_at and emits the new value',
+    async (_name, table, method, run) => {
+      const { service, prisma, events } = setup('MEMBER');
+      prisma.workspaceMember.findUnique.mockResolvedValue({ user: BOB_SUMMARY });
+      prisma[table][method].mockResolvedValue({ count: 1 });
+      prisma.user.findUnique.mockResolvedValue(BOB_SUMMARY);
+      prisma.label.findUnique.mockResolvedValue(LABEL_ROW);
+      prisma.card.update.mockResolvedValue(cardRow({ updatedAt: T1 }));
+      await run(service);
+
+      const args = prisma.card.update.mock.calls[0]![0] as {
+        where: { id: string };
+        data: { updatedAt: Date };
+      };
+      expect(args.where).toEqual({ id: CARD });
+      expect(args.data.updatedAt).toBeInstanceOf(Date);
+      expect(events.emit).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          card: expect.objectContaining({ updatedAt: T1.toISOString() }),
+        }),
+      );
+    },
+  );
+
+  it.each([
+    [
+      'addAssignee',
+      'cardAssignee',
+      'createMany',
+      (s: CardLinksService) => s.addAssignee(CTX, CARD, BOB),
+    ],
+    [
+      'removeAssignee',
+      'cardAssignee',
+      'deleteMany',
+      (s: CardLinksService) => s.removeAssignee(CTX, CARD, BOB),
+    ],
+    ['addLabel', 'cardLabel', 'createMany', (s: CardLinksService) => s.addLabel(CTX, CARD, LABEL)],
+    [
+      'removeLabel',
+      'cardLabel',
+      'deleteMany',
+      (s: CardLinksService) => s.removeLabel(CTX, CARD, LABEL),
+    ],
+  ] as const)(
+    '%s on a no-op neither touches the card nor emits',
+    async (_n, table, method, run) => {
+      const { service, prisma, events } = setup('MEMBER');
+      prisma.workspaceMember.findUnique.mockResolvedValue({ user: BOB_SUMMARY });
+      prisma[table][method].mockResolvedValue({ count: 0 });
+      prisma.label.findUnique.mockResolvedValue(LABEL_ROW);
+      await run(service);
+      expect(prisma.card.update).not.toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalled();
+    },
+  );
 });
