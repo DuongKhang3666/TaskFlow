@@ -9,7 +9,12 @@ import { Spinner } from '../../components/ui/Spinner';
 import { useToast } from '../../components/ui/Toaster';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { useCurrentUser } from '../auth/AuthProvider';
-import { useChangeMemberRole, useRemoveMember, useWorkspaceMembers } from './queries';
+import {
+  useChangeMemberRole,
+  useRemoveMember,
+  useTransferOwnership,
+  useWorkspaceMembers,
+} from './queries';
 import { RoleBadge, ROLE_LABEL_KEYS } from './RoleBadge';
 
 /** Members list with role change and removal, shown according to the permission matrix (3.2). */
@@ -22,7 +27,9 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
   const changeRole = useChangeMemberRole(workspace.id);
   const remove = useRemoveMember(workspace.id);
   const [changing, setChanging] = useState<{ member: MemberDto; role: InvitableRole } | null>(null);
+  const transfer = useTransferOwnership(workspace.id, me.id);
   const [removing, setRemoving] = useState<MemberDto | null>(null);
+  const [transferring, setTransferring] = useState<MemberDto | null>(null);
   const myRole = workspace.myRole;
 
   const canRemove = (member: MemberDto) => {
@@ -64,6 +71,21 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
     }
     toast.success('member.removed', { name: removing.user.name });
     setRemoving(null);
+  };
+
+  const confirmTransfer = async () => {
+    if (!transferring) {
+      return;
+    }
+    try {
+      await transfer.mutateAsync(transferring.user.id);
+    } catch (error) {
+      toast.apiError(error);
+      setTransferring(null);
+      return;
+    }
+    toast.success('member.transferred', { name: transferring.user.name });
+    setTransferring(null);
   };
 
   let content;
@@ -127,6 +149,16 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
                 ) : (
                   <RoleBadge role={member.role} />
                 )}
+                {can(myRole, 'workspace:transfer') && !isMe ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setTransferring(member)}
+                    aria-label={t('member.transferLabel', { name: member.user.name })}
+                  >
+                    {t('member.transfer')}
+                  </Button>
+                ) : null}
                 {canRemove(member) ? (
                   <Button
                     variant="ghost"
@@ -176,6 +208,14 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
         title={t('member.removeConfirmTitle', { name: removing?.user.name ?? '' })}
         message={t('member.removeConfirmMessage')}
         confirmLabel={t('member.removeConfirm')}
+      />
+      <ConfirmDialog
+        open={transferring !== null}
+        onClose={() => setTransferring(null)}
+        onConfirm={confirmTransfer}
+        title={t('member.transferConfirmTitle', { name: transferring?.user.name ?? '' })}
+        message={t('member.transferConfirmMessage')}
+        confirmLabel={t('member.transferConfirm')}
       />
     </section>
   );
