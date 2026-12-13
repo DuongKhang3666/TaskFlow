@@ -91,10 +91,13 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     };
     const onConnectError = (error: Error) => {
       const code = handshakeCode(error);
-      if (
-        (code === 'AUTH_TOKEN_EXPIRED' || code === 'UNAUTHORIZED') &&
-        authReconnects.current < MAX_AUTH_RECONNECTS
-      ) {
+      if (code === 'UNAUTHORIZED') {
+        // Final: the token is missing or invalid, not merely expired. Refreshing cannot help.
+        socket.disconnect();
+        setConnectionState('disconnected');
+        return;
+      }
+      if (code === 'AUTH_TOKEN_EXPIRED' && authReconnects.current < MAX_AUTH_RECONNECTS) {
         authReconnects.current += 1;
         setConnectionState('reconnecting');
         refreshSession().then(
