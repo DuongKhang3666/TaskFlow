@@ -141,10 +141,11 @@ type CounterField = 'commentCount' | 'attachmentCount';
 
 /**
  * Counter change (`comment:*`, `attachment:*`): not a new card version, `updatedAt` untouched.
- * Known latent limit: a delta is NOT idempotent. If a board GET that already counted the comment
- * lands before its event, the count is off by one until the next refetch. Mitigated by the
- * "refetch again after a GET that overlapped an event" rule in board-sync.ts; the exact fix
- * (versioned counters or a refetch per counter event) is left for when comments ship (WP 2.3).
+ * Known limit: a delta is NOT idempotent. If a board GET that already counted the comment lands
+ * before its event, the count is off by one until the next refetch. Mitigated by the "refetch
+ * again after a GET that overlapped an event" rule in board-sync.ts and by our own comment
+ * mutations holding board refetches back until they settled. The exact fix needs the absolute
+ * count in the event payload (contract proposal of WP 2.3: `commentCount` / `attachmentCount`).
  */
 function bumpCounter(
   board: BoardDetailDto,
