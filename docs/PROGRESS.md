@@ -24,18 +24,29 @@
 | 1         | 1.10 Google OAuth client                                                         | Chủ dự án                                  | done (chờ thử đăng nhập thật) |
 | 2         | 2.1 Card detail backend (assignees, labels)                                      | backend-core                               | done                          |
 | 2         | 2.2 CardModal frontend                                                           | frontend-board                             | done                          |
-| 2         | 2.3 Comments (backend done, frontend Round E)                                    | backend-core, frontend-board               | in progress                   |
-| 2         | 2.4 Notifications (backend done, frontend Round E)                               | realtime-notifications, frontend-board     | in progress                   |
+| 2         | 2.3 Comments (backend + frontend)                                                | backend-core, frontend-board               | done                          |
+| 2         | 2.4 Notifications (backend + frontend)                                           | realtime-notifications, frontend-board     | done                          |
 | 2         | 2.5 Attachments                                                                  | files-devops                               | done                          |
-| 2         | 2.6 Lọc board + search                                                           | backend-core, frontend-board               | todo                          |
+| 2         | 2.6 Lọc board + search (API done, UI todo)                                       | backend-core, frontend-board               | in progress                   |
 | 2         | 2.7 Transfer ownership                                                           | backend-core, frontend-shell               | done                          |
-| 2         | 2.8 Integration test GĐ2                                                         | qa-docs                                    | todo                          |
+| 2         | 2.8 Integration test GĐ2                                                         | qa-docs                                    | done                          |
 | 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | done                          |
 | 3         | 3.1–3.8 Hoàn thiện                                                               | nhiều agent                                | todo                          |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-14 — Round E (GĐ2) xong: WP 2.3/2.4 web, 2.6 API, 2.8 e2e (Lead)
+
+Merge vào `main`: `backend-core/2.6-search`, `qa-docs/2.8-phase2-e2e`, `frontend-board/2.3-2.4-comments-bell-v2` (`e7c34e8`); Lead `0317ef6` thêm `multer` làm dependency trực tiếp của api. Gate xanh, e2e **750/750** (17 suite).
+
+- **2.6 API (backend-core):** `GET /workspaces/:workspaceId/search/cards` (q ILIKE tên/mô tả, escape wildcard; lọc boardId, assigneeId uuid|me, labelId, due overdue|next24h|next7d|none, completed; cursor updatedAt,id; 20/50). Một `$queryRaw` tham số hoá. Gán người/nhãn giờ bump `cards.updated_at`; bỏ `Promise.all` trên tx.
+- **2.8 (qa-docs):** e2e labels, card details, comments, attachments (Cloudinary giả), notifications + DueSoonScheduler, socket GĐ2, search; ma trận access phủ mọi route mới. Không tìm ra bug. Seed đã đủ nhãn/hạn/người được giao/comment/thông báo.
+- **2.3 + 2.4 web (frontend-board):** comment trong modal card (mới nhất trước, 20/trang, tạo optimistic bằng client id, sửa của mình, xoá theo quyền, "(đã sửa)", realtime + badge số comment); chuông thông báo ở header (badge chưa đọc realtime, tab Tất cả/Chưa đọc, đánh dấu đã đọc + điều hướng, đánh dấu tất cả, "card không còn tồn tại"). Kèm các sửa review của 2.2 (CSS.escape, RESYNC_CODES, DueDatePicker react-hook-form, khôi phục nhãn đúng vị trí).
+- **Sự cố:** CD của bản Round D (`22b4b70`) hỏng ở deploy-rehearsal vì `Cannot find module 'multer'`; deploy.sh tự rollback đúng. Đã sửa ở `0317ef6`.
+- **Follow-up:** web: comment event khi thread đang tải chỉ nên refetch thread; panel chuông đóng khi focus ra ngoài; tab "Chưa đọc" bỏ mục vừa đọc. Contract đề xuất (reviewer đồng ý): `commentCount`/`attachmentCount` tuyệt đối trong payload `comment:*`/`attachment:*`. GĐ3: EXPLAIN + pg_trgm cho search. Còn lại của GĐ2: UI lọc board + WorkspaceSearchPage (2.6), chạy kịch bản 2 trình duyệt R1–R13, upload Cloudinary thật.
+- **Contract:** không đổi.
 
 ### 2026-12-13 — Round D (GĐ2) xong: WP 2.1, 2.2, 2.3 BE, 2.4 BE, 2.5, 2.7 (Lead)
 
