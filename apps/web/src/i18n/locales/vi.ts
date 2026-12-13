@@ -217,6 +217,13 @@ export const vi = {
       'Người này sẽ mất quyền truy cập và bị gỡ khỏi mọi card được giao trong workspace.',
     removeConfirm: 'Xoá thành viên',
     removed: 'Đã xoá {name} khỏi workspace.',
+    transfer: 'Chuyển quyền chủ sở hữu',
+    transferLabel: 'Chuyển quyền chủ sở hữu cho {name}',
+    transferConfirmTitle: 'Chuyển quyền chủ sở hữu cho {name}?',
+    transferConfirmMessage:
+      'Bạn sẽ trở thành Quản trị viên và mất quyền xoá workspace hay chuyển quyền chủ sở hữu. Chỉ chủ sở hữu mới có thể hoàn tác.',
+    transferConfirm: 'Chuyển quyền',
+    transferred: 'Đã chuyển quyền chủ sở hữu cho {name}.',
   },
   invitation: {
     accept: 'Tham gia',

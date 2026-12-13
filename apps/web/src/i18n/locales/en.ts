@@ -215,6 +215,13 @@ export const en: Messages = {
     removeConfirmMessage:
       'They will lose access and be unassigned from every card in this workspace.',
     removeConfirm: 'Remove member',
+    transfer: 'Transfer ownership',
+    transferLabel: 'Transfer ownership to {name}',
+    transferConfirmTitle: 'Transfer ownership to {name}?',
+    transferConfirmMessage:
+      'You will become an Admin and lose the right to delete the workspace or transfer ownership. Only the new owner can undo this.',
+    transferConfirm: 'Transfer ownership',
+    transferred: 'Ownership was transferred to {name}.',
     removed: '{name} was removed from the workspace.',
   },
   invitation: {

@@ -184,6 +184,31 @@ export function useRemoveMember(workspaceId: string) {
   });
 }
 
+/** OWNER only. The response is the full member list; the caller (old owner) becomes ADMIN. */
+export function useTransferOwnership(workspaceId: string, myUserId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      api.post<MemberDto[]>(`/workspaces/${workspaceId}/transfer-ownership`, { userId }),
+    onSuccess: (members) => {
+      queryClient.setQueryData(queryKeys.workspaceMembers(workspaceId), sortMembers(members));
+      const mine = members.find((item) => item.user.id === myUserId);
+      const workspace = queryClient.getQueryData<WorkspaceDto>(queryKeys.workspace(workspaceId));
+      if (mine && workspace) {
+        putWorkspace(queryClient, { ...workspace, myRole: mine.role });
+      }
+    },
+    // 403 (ownership moved meanwhile) / 404: the cached members and role are stale.
+    onError: () => {
+      invalidateMembers(queryClient, workspaceId);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.workspace(workspaceId),
+        exact: true,
+      });
+    },
+  });
+}
+
 export function useCreateInvitation(workspaceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
