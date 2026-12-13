@@ -1,6 +1,7 @@
 import type { CardDetailDto } from '@taskflow/shared';
 import { CardAttachments } from '../attachments';
 import type { BoardPermissions } from '../boards/types';
+import { CardComments } from '../comments/CardComments';
 
 /**
  * Extension points of the card modal, rendered in its main column below the description.
@@ -32,9 +33,16 @@ export function CardAttachmentsSlot({ boardId, cardId, detail, permissions }: Ca
 }
 
 /**
- * SLOT: comments (WP 2.3, frontend-board Round E: `CommentList` + `CommentForm` on
- * `['card', cardId, 'comments']`, cursor pagination of 20).
+ * Comments section (WP 2.3): its own `['card', cardId, 'comments']` query, loaded in parallel with
+ * the card detail; the `commentCount` badge lives on the board / detail caches.
  */
-export function CardCommentsSlot(_props: CardModalSlotProps) {
-  return null;
+export function CardCommentsSlot({ boardId, cardId, permissions }: CardModalSlotProps) {
+  return (
+    <CardComments
+      boardId={boardId}
+      cardId={cardId}
+      role={permissions.role}
+      currentUserId={permissions.userId}
+    />
+  );
 }

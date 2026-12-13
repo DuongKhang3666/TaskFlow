@@ -8,6 +8,12 @@ import { isDeleted, markDeleted } from '../boards/deleted-entities';
 import { isEntityInFlight } from '../boards/mutation-chains';
 import { stripLabelFromCardDetails } from '../cards/card-detail-cache';
 import {
+  applyCommentEvent,
+  type CommentEvent,
+  type CommentThread,
+  commentEventCardId,
+} from '../comments/comments-cache';
+import {
   type ApplyContext,
   applyBoardEvent,
   applyCardDetailEvent,
@@ -24,8 +30,8 @@ import { markEventSeen } from './seen-events';
  * React-free: `useBoardRealtime` wires the UI side effects through the callbacks.
  *
  * Per event: (1) drop our own echo (`clientMutationId` registered by this tab), (2) drop a seen
- * `eventId`, then (3, 4) `applyBoardEvent` on `['board', boardId]` and `applyCardDetailEvent` on
- * an open `['card', cardId]`.
+ * `eventId`, then (3, 4) `applyBoardEvent` on `['board', boardId]`, `applyCardDetailEvent` on
+ * an open `['card', cardId]` and `applyCommentEvent` on its loaded `['card', cardId, 'comments']`.
  *
  * Freshness:
  * - After every successful join, a board (or card detail) loaded BEFORE the ack may have missed
@@ -63,6 +69,14 @@ function cardDetailOfBoard(data: unknown, boardId: string): data is CardDetailDt
     'boardId' in data &&
     data.boardId === boardId &&
     'attachments' in data
+  );
+}
+
+function isCommentEvent(event: BoardRoomEvent): event is CommentEvent {
+  return (
+    event.name === 'comment:created' ||
+    event.name === 'comment:updated' ||
+    event.name === 'comment:deleted'
   );
 }
 
@@ -134,6 +148,29 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     }
   };
 
+  /** Comment thread of the event's card, when loaded (card modal open or recently open). */
+  const applyToCommentThread = (event: CommentEvent) => {
+    if (event.name === 'comment:deleted') {
+      // A failed delete of ours must not bring it back (comment rollback checks the tombstone).
+      markDeleted([event.envelope.data.commentId]);
+    }
+    const cardId = commentEventCardId(event);
+    const threadKey = queryKeys.cardComments(cardId);
+    const thread = queryClient.getQueryData<CommentThread>(threadKey);
+    if (!thread) {
+      return;
+    }
+    const outcome = applyCommentEvent(thread, event, applyContext);
+    if (outcome.thread !== thread) {
+      queryClient.setQueryData(threadKey, outcome.thread);
+    }
+    // A thread GET still running may answer with a state older than this event: refetch after.
+    const fetching = queryClient.getQueryState(threadKey)?.fetchStatus === 'fetching';
+    if (outcome.refetch || fetching) {
+      resync([cardId]);
+    }
+  };
+
   const dispatch = (event: BoardRoomEvent) => {
     const { envelope } = event;
     if (envelope.boardId !== boardId) {
@@ -174,6 +211,9 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
       refetchAfterFetch = true; // the running GET may answer with a state older than this event
     }
     applyToCardDetail(event);
+    if (isCommentEvent(event)) {
+      applyToCommentThread(event);
+    }
   };
 
   const unlisten = listenBoardRoom(socket, dispatch);
