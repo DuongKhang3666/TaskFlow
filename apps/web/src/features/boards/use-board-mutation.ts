@@ -62,11 +62,17 @@ interface Context {
   detailRefetchCancelled: boolean;
 }
 
-/** Codes after which our cached board is known to be stale: refetch it (spec 5.5, US-BOARD-04 AC4). */
+/**
+ * Codes after which our cached board is known to be stale: refetch it (spec 5.5, US-BOARD-04 AC4).
+ * `ASSIGNEE_NOT_MEMBER`: the board's member list is outdated (someone left / was removed).
+ * `LABEL_BOARD_MISMATCH`: the label is not (or no longer) one of this board's labels.
+ */
 const RESYNC_CODES: ReadonlySet<string> = new Set([
   ErrorCode.POSITION_CONFLICT,
   ErrorCode.NOT_FOUND,
   ErrorCode.LIST_BOARD_MISMATCH,
+  ErrorCode.ASSIGNEE_NOT_MEMBER,
+  ErrorCode.LABEL_BOARD_MISMATCH,
 ]);
 
 /**
