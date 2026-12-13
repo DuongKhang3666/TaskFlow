@@ -25,6 +25,7 @@ import { boardApi } from '../boards/api';
 import { findCard, findList } from '../boards/board-cache';
 import { isDeleted } from '../boards/deleted-entities';
 import { focusAfterCardRemoval, focusCardOpener } from '../boards/focus';
+import { isCreateFailedError, waitForCreated } from '../boards/mutation-chains';
 import { CalendarIcon, PencilIcon, TagIcon, TrashIcon, UsersIcon } from '../boards/icons';
 import { TitleEditor } from '../boards/TitleEditor';
 import type { BoardOutletContext } from '../boards/types';
@@ -75,7 +76,11 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
 
   const query = useQuery({
     queryKey: queryKeys.card(cardId),
-    queryFn: ({ signal }) => boardApi.getCard(cardId, signal),
+    // A card opened right after its optimistic create (ADR-08): GET it once the server has it.
+    queryFn: async ({ signal }) => {
+      await waitForCreated([cardId]);
+      return boardApi.getCard(cardId, signal);
+    },
     enabled: valid && !isDeleted(cardId),
     // Same rule as the board: a refetch racing an optimistic mutation would flash old values.
     refetchOnWindowFocus: () =>
@@ -131,7 +136,9 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
   );
 
   const missing =
-    !valid || (card === undefined && (isMissingResource(query.error) || isDeleted(cardId)));
+    !valid ||
+    (card === undefined &&
+      (isMissingResource(query.error) || isCreateFailedError(query.error) || isDeleted(cardId)));
 
   if (missing) {
     return (
