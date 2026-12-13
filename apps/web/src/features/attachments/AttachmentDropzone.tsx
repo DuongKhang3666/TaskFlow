@@ -4,6 +4,7 @@ import { CloseIcon } from '../../components/ui/icons';
 import { translateMessage } from '../../i18n/error-messages';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
+import { acceptAttribute } from './attachment-utils';
 import { UploadIcon } from './icons';
 import type { UploadItem } from './use-attachment-uploads';
 
@@ -90,7 +91,7 @@ export function AttachmentDropzone({
           type="file"
           multiple
           hidden
-          accept={acceptedMimeTypes.join(',')}
+          accept={acceptAttribute(acceptedMimeTypes)}
           onChange={(event) => {
             onFiles(Array.from(event.target.files ?? []));
             event.target.value = ''; // allow choosing the same file again

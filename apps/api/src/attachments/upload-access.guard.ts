@@ -22,8 +22,11 @@ export class UploadAccessGuard implements CanActivate {
     }
     const req = context.switchToHttp().getRequest<AppRequest & { params: unknown }>();
     const params = cardIdParamSchema.safeParse(req.params);
-    if (!params.success || !req.user) {
-      throw AppError.notFound();
+    if (!params.success) {
+      throw params.error;
+    }
+    if (!req.user) {
+      throw AppError.unauthorized();
     }
     const access = await this.access.forCard(req.user.id, params.data.cardId);
     this.access.assert(access, 'attachment:write');

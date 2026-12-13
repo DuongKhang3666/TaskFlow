@@ -159,7 +159,7 @@ export class AttachmentsService {
       file,
     });
     if (this.cloudinary.enabled) {
-      await this.destroyQuietly(file.publicId, file.resourceType);
+      void this.destroyQuietly(file.publicId, file.resourceType);
     }
   }
 

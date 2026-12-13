@@ -24,7 +24,7 @@ export function AttachmentList({ attachments, canDelete, onDelete }: AttachmentL
             className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-2"
           >
             <a
-              href={attachment.url}
+              href={downloadUrl(attachment)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('attachment.open', { name: attachment.fileName })}
