@@ -5,9 +5,9 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppConfig } from '../config/app-config';
 import { DOMAIN_EVENTS, type DomainEventPayloads } from '../events/domain-events';
+import { DomainEvents } from '../events/domain-events.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** One card claimed by the UPDATE ... RETURNING of `runOnce`, joined with its board. */
@@ -43,7 +43,7 @@ export class DueSoonScheduler implements OnApplicationBootstrap, OnModuleDestroy
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly emitter: EventEmitter2,
+    private readonly events: DomainEvents,
     private readonly config: AppConfig,
   ) {}
 
@@ -117,7 +117,7 @@ export class DueSoonScheduler implements OnApplicationBootstrap, OnModuleDestroy
 
   /** `emitAsync` so `runOnce` resolves after the (async, promisified) listeners finished. */
   private emitDueSoon(payload: DomainEventPayloads['card.due_soon']): Promise<unknown[]> {
-    return this.emitter.emitAsync(DOMAIN_EVENTS.CARD_DUE_SOON, payload);
+    return this.events.emitAsync(DOMAIN_EVENTS.CARD_DUE_SOON, payload);
   }
 }
 

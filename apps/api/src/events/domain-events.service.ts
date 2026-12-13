@@ -31,4 +31,12 @@ export class DomainEvents {
   emit<K extends DomainEventName>(name: K, payload: DomainEventPayloads[K]): void {
     this.emitter.emit(name, payload);
   }
+
+  /** Like `emit`, but resolves once every (promisified) listener finished. For schedulers and tests. */
+  emitAsync<K extends DomainEventName>(
+    name: K,
+    payload: DomainEventPayloads[K],
+  ): Promise<unknown[]> {
+    return this.emitter.emitAsync(name, payload);
+  }
 }

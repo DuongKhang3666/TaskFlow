@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { EventEmitter2 } from '@nestjs/event-emitter';
+import type { DomainEvents } from '../events/domain-events.service';
 import type { AppConfig } from '../config/app-config';
 import type { PrismaService } from '../prisma/prisma.service';
 import { DueSoonScheduler, toDueSoonEvent } from './due-soon.scheduler';
@@ -31,7 +31,7 @@ function setup(env: { DUE_SOON_CHECK_INTERVAL_MS?: number; DUE_SOON_WINDOW_HOURS
   };
   const scheduler = new DueSoonScheduler(
     prisma as unknown as PrismaService,
-    emitter as unknown as EventEmitter2,
+    emitter as unknown as DomainEvents,
     config as unknown as AppConfig,
   );
   return { prisma, emitter, scheduler };
