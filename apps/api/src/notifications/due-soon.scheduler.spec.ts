@@ -47,6 +47,8 @@ function sqlOf(prisma: { $queryRaw: jest.Mock }): { text: string; values: unknow
 }
 
 describe('DueSoonScheduler.runOnce', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('claims rows atomically with one UPDATE ... RETURNING bounded by the window', async () => {
     const { prisma, scheduler } = setup({ DUE_SOON_WINDOW_HOURS: 12 });
 
