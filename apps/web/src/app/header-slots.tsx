@@ -1,3 +1,5 @@
+import { NotificationBell } from '../features/notifications/NotificationBell';
+
 /**
  * Mount points in the app header. They render nothing yet; frontend-board fills them in
  * (additive edits only: import your component and return it):
@@ -9,5 +11,5 @@ export function HeaderStatusSlot() {
 }
 
 export function HeaderActionsSlot() {
-  return null;
+  return <NotificationBell />;
 }
