@@ -27,7 +27,7 @@
 | 2         | 2.3 Comments (backend + frontend)                                                | backend-core, frontend-board               | done                          |
 | 2         | 2.4 Notifications (backend + frontend)                                           | realtime-notifications, frontend-board     | done                          |
 | 2         | 2.5 Attachments                                                                  | files-devops                               | done                          |
-| 2         | 2.6 Lọc board + search (API done, UI todo)                                       | backend-core, frontend-board               | in progress                   |
+| 2         | 2.6 Lọc board + search                                                           | backend-core, frontend-board               | done                          |
 | 2         | 2.7 Transfer ownership                                                           | backend-core, frontend-shell               | done                          |
 | 2         | 2.8 Integration test GĐ2                                                         | qa-docs                                    | done                          |
 | 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | done                          |
@@ -36,6 +36,17 @@
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-14 — Round F: Giai đoạn 2 xong (`v0.2`) (Lead)
+
+Merge `frontend-board/2.6-filters-search`; Lead `83fb30c` thêm tab "Tìm kiếm" vào điều hướng workspace. Gate xanh, e2e 750/750; CI + CD của bản Round E (`5843495`) xanh, deploy-rehearsal chạy lại được sau khi sửa `multer`.
+
+- **2.6 web (frontend-board):** thanh lọc board (từ khoá, nhãn, người được giao gồm Tôi/Chưa gán, hạn overdue/next24h/next7d/none, hoàn thành; state trên URL; "x/y card"; đang lọc thì tắt kéo card, kéo list vẫn được). Trang `/w/:workspaceId/search` (debounce, ≥ 2 ký tự, lọc theo board/người/nhãn/hạn/hoàn thành, kết quả kèm board · list, 20/trang, mở modal card). Kèm 3 follow-up review (refetch chỉ thread comment, panel chuông đóng khi mất focus, tab Chưa đọc ẩn mục đã đọc).
+- **Kiểm thử thật (Lead):**
+  - Upload Cloudinary thật qua API: ảnh (`image`) tải được từ CDN, file text (`raw`), xoá file và xoá workspace dọn asset.
+  - Trình duyệt (user A) + API (user B, 2 tài khoản test tạm, đã xoá): B comment, giao card cho A, tạo + gắn nhãn, upload ảnh, chuyển card sang list khác → A thấy tất cả ngay không reload; chuông 2 thông báo đúng câu tiếng Việt. Không có lỗi console (trừ 401 lúc chưa đăng nhập).
+- **Follow-up (không chặn):** pin card mới tạo khi URL có id lạ (so sánh filter theo key ổn định); lỗi "Xem thêm" ở trang tìm kiếm cần hiển thị; xoá `PlaceholderPage` + key i18n thừa; web chưa có test runner (đề xuất Vitest ở GĐ3); contract `commentCount`/`attachmentCount` tuyệt đối; pg_trgm cho search (WP 3.5). Đăng nhập Google thật vẫn chờ chủ dự án thử.
+- **Contract:** không đổi.
 
 ### 2026-12-14 — Round E (GĐ2) xong: WP 2.3/2.4 web, 2.6 API, 2.8 e2e (Lead)
 
