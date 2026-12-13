@@ -141,6 +141,8 @@ export interface CardItemProps {
   listId: string;
   lookups: BoardLookups;
   canWrite: boolean;
+  /** `canWrite` and no board filter active (dragging is off while filtering, US-SEARCH-01 AC3). */
+  canDrag: boolean;
   canDelete: boolean;
   actions: BoardActions;
 }
@@ -157,6 +159,7 @@ export const CardItem = memo(function CardItem({
   listId,
   lookups,
   canWrite,
+  canDrag,
   canDelete,
   actions,
 }: CardItemProps) {
@@ -175,7 +178,7 @@ export const CardItem = memo(function CardItem({
   } = useSortable({
     id: card.id,
     data,
-    disabled: { draggable: !canWrite || editing, droppable: false },
+    disabled: { draggable: !canDrag || editing, droppable: false },
   });
 
   const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
@@ -201,7 +204,7 @@ export const CardItem = memo(function CardItem({
         onClick={onClick}
         className={cn(
           'group relative rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm hover:border-slate-300',
-          canWrite && !editing ? 'cursor-grab touch-manipulation' : !editing && 'cursor-pointer',
+          canDrag && !editing ? 'cursor-grab touch-manipulation' : !editing && 'cursor-pointer',
           isDragging && 'opacity-40',
         )}
       >
@@ -221,19 +224,21 @@ export const CardItem = memo(function CardItem({
             {canWrite ? (
               <div className="absolute top-1 right-1 flex gap-0.5 rounded-md bg-white/95 opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                 {/* Keyboard handle (Space/Enter): its keydown bubbles to the card listeners. */}
-                <button
-                  ref={setActivatorNodeRef}
-                  type="button"
-                  data-card-handle=""
-                  data-card-action=""
-                  {...attributes}
-                  aria-roledescription={t('board.dnd.cardRole')}
-                  aria-label={t('card.dragHandle', { title: card.title })}
-                  title={t('card.dragHandle', { title: card.title })}
-                  className={cn(ACTION_BUTTON, 'cursor-grab')}
-                >
-                  <GripIcon />
-                </button>
+                {canDrag ? (
+                  <button
+                    ref={setActivatorNodeRef}
+                    type="button"
+                    data-card-handle=""
+                    data-card-action=""
+                    {...attributes}
+                    aria-roledescription={t('board.dnd.cardRole')}
+                    aria-label={t('card.dragHandle', { title: card.title })}
+                    title={t('card.dragHandle', { title: card.title })}
+                    className={cn(ACTION_BUTTON, 'cursor-grab')}
+                  >
+                    <GripIcon />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   data-card-action=""

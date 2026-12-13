@@ -15,7 +15,7 @@ import { cn } from '../../lib/cn';
 import type { BoardJoinState } from '../realtime/board-rooms';
 import { ConnectionIndicator } from '../realtime/ConnectionIndicator';
 import { BOARD_COLOR_CLASSES } from './colors';
-import { ArrowLeftIcon, DotsIcon } from './icons';
+import { ArrowLeftIcon, DotsIcon, SearchIcon } from './icons';
 import { EditableTitle } from './TitleEditor';
 import type { BoardPermissions } from './types';
 
@@ -139,6 +139,14 @@ export function BoardHeader({
         />
       </div>
       <ConnectionIndicator joinState={joinState} />
+      <Link
+        to={`/w/${board.workspaceId}/search`}
+        aria-label={t('search.openFromBoard')}
+        title={t('search.openFromBoard')}
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600"
+      >
+        <SearchIcon />
+      </Link>
       {items.length > 0 ? (
         <Dropdown
           label={t('board.menu')}

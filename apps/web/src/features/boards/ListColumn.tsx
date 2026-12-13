@@ -24,20 +24,36 @@ import type { BoardActions, BoardLookups, BoardPermissions } from './types';
 
 export interface ListColumnProps {
   list: ListDto;
-  /** Cards in display order (drag preview applied). */
+  /** Cards in display order (drag preview applied; only the matching ones while filtering). */
   cards: readonly CardSummaryDto[];
+  /** All cards of the list, filter or not (count, delete confirmation). */
+  totalCards: number;
+  /** Cards can be dragged (card:write and no board filter active, US-SEARCH-01 AC3). */
+  canDragCards: boolean;
   lookups: BoardLookups;
   permissions: BoardPermissions;
   actions: BoardActions;
 }
 
 const CARD_COUNT_KEYS = { one: 'list.cardCountOne', other: 'list.cardCountOther' } as const;
+const FILTERED_COUNT_KEYS = {
+  one: 'list.cardCountFilteredOne',
+  other: 'list.cardCountFilteredOther',
+} as const;
 const DELETE_MESSAGE_KEYS = {
   one: 'list.deleteMessageOne',
   other: 'list.deleteMessageOther',
 } as const;
 
-function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColumnProps) {
+function ListColumnImpl({
+  list,
+  cards,
+  totalCards,
+  canDragCards,
+  lookups,
+  permissions,
+  actions,
+}: ListColumnProps) {
   const t = useT();
   const pluralKey = usePluralKey();
   const [confirming, setConfirming] = useState(false);
@@ -98,7 +114,12 @@ function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColu
             className="text-sm font-semibold text-slate-900"
           />
           <p className="px-1 text-xs text-slate-600">
-            {t(pluralKey(cards.length, CARD_COUNT_KEYS), { count: cards.length })}
+            {cards.length === totalCards
+              ? t(pluralKey(totalCards, CARD_COUNT_KEYS), { count: totalCards })
+              : t(pluralKey(totalCards, FILTERED_COUNT_KEYS), {
+                  count: cards.length,
+                  total: totalCards,
+                })}
           </p>
         </div>
         {permissions.canDeleteList ? (
@@ -129,6 +150,7 @@ function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColu
               listId={list.id}
               lookups={lookups}
               canWrite={permissions.canWriteCard}
+              canDrag={canDragCards}
               canDelete={canWithOwnership(
                 permissions.role,
                 'card:delete',
@@ -154,9 +176,9 @@ function ListColumnImpl({ list, cards, lookups, permissions, actions }: ListColu
         }}
         title={t('list.deleteTitle', { title: list.title })}
         message={
-          cards.length === 0
+          totalCards === 0
             ? t('list.deleteMessageEmpty')
-            : t(pluralKey(cards.length, DELETE_MESSAGE_KEYS), { count: cards.length })
+            : t(pluralKey(totalCards, DELETE_MESSAGE_KEYS), { count: totalCards })
         }
         confirmLabel={t('list.deleteConfirm')}
       />
@@ -173,6 +195,8 @@ export const ListColumn = memo(
   (previous, next) =>
     previous.list === next.list &&
     sameItems(previous.cards, next.cards) &&
+    previous.totalCards === next.totalCards &&
+    previous.canDragCards === next.canDragCards &&
     previous.lookups === next.lookups &&
     previous.permissions === next.permissions &&
     previous.actions === next.actions,

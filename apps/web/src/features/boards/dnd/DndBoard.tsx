@@ -8,7 +8,7 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
-import type { BoardDetailDto } from '@taskflow/shared';
+import type { BoardDetailDto, CardSummaryDto } from '@taskflow/shared';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../../i18n/I18nProvider';
 import { CardDragPreview } from '../../cards/CardItem';
@@ -52,6 +52,11 @@ export interface DndBoardProps {
   actions: BoardActions;
   moveCard: (cardId: string, listId: string, afterCardId: string | null) => void;
   moveList: (listId: string, afterListId: string | null) => void;
+  /**
+   * Board filter active: the matching cards per list. Cards cannot be dragged then (the hidden
+   * neighbours would make `afterCardId` wrong, US-SEARCH-01 AC3); lists still can.
+   */
+  visibleCards: Readonly<Record<string, CardSummaryDto[]>> | null;
   /** Rendered after the last list (the "add a list" form). */
   trailing?: ReactNode;
 }
@@ -71,6 +76,7 @@ export function DndBoard({
   actions,
   moveCard,
   moveList,
+  visibleCards,
   trailing,
 }: DndBoardProps) {
   const t = useT();
@@ -109,9 +115,12 @@ export function DndBoard({
     [previewOn, drag.listOrder, view.lists],
   );
   const cardsByList = useMemo(
-    () => (previewOn && drag.cardOrder ? applyCardOrder(view, drag.cardOrder) : view.cardsByList),
-    [previewOn, drag.cardOrder, view],
+    () =>
+      visibleCards ??
+      (previewOn && drag.cardOrder ? applyCardOrder(view, drag.cardOrder) : view.cardsByList),
+    [visibleCards, previewOn, drag.cardOrder, view],
   );
+  const canDragCards = permissions.canWriteCard && visibleCards === null;
   const listIds = useMemo(() => lists.map((list) => list.id), [lists]);
 
   const accessibility = useMemo(() => {
@@ -131,6 +140,9 @@ export function DndBoard({
       return;
     }
     if (info.type === 'card') {
+      if (visibleCards !== null) {
+        return; // filtered: card handles are disabled, this is only a safety net
+      }
       const cardOrder = idsByList(view);
       setDrag({
         ...IDLE,
@@ -247,6 +259,12 @@ export function DndBoard({
             key={list.id}
             list={list}
             cards={cardsByList[list.id] ?? []}
+            totalCards={
+              visibleCards
+                ? (view.cardsByList[list.id]?.length ?? 0)
+                : (cardsByList[list.id]?.length ?? 0)
+            }
+            canDragCards={canDragCards}
             lookups={lookups}
             permissions={permissions}
             actions={actions}
