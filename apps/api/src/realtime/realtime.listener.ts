@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { type Role, SOCKET_EVENTS } from '@taskflow/shared';
+import { type CardSummaryDto, type Role, SOCKET_EVENTS } from '@taskflow/shared';
 import {
   type BaseDomainEvent,
   DOMAIN_EVENTS,
@@ -159,7 +159,140 @@ export class RealtimeListener {
     });
   }
 
+  /** Assignee / label links change the card summary: clients replace the card (spec 9.4). */
+  @OnEvent(DOMAIN_EVENTS.CARD_ASSIGNEE_ADDED, LISTENER)
+  onCardAssigneeAdded(event: DomainEventPayloads['card.assignee_added']): void {
+    this.cardSummaryChanged(DOMAIN_EVENTS.CARD_ASSIGNEE_ADDED, event);
+  }
+
+  @OnEvent(DOMAIN_EVENTS.CARD_ASSIGNEE_REMOVED, LISTENER)
+  onCardAssigneeRemoved(event: DomainEventPayloads['card.assignee_removed']): void {
+    this.cardSummaryChanged(DOMAIN_EVENTS.CARD_ASSIGNEE_REMOVED, event);
+  }
+
+  @OnEvent(DOMAIN_EVENTS.CARD_LABEL_ADDED, LISTENER)
+  onCardLabelAdded(event: DomainEventPayloads['card.label_added']): void {
+    this.cardSummaryChanged(DOMAIN_EVENTS.CARD_LABEL_ADDED, event);
+  }
+
+  @OnEvent(DOMAIN_EVENTS.CARD_LABEL_REMOVED, LISTENER)
+  onCardLabelRemoved(event: DomainEventPayloads['card.label_removed']): void {
+    this.cardSummaryChanged(DOMAIN_EVENTS.CARD_LABEL_REMOVED, event);
+  }
+
+  @OnEvent(DOMAIN_EVENTS.LABEL_CREATED, LISTENER)
+  onLabelCreated(event: DomainEventPayloads['label.created']): void {
+    this.run(DOMAIN_EVENTS.LABEL_CREATED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.LABEL_CREATED,
+        toEnvelope(event, { label: event.label }, boardId),
+      );
+    });
+  }
+
+  @OnEvent(DOMAIN_EVENTS.LABEL_UPDATED, LISTENER)
+  onLabelUpdated(event: DomainEventPayloads['label.updated']): void {
+    this.run(DOMAIN_EVENTS.LABEL_UPDATED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.LABEL_UPDATED,
+        toEnvelope(event, { label: event.label }, boardId),
+      );
+    });
+  }
+
+  /** Clients drop the label from every card's `labelIds` (US-CARD-04 AC3). */
+  @OnEvent(DOMAIN_EVENTS.LABEL_DELETED, LISTENER)
+  onLabelDeleted(event: DomainEventPayloads['label.deleted']): void {
+    this.run(DOMAIN_EVENTS.LABEL_DELETED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.LABEL_DELETED,
+        toEnvelope(event, { labelId: event.label.id }, boardId),
+      );
+    });
+  }
+
+  /** Only the CommentDto is sent: the card/board snapshots are for NotificationsListener. */
+  @OnEvent(DOMAIN_EVENTS.COMMENT_CREATED, LISTENER)
+  onCommentCreated(event: DomainEventPayloads['comment.created']): void {
+    this.run(DOMAIN_EVENTS.COMMENT_CREATED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.COMMENT_CREATED,
+        toEnvelope(event, { comment: event.comment }, boardId),
+      );
+    });
+  }
+
+  @OnEvent(DOMAIN_EVENTS.COMMENT_UPDATED, LISTENER)
+  onCommentUpdated(event: DomainEventPayloads['comment.updated']): void {
+    this.run(DOMAIN_EVENTS.COMMENT_UPDATED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.COMMENT_UPDATED,
+        toEnvelope(event, { comment: event.comment }, boardId),
+      );
+    });
+  }
+
+  @OnEvent(DOMAIN_EVENTS.COMMENT_DELETED, LISTENER)
+  onCommentDeleted(event: DomainEventPayloads['comment.deleted']): void {
+    this.run(DOMAIN_EVENTS.COMMENT_DELETED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.COMMENT_DELETED,
+        toEnvelope(event, { commentId: event.commentId, cardId: event.cardId }, boardId),
+      );
+    });
+  }
+
+  /** Only the AttachmentDto is sent (no Cloudinary public id). */
+  @OnEvent(DOMAIN_EVENTS.ATTACHMENT_CREATED, LISTENER)
+  onAttachmentCreated(event: DomainEventPayloads['attachment.created']): void {
+    this.run(DOMAIN_EVENTS.ATTACHMENT_CREATED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.ATTACHMENT_CREATED,
+        toEnvelope(event, { attachment: event.attachment }, boardId),
+      );
+    });
+  }
+
+  /** `file` (Cloudinary public id) stays server-side; it is only for the cleanup listener. */
+  @OnEvent(DOMAIN_EVENTS.ATTACHMENT_DELETED, LISTENER)
+  onAttachmentDeleted(event: DomainEventPayloads['attachment.deleted']): void {
+    this.run(DOMAIN_EVENTS.ATTACHMENT_DELETED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.ATTACHMENT_DELETED,
+        toEnvelope(event, { attachmentId: event.attachmentId, cardId: event.cardId }, boardId),
+      );
+    });
+  }
+
   // ---- user rooms ----------------------------------------------------------------------------
+
+  /** Every tab of the recipient (spec 5.7). Envelope `boardId` is null like other user events. */
+  @OnEvent(DOMAIN_EVENTS.NOTIFICATION_CREATED, LISTENER)
+  onNotificationCreated(event: DomainEventPayloads['notification.created']): void {
+    this.run(DOMAIN_EVENTS.NOTIFICATION_CREATED, event, () => {
+      this.broadcaster.toUser(
+        event.recipientId,
+        SOCKET_EVENTS.NOTIFICATION_CREATED,
+        toEnvelope(event, { notification: event.notification }, null),
+      );
+    });
+  }
 
   @OnEvent(DOMAIN_EVENTS.WORKSPACE_MEMBER_ADDED, LISTENER)
   onMemberAdded(event: DomainEventPayloads['workspace.member_added']): void {
@@ -216,6 +349,20 @@ export class RealtimeListener {
   }
 
   // ---- helpers -------------------------------------------------------------------------------
+
+  private cardSummaryChanged(
+    name: DomainEventName,
+    event: BaseDomainEvent & { card: CardSummaryDto },
+  ): void {
+    this.run(name, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.CARD_UPDATED,
+        toEnvelope(event, { card: event.card }, boardId),
+      );
+    });
+  }
 
   private membershipChanged(event: BaseDomainEvent, userId: string, role: Role): void {
     this.broadcaster.toUser(
