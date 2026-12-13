@@ -74,7 +74,9 @@ describe('notifications (e2e)', () => {
     it('assigning a member creates exactly one CARD_ASSIGNED for them, naming the actor, card and board', async () => {
       const { fx, boardId, cardId } = await fixture();
       const bob = fx.members[0]!;
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: fx.owner.token }).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: fx.owner.token })
+        .expect(204);
 
       const page = await eventually(
         () => listOf(bob.token),
@@ -97,9 +99,14 @@ describe('notifications (e2e)', () => {
       const { fx, cardId } = await fixture();
       const bob = fx.members[0]!;
       const assign = () =>
-        t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: fx.owner.token }).expect(204);
+        t
+          .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: fx.owner.token })
+          .expect(204);
       await assign();
-      await eventually(() => countOf(bob.id), (n) => n === 1);
+      await eventually(
+        () => countOf(bob.id),
+        (n) => n === 1,
+      );
       await assign();
       await assign();
       await settle();
@@ -109,13 +116,18 @@ describe('notifications (e2e)', () => {
       await settle(100);
       expect(await countOf(bob.id)).toBe(1);
       await assign();
-      await eventually(() => countOf(bob.id), (n) => n === 2);
+      await eventually(
+        () => countOf(bob.id),
+        (n) => n === 2,
+      );
     });
 
     it('assigning yourself creates no notification', async () => {
       const { fx, cardId } = await fixture();
       const bob = fx.members[0]!;
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: bob.token }).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: bob.token })
+        .expect(204);
       await settle();
       expect(await t.prisma.notification.count()).toBe(0);
     });
@@ -123,7 +135,9 @@ describe('notifications (e2e)', () => {
     it('a failed assignment (not a member, 422) creates no notification', async () => {
       const { fx, cardId } = await fixture();
       expectError(
-        await t.put(`/cards/${cardId}/assignees/${fx.outsider.id}`, undefined, { token: fx.owner.token }),
+        await t.put(`/cards/${cardId}/assignees/${fx.outsider.id}`, undefined, {
+          token: fx.owner.token,
+        }),
         422,
         ErrorCode.ASSIGNEE_NOT_MEMBER,
       );
@@ -138,13 +152,23 @@ describe('notifications (e2e)', () => {
       const [m1, m2] = fx.members as [Actor, Actor];
       // m1 and m2 are assigned; the creator is the owner; the admin is unrelated.
       for (const m of [m1, m2]) {
-        await t.put(`/cards/${cardId}/assignees/${m.id}`, undefined, { token: fx.owner.token }).expect(204);
+        await t
+          .put(`/cards/${cardId}/assignees/${m.id}`, undefined, { token: fx.owner.token })
+          .expect(204);
       }
-      await eventually(() => t.prisma.notification.count(), (n) => n === 2);
+      await eventually(
+        () => t.prisma.notification.count(),
+        (n) => n === 2,
+      );
       await t.prisma.notification.deleteMany();
 
-      await t.post(`/cards/${cardId}/comments`, { body: 'Hello team' }, { token: m1.token }).expect(201);
-      await eventually(() => t.prisma.notification.count(), (n) => n >= 2);
+      await t
+        .post(`/cards/${cardId}/comments`, { body: 'Hello team' }, { token: m1.token })
+        .expect(201);
+      await eventually(
+        () => t.prisma.notification.count(),
+        (n) => n >= 2,
+      );
       await settle();
 
       const rows = await t.prisma.notification.findMany({ where: { type: 'COMMENT_ADDED' } });
@@ -162,18 +186,26 @@ describe('notifications (e2e)', () => {
     it('truncates the excerpt to 140 characters', async () => {
       const { fx, cardId } = await fixture();
       await t
-        .post(`/cards/${cardId}/comments`, { body: 'word '.repeat(100).trim() }, { token: fx.members[0]!.token })
+        .post(
+          `/cards/${cardId}/comments`,
+          { body: 'word '.repeat(100).trim() },
+          { token: fx.members[0]!.token },
+        )
         .expect(201);
       const [row] = await eventually(
         () => t.prisma.notification.findMany(),
         (rows) => rows.length > 0,
       );
-      expect((row!.data as { commentExcerpt: string }).commentExcerpt.length).toBeLessThanOrEqual(140);
+      expect((row!.data as { commentExcerpt: string }).commentExcerpt.length).toBeLessThanOrEqual(
+        140,
+      );
     });
 
     it('the author who is also the only recipient candidate gets nothing', async () => {
       const { fx, cardId } = await fixture();
-      await t.post(`/cards/${cardId}/comments`, { body: 'note to self' }, { token: fx.owner.token }).expect(201);
+      await t
+        .post(`/cards/${cardId}/comments`, { body: 'note to self' }, { token: fx.owner.token })
+        .expect(201);
       await settle();
       expect(await t.prisma.notification.count()).toBe(0);
     });
@@ -181,12 +213,22 @@ describe('notifications (e2e)', () => {
     it('does not notify an assignee who left the workspace meanwhile', async () => {
       const { fx, cardId } = await fixture();
       const [m1, m2] = fx.members as [Actor, Actor];
-      await t.put(`/cards/${cardId}/assignees/${m2.id}`, undefined, { token: fx.owner.token }).expect(204);
-      await eventually(() => countOf(m2.id), (n) => n === 1);
-      await t.delete(`/workspaces/${fx.workspace.id}/members/${m2.id}`, { token: fx.owner.token }).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${m2.id}`, undefined, { token: fx.owner.token })
+        .expect(204);
+      await eventually(
+        () => countOf(m2.id),
+        (n) => n === 1,
+      );
+      await t
+        .delete(`/workspaces/${fx.workspace.id}/members/${m2.id}`, { token: fx.owner.token })
+        .expect(204);
       await t.prisma.notification.deleteMany();
       await t.post(`/cards/${cardId}/comments`, { body: 'x' }, { token: m1.token }).expect(201);
-      await eventually(() => countOf(fx.owner.id), (n) => n === 1);
+      await eventually(
+        () => countOf(fx.owner.id),
+        (n) => n === 1,
+      );
       await settle();
       expect(await countOf(m2.id)).toBe(0);
     });
@@ -222,7 +264,11 @@ describe('notifications (e2e)', () => {
       const { fx } = await fixture();
       const email = uniqueEmail('later');
       await t
-        .post(`/workspaces/${fx.workspace.id}/invitations`, { email, role: 'MEMBER' }, { token: fx.owner.token })
+        .post(
+          `/workspaces/${fx.workspace.id}/invitations`,
+          { email, role: 'MEMBER' },
+          { token: fx.owner.token },
+        )
         .expect(201);
       const session = await registerAndLogin(t, { email, name: 'Later' });
       const page = await eventually(
@@ -316,7 +362,11 @@ describe('notifications (e2e)', () => {
           data: fx.members.map((m) => ({ cardId, userId: m.id })),
         });
       }
-      const counts = await Promise.all([scheduler.runOnce(), scheduler.runOnce(), scheduler.runOnce()]);
+      const counts = await Promise.all([
+        scheduler.runOnce(),
+        scheduler.runOnce(),
+        scheduler.runOnce(),
+      ]);
       expect(counts.reduce((a, b) => a + b, 0)).toBe(tree.cardIds.length);
       const rows = await t.prisma.notification.findMany({ where: { type: 'CARD_DUE_SOON' } });
       expect(rows).toHaveLength(tree.cardIds.length * fx.members.length);
@@ -326,16 +376,26 @@ describe('notifications (e2e)', () => {
     it('changing dueAt through the API re-arms the reminder (US-CARD-02 AC3)', async () => {
       const { fx, cardId } = await fixture();
       const bob = fx.members[0]!;
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: fx.owner.token }).expect(204);
       await t
-        .patch(`/cards/${cardId}`, { dueAt: new Date(Date.now() + HOUR).toISOString() }, { token: bob.token })
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: fx.owner.token })
+        .expect(204);
+      await t
+        .patch(
+          `/cards/${cardId}`,
+          { dueAt: new Date(Date.now() + HOUR).toISOString() },
+          { token: bob.token },
+        )
         .expect(200);
       expect(await scheduler.runOnce()).toBe(1);
       expect(await scheduler.runOnce()).toBe(0);
       expect(await countOf(bob.id, 'CARD_DUE_SOON')).toBe(1);
 
       await t
-        .patch(`/cards/${cardId}`, { dueAt: new Date(Date.now() + 2 * HOUR).toISOString() }, { token: bob.token })
+        .patch(
+          `/cards/${cardId}`,
+          { dueAt: new Date(Date.now() + 2 * HOUR).toISOString() },
+          { token: bob.token },
+        )
         .expect(200);
       expect(await scheduler.runOnce()).toBe(1);
       expect(await countOf(bob.id, 'CARD_DUE_SOON')).toBe(2);
@@ -347,8 +407,16 @@ describe('notifications (e2e)', () => {
       await t.prisma.cardAssignee.createMany({
         data: [m1, m2].map((m) => ({ cardId, userId: m.id })),
       });
-      await t.patch(`/cards/${cardId}`, { dueAt: new Date(Date.now() + HOUR).toISOString() }, { token: m1.token }).expect(200);
-      await t.delete(`/workspaces/${fx.workspace.id}/members/${m2.id}`, { token: fx.owner.token }).expect(204);
+      await t
+        .patch(
+          `/cards/${cardId}`,
+          { dueAt: new Date(Date.now() + HOUR).toISOString() },
+          { token: m1.token },
+        )
+        .expect(200);
+      await t
+        .delete(`/workspaces/${fx.workspace.id}/members/${m2.id}`, { token: fx.owner.token })
+        .expect(204);
       expect(await scheduler.runOnce()).toBe(1);
       expect(await countOf(m1.id, 'CARD_DUE_SOON')).toBe(1);
       expect(await countOf(m2.id)).toBe(0);
@@ -359,11 +427,18 @@ describe('notifications (e2e)', () => {
       const bob = fx.members[0]!;
       await t.prisma.cardAssignee.create({ data: { cardId, userId: bob.id } });
       await t
-        .patch(`/cards/${cardId}`, { dueAt: new Date(Date.now() + HOUR).toISOString() }, { token: bob.token })
+        .patch(
+          `/cards/${cardId}`,
+          { dueAt: new Date(Date.now() + HOUR).toISOString() },
+          { token: bob.token },
+        )
         .expect(200);
       const socket = await connectSocket(url, bob.token);
       await scheduler.runOnce();
-      const envelope = await waitForEvent<{ notification: NotificationDto }>(socket, 'notification:created');
+      const envelope = await waitForEvent<{ notification: NotificationDto }>(
+        socket,
+        'notification:created',
+      );
       expect(envelope.actorId).toBeNull();
       expect(envelope.boardId).toBeNull();
       expect(envelope.data.notification.type).toBe('CARD_DUE_SOON');
@@ -432,34 +507,54 @@ describe('notifications (e2e)', () => {
       ['limit 51', '?limit=51'],
       ['a non-boolean unreadOnly', '?unreadOnly=maybe'],
     ])('answers 400 VALIDATION_ERROR for %s', async (_label, query) => {
-      expectError(await t.get(`/notifications${query}`, { token: a.token }), 400, ErrorCode.VALIDATION_ERROR);
+      expectError(
+        await t.get(`/notifications${query}`, { token: a.token }),
+        400,
+        ErrorCode.VALIDATION_ERROR,
+      );
     });
 
     it('counts unread, marks one as read idempotently and filters with unreadOnly', async () => {
       await seed(a.id, 5);
-      expect((await t.get('/notifications/unread-count', { token: a.token }).expect(200)).body).toEqual({ count: 5 });
+      expect(
+        (await t.get('/notifications/unread-count', { token: a.token }).expect(200)).body,
+      ).toEqual({ count: 5 });
 
       const first = (await listOf(a.token)).items[0]!;
-      const read = await t.patch(`/notifications/${first.id}/read`, undefined, { token: a.token }).expect(200);
+      const read = await t
+        .patch(`/notifications/${first.id}/read`, undefined, { token: a.token })
+        .expect(200);
       expect((read.body as NotificationDto).readAt).not.toBeNull();
-      const again = await t.patch(`/notifications/${first.id}/read`, undefined, { token: a.token }).expect(200);
+      const again = await t
+        .patch(`/notifications/${first.id}/read`, undefined, { token: a.token })
+        .expect(200);
       expect((again.body as NotificationDto).readAt).toBe((read.body as NotificationDto).readAt);
 
-      expect((await t.get('/notifications/unread-count', { token: a.token })).body).toEqual({ count: 4 });
+      expect((await t.get('/notifications/unread-count', { token: a.token })).body).toEqual({
+        count: 4,
+      });
       const unread = await listOf(a.token, '?unreadOnly=true');
       expect(unread.items).toHaveLength(4);
       expect(unread.items.some((n) => n.id === first.id)).toBe(false);
       expect((await listOf(a.token)).items).toHaveLength(5);
     });
 
-    it('read-all marks only the caller\'s notifications and answers the number updated', async () => {
+    it("read-all marks only the caller's notifications and answers the number updated", async () => {
       await seed(a.id, 3);
       await seed(b.id, 2);
-      const res = await t.post('/notifications/read-all', undefined, { token: a.token }).expect(200);
+      const res = await t
+        .post('/notifications/read-all', undefined, { token: a.token })
+        .expect(200);
       expect(res.body).toEqual({ updated: 3 });
-      expect((await t.get('/notifications/unread-count', { token: a.token })).body).toEqual({ count: 0 });
-      expect((await t.get('/notifications/unread-count', { token: b.token })).body).toEqual({ count: 2 });
-      expect((await t.post('/notifications/read-all', undefined, { token: a.token })).body).toEqual({ updated: 0 });
+      expect((await t.get('/notifications/unread-count', { token: a.token })).body).toEqual({
+        count: 0,
+      });
+      expect((await t.get('/notifications/unread-count', { token: b.token })).body).toEqual({
+        count: 2,
+      });
+      expect((await t.post('/notifications/read-all', undefined, { token: a.token })).body).toEqual(
+        { updated: 0 },
+      );
     });
 
     it("answers 404 when marking another user's notification, which stays unread", async () => {
@@ -470,7 +565,9 @@ describe('notifications (e2e)', () => {
         404,
         ErrorCode.NOT_FOUND,
       );
-      expect((await t.prisma.notification.findUniqueOrThrow({ where: { id: theirs!.id } })).readAt).toBeNull();
+      expect(
+        (await t.prisma.notification.findUniqueOrThrow({ where: { id: theirs!.id } })).readAt,
+      ).toBeNull();
       expectError(
         await t.patch(`/notifications/${randomUUID()}/read`, undefined, { token: a.token }),
         404,
@@ -483,7 +580,7 @@ describe('notifications (e2e)', () => {
       );
     });
 
-    it('never lists another user\'s notifications', async () => {
+    it("never lists another user's notifications", async () => {
       await seed(b.id, 3);
       expect(await listOf(a.token)).toEqual({ items: [], nextCursor: null });
     });

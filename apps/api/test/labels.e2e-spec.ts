@@ -60,11 +60,19 @@ describe('labels (e2e)', () => {
     });
 
     it('accepts an empty name (a colour-only label) and trims the name', async () => {
-      const bare = await t.post(`/boards/${boardId}/labels`, { color: 'BLUE' }, { token: member() });
+      const bare = await t.post(
+        `/boards/${boardId}/labels`,
+        { color: 'BLUE' },
+        { token: member() },
+      );
       expect(bare.status).toBe(201);
       expect((bare.body as { name: string }).name).toBe('');
       const trimmed = await t
-        .post(`/boards/${boardId}/labels`, { name: '  Spaced  ', color: 'GREEN' }, { token: member() })
+        .post(
+          `/boards/${boardId}/labels`,
+          { name: '  Spaced  ', color: 'GREEN' },
+          { token: member() },
+        )
         .expect(201);
       expect((trimmed.body as { name: string }).name).toBe('Spaced');
     });
@@ -86,19 +94,31 @@ describe('labels (e2e)', () => {
     it('ignores a boardId smuggled in the body: the label belongs to the board of the URL', async () => {
       const other = (await apiCreateBoard(t, owner(), fx.workspace.id)).id;
       const res = await t
-        .post(`/boards/${boardId}/labels`, { name: 'x', color: 'RED', boardId: other }, { token: owner() })
+        .post(
+          `/boards/${boardId}/labels`,
+          { name: 'x', color: 'RED', boardId: other },
+          { token: owner() },
+        )
         .expect(201);
       expect((res.body as { boardId: string }).boardId).toBe(boardId);
     });
 
     it('answers 404 to a non-member and for an unknown board', async () => {
       expectError(
-        await t.post(`/boards/${boardId}/labels`, { name: 'x', color: 'RED' }, { token: fx.outsider.token }),
+        await t.post(
+          `/boards/${boardId}/labels`,
+          { name: 'x', color: 'RED' },
+          { token: fx.outsider.token },
+        ),
         404,
         ErrorCode.NOT_FOUND,
       );
       expectError(
-        await t.post(`/boards/${randomUUID()}/labels`, { name: 'x', color: 'RED' }, { token: owner() }),
+        await t.post(
+          `/boards/${randomUUID()}/labels`,
+          { name: 'x', color: 'RED' },
+          { token: owner() },
+        ),
         404,
         ErrorCode.NOT_FOUND,
       );
@@ -125,7 +145,9 @@ describe('labels (e2e)', () => {
     it('writes and emits nothing when nothing really changes', async () => {
       const label = await apiCreateLabel(t, member(), boardId, { name: 'Bug', color: 'RED' });
       events.clear();
-      await t.patch(`/labels/${label.id}`, { name: 'Bug', color: 'RED' }, { token: member() }).expect(200);
+      await t
+        .patch(`/labels/${label.id}`, { name: 'Bug', color: 'RED' }, { token: member() })
+        .expect(200);
       expect(events.names()).toEqual([]);
     });
 
@@ -153,7 +175,11 @@ describe('labels (e2e)', () => {
     it('is 403 FORBIDDEN for a MEMBER (label:delete) and keeps the label', async () => {
       const label = await apiCreateLabel(t, owner(), boardId);
       events.clear();
-      expectError(await t.delete(`/labels/${label.id}`, { token: member() }), 403, ErrorCode.FORBIDDEN);
+      expectError(
+        await t.delete(`/labels/${label.id}`, { token: member() }),
+        403,
+        ErrorCode.FORBIDDEN,
+      );
       expect(await t.prisma.label.count()).toBe(1);
       expect(events.names()).toEqual([]);
     });
@@ -163,14 +189,18 @@ describe('labels (e2e)', () => {
       ['ADMIN', admin],
     ])('lets an %s delete it; the label leaves every card', async (_role, token) => {
       const label = await apiCreateLabel(t, owner(), boardId);
-      await t.put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() }).expect(204);
+      await t
+        .put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() })
+        .expect(204);
       events.clear();
       await t.delete(`/labels/${label.id}`, { token: token() }).expect(204);
       expect(await t.prisma.cardLabel.count({ where: { cardId } })).toBe(0);
       expect(events.names()).toEqual(['label.deleted']);
-      expect((await t.get(`/cards/${cardId}`, { token: member() }).expect(200)).body).toMatchObject({
-        labelIds: [],
-      });
+      expect((await t.get(`/cards/${cardId}`, { token: member() }).expect(200)).body).toMatchObject(
+        {
+          labelIds: [],
+        },
+      );
     });
 
     it('answers 404 the second time and to outsiders', async () => {
@@ -181,7 +211,11 @@ describe('labels (e2e)', () => {
         ErrorCode.NOT_FOUND,
       );
       await t.delete(`/labels/${label.id}`, { token: owner() }).expect(204);
-      expectError(await t.delete(`/labels/${label.id}`, { token: owner() }), 404, ErrorCode.NOT_FOUND);
+      expectError(
+        await t.delete(`/labels/${label.id}`, { token: owner() }),
+        404,
+        ErrorCode.NOT_FOUND,
+      );
     });
 
     it('deleting a board removes its labels', async () => {

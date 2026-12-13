@@ -66,7 +66,9 @@ describe('attachments (e2e)', () => {
     onCard = cardId,
   ): Test {
     const content =
-      typeof file.bytes === 'number' ? Buffer.alloc(file.bytes, 1) : (file.bytes ?? Buffer.from('data'));
+      typeof file.bytes === 'number'
+        ? Buffer.alloc(file.bytes, 1)
+        : (file.bytes ?? Buffer.from('data'));
     return request(t.server)
       .post(`/api/v1/cards/${onCard}/attachments`)
       .set('Authorization', `Bearer ${token}`)
@@ -146,11 +148,14 @@ describe('attachments (e2e)', () => {
       ['html', 'page.html', 'text/html'],
       ['svg (script carrier)', 'logo.svg', 'image/svg+xml'],
       ['a disallowed extension with an allowed MIME', 'photo.exe', 'image/png'],
-    ])('answers 415 UNSUPPORTED_FILE_TYPE for %s and uploads nothing', async (_label, name, type) => {
-      expectError(await upload(owner(), { name, type }), 415, ErrorCode.UNSUPPORTED_FILE_TYPE);
-      expect(cloud.uploads).toEqual([]);
-      expect(await t.prisma.attachment.count()).toBe(0);
-    });
+    ])(
+      'answers 415 UNSUPPORTED_FILE_TYPE for %s and uploads nothing',
+      async (_label, name, type) => {
+        expectError(await upload(owner(), { name, type }), 415, ErrorCode.UNSUPPORTED_FILE_TYPE);
+        expect(cloud.uploads).toEqual([]);
+        expect(await t.prisma.attachment.count()).toBe(0);
+      },
+    );
 
     it('answers 400 BAD_REQUEST when the file field is missing or the file is empty', async () => {
       const noFile = await request(t.server)
@@ -231,7 +236,11 @@ describe('attachments (e2e)', () => {
 
     it("answers 403 FORBIDDEN to a MEMBER deleting somebody else's file and keeps it", async () => {
       const dto = await uploaded(owner());
-      expectError(await t.delete(`/attachments/${dto.id}`, { token: member() }), 403, ErrorCode.FORBIDDEN);
+      expectError(
+        await t.delete(`/attachments/${dto.id}`, { token: member() }),
+        403,
+        ErrorCode.FORBIDDEN,
+      );
       expectError(
         await t.delete(`/attachments/${dto.id}`, { token: otherMember() }),
         403,
@@ -258,9 +267,17 @@ describe('attachments (e2e)', () => {
         404,
         ErrorCode.NOT_FOUND,
       );
-      expectError(await t.delete(`/attachments/${randomUUID()}`, { token: owner() }), 404, ErrorCode.NOT_FOUND);
+      expectError(
+        await t.delete(`/attachments/${randomUUID()}`, { token: owner() }),
+        404,
+        ErrorCode.NOT_FOUND,
+      );
       await t.delete(`/attachments/${dto.id}`, { token: member() }).expect(204);
-      expectError(await t.delete(`/attachments/${dto.id}`, { token: member() }), 404, ErrorCode.NOT_FOUND);
+      expectError(
+        await t.delete(`/attachments/${dto.id}`, { token: member() }),
+        404,
+        ErrorCode.NOT_FOUND,
+      );
       expectError(
         await t.delete('/attachments/not-a-uuid', { token: member() }),
         400,

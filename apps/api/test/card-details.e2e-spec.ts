@@ -58,7 +58,9 @@ describe('card details (e2e)', () => {
   describe('description, due date and completed (PATCH /cards/:cardId)', () => {
     it('stores the description verbatim (no HTML interpretation) and flags hasDescription', async () => {
       const text = '<b>bold</b> & "quotes"\nsecond line';
-      const res = await t.patch(`/cards/${cardId}`, { description: text }, { token: member() }).expect(200);
+      const res = await t
+        .patch(`/cards/${cardId}`, { description: text }, { token: member() })
+        .expect(200);
       expect(res.body).toMatchObject({ hasDescription: true });
       expect((await detail()).description).toBe(text);
       const events1 = events.payloads('card.updated') as { changes?: unknown }[];
@@ -67,13 +69,17 @@ describe('card details (e2e)', () => {
 
     it('clears the description with null', async () => {
       await t.patch(`/cards/${cardId}`, { description: 'x' }, { token: member() }).expect(200);
-      const res = await t.patch(`/cards/${cardId}`, { description: null }, { token: member() }).expect(200);
+      const res = await t
+        .patch(`/cards/${cardId}`, { description: null }, { token: member() })
+        .expect(200);
       expect(res.body).toMatchObject({ hasDescription: false });
       expect((await detail()).description).toBeNull();
     });
 
     it('accepts 10 000 characters and refuses 10 001 with 400', async () => {
-      await t.patch(`/cards/${cardId}`, { description: 'x'.repeat(10_000) }, { token: member() }).expect(200);
+      await t
+        .patch(`/cards/${cardId}`, { description: 'x'.repeat(10_000) }, { token: member() })
+        .expect(200);
       events.clear();
       expectError(
         await t.patch(`/cards/${cardId}`, { description: 'x'.repeat(10_001) }, { token: member() }),
@@ -85,13 +91,20 @@ describe('card details (e2e)', () => {
 
     it('sets dueAt and completed together; completed does not touch dueReminderSentAt', async () => {
       await t
-        .patch(`/cards/${cardId}`, { dueAt: '2030-01-02T03:04:05Z', completed: true }, { token: member() })
+        .patch(
+          `/cards/${cardId}`,
+          { dueAt: '2030-01-02T03:04:05Z', completed: true },
+          { token: member() },
+        )
         .expect(200);
       let row = await t.prisma.card.findUniqueOrThrow({ where: { id: cardId } });
       expect(row.dueAt?.toISOString()).toBe('2030-01-02T03:04:05.000Z');
       expect(row.completedAt).not.toBeNull();
 
-      await t.prisma.card.update({ where: { id: cardId }, data: { dueReminderSentAt: new Date() } });
+      await t.prisma.card.update({
+        where: { id: cardId },
+        data: { dueReminderSentAt: new Date() },
+      });
       await t.patch(`/cards/${cardId}`, { completed: false }, { token: member() }).expect(200);
       row = await t.prisma.card.findUniqueOrThrow({ where: { id: cardId } });
       expect(row.completedAt).toBeNull();
@@ -99,17 +112,29 @@ describe('card details (e2e)', () => {
     });
 
     it('re-arms the due-soon reminder when dueAt changes (dueReminderSentAt reset to null)', async () => {
-      await t.patch(`/cards/${cardId}`, { dueAt: '2030-01-02T00:00:00Z' }, { token: member() }).expect(200);
-      await t.prisma.card.update({ where: { id: cardId }, data: { dueReminderSentAt: new Date() } });
-      await t.patch(`/cards/${cardId}`, { dueAt: '2030-01-03T00:00:00Z' }, { token: member() }).expect(200);
+      await t
+        .patch(`/cards/${cardId}`, { dueAt: '2030-01-02T00:00:00Z' }, { token: member() })
+        .expect(200);
+      await t.prisma.card.update({
+        where: { id: cardId },
+        data: { dueReminderSentAt: new Date() },
+      });
+      await t
+        .patch(`/cards/${cardId}`, { dueAt: '2030-01-03T00:00:00Z' }, { token: member() })
+        .expect(200);
       expect(
         (await t.prisma.card.findUniqueOrThrow({ where: { id: cardId } })).dueReminderSentAt,
       ).toBeNull();
     });
 
     it('clearing dueAt with null also clears the reminder marker', async () => {
-      await t.patch(`/cards/${cardId}`, { dueAt: '2030-01-02T00:00:00Z' }, { token: member() }).expect(200);
-      await t.prisma.card.update({ where: { id: cardId }, data: { dueReminderSentAt: new Date() } });
+      await t
+        .patch(`/cards/${cardId}`, { dueAt: '2030-01-02T00:00:00Z' }, { token: member() })
+        .expect(200);
+      await t.prisma.card.update({
+        where: { id: cardId },
+        data: { dueReminderSentAt: new Date() },
+      });
       await t.patch(`/cards/${cardId}`, { dueAt: null }, { token: member() }).expect(200);
       const row = await t.prisma.card.findUniqueOrThrow({ where: { id: cardId } });
       expect(row.dueAt).toBeNull();
@@ -140,8 +165,12 @@ describe('card details (e2e)', () => {
   describe('assignees (PUT/DELETE /cards/:cardId/assignees/:userId)', () => {
     it('assigns a member, shows them in the card, and is idempotent (one event)', async () => {
       const bob = fx.members[0]!;
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: member() }).expect(204);
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: member() }).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: member() })
+        .expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: member() })
+        .expect(204);
       expect((await detail()).assigneeIds).toEqual([bob.id]);
       expect(await t.prisma.cardAssignee.count({ where: { cardId } })).toBe(1);
       expect(events.names()).toEqual(['card.assignee_added']);
@@ -149,7 +178,9 @@ describe('card details (e2e)', () => {
 
     it('carries the assignee, card and board snapshot in the event', async () => {
       const bob = fx.members[0]!;
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() }).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() })
+        .expect(204);
       const [payload] = events.payloads('card.assignee_added') as {
         actorId: string;
         assignee: { id: string; name: string };
@@ -180,7 +211,9 @@ describe('card details (e2e)', () => {
     it('answers 422 for a user who was removed from the workspace', async () => {
       const gone = await createActor(t);
       await addMember(t.prisma, fx.workspace.id, gone.id, 'MEMBER');
-      await t.delete(`/workspaces/${fx.workspace.id}/members/${gone.id}`, { token: owner() }).expect(204);
+      await t
+        .delete(`/workspaces/${fx.workspace.id}/members/${gone.id}`, { token: owner() })
+        .expect(204);
       expectError(
         await t.put(`/cards/${cardId}/assignees/${gone.id}`, undefined, { token: owner() }),
         422,
@@ -191,7 +224,9 @@ describe('card details (e2e)', () => {
     it('answers 404 to a non-member caller and for an unknown card', async () => {
       const bob = fx.members[0]!;
       expectError(
-        await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: fx.outsider.token }),
+        await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, {
+          token: fx.outsider.token,
+        }),
         404,
         ErrorCode.NOT_FOUND,
       );
@@ -212,7 +247,9 @@ describe('card details (e2e)', () => {
 
     it('unassigns, idempotently (second DELETE is 204 without an event)', async () => {
       const bob = fx.members[0]!;
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() }).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() })
+        .expect(204);
       await eventually(
         () => t.prisma.notification.count(),
         (count) => count === 1,
@@ -236,8 +273,12 @@ describe('card details (e2e)', () => {
     it('attaches a label, idempotently, and shows it in the card detail', async () => {
       const label = await apiCreateLabel(t, owner(), boardId);
       events.clear();
-      await t.put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() }).expect(204);
-      await t.put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() }).expect(204);
+      await t
+        .put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() })
+        .expect(204);
+      await t
+        .put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() })
+        .expect(204);
       expect((await detail()).labelIds).toEqual([label.id]);
       expect(events.names()).toEqual(['card.label_added']);
     });
@@ -273,7 +314,9 @@ describe('card details (e2e)', () => {
 
     it('detaches idempotently and leaves the label itself alone', async () => {
       const label = await apiCreateLabel(t, owner(), boardId);
-      await t.put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() }).expect(204);
+      await t
+        .put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: member() })
+        .expect(204);
       events.clear();
       await t.delete(`/cards/${cardId}/labels/${label.id}`, { token: member() }).expect(204);
       await t.delete(`/cards/${cardId}/labels/${label.id}`, { token: member() }).expect(204);

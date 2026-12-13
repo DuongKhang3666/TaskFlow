@@ -1,10 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  type CommentDto,
-  commentDtoSchema,
-  ErrorCode,
-  type Paginated,
-} from '@taskflow/shared';
+import { type CommentDto, commentDtoSchema, ErrorCode, type Paginated } from '@taskflow/shared';
 import {
   apiCreateBoard,
   apiCreateCard,
@@ -249,7 +244,7 @@ describe('comments (e2e)', () => {
       ['an ADMIN', admin],
       ['the OWNER', owner],
       ['another MEMBER', otherMember],
-    ])('answers 403 FORBIDDEN when %s edits somebody else\'s comment', async (_who, token) => {
+    ])("answers 403 FORBIDDEN when %s edits somebody else's comment", async (_who, token) => {
       const created = await comment(member(), 'mine');
       events.clear();
       expectError(
@@ -257,7 +252,9 @@ describe('comments (e2e)', () => {
         403,
         ErrorCode.FORBIDDEN,
       );
-      expect((await t.prisma.comment.findUniqueOrThrow({ where: { id: created.id } })).body).toBe('mine');
+      expect((await t.prisma.comment.findUniqueOrThrow({ where: { id: created.id } })).body).toBe(
+        'mine',
+      );
       expect(commentEvents()).toEqual([]);
     });
 
@@ -300,7 +297,11 @@ describe('comments (e2e)', () => {
     it("answers 403 to a MEMBER deleting somebody else's comment", async () => {
       const created = await comment(owner(), 'x');
       events.clear();
-      expectError(await t.delete(`/comments/${created.id}`, { token: member() }), 403, ErrorCode.FORBIDDEN);
+      expectError(
+        await t.delete(`/comments/${created.id}`, { token: member() }),
+        403,
+        ErrorCode.FORBIDDEN,
+      );
       expect(await t.prisma.comment.count()).toBe(1);
       expect(commentEvents()).toEqual([]);
     });
@@ -322,7 +323,11 @@ describe('comments (e2e)', () => {
         ErrorCode.NOT_FOUND,
       );
       await t.delete(`/comments/${created.id}`, { token: member() }).expect(204);
-      expectError(await t.delete(`/comments/${created.id}`, { token: member() }), 404, ErrorCode.NOT_FOUND);
+      expectError(
+        await t.delete(`/comments/${created.id}`, { token: member() }),
+        404,
+        ErrorCode.NOT_FOUND,
+      );
       expectError(
         await t.delete('/comments/not-a-uuid', { token: member() }),
         400,

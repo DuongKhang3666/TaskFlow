@@ -155,7 +155,9 @@ describe('realtime, phase 2 events (e2e)', () => {
     it('403 (MEMBER deleting a label), 400 and 404 emit nothing', async () => {
       const label = await apiCreateLabel(t, owner(), boardId);
       await t.delete(`/labels/${label.id}`, { token: member() }).expect(403);
-      await t.post(`/boards/${boardId}/labels`, { name: 'x', color: 'NOPE' }, { token: owner() }).expect(400);
+      await t
+        .post(`/boards/${boardId}/labels`, { name: 'x', color: 'NOPE' }, { token: owner() })
+        .expect(400);
       await t.patch(`/labels/${randomUUID()}`, { name: 'x' }, { token: owner() }).expect(404);
       await expectOnlySentinel();
     });
@@ -174,7 +176,10 @@ describe('realtime, phase 2 events (e2e)', () => {
 
       const updated = randomUUID();
       await t.patch(`/comments/${comment.id}`, { body: 'Edited' }, asOwner(updated)).expect(200);
-      const updatedEvent = await waitForEvent<{ comment: CommentDto }>(memberSocket, 'comment:updated');
+      const updatedEvent = await waitForEvent<{ comment: CommentDto }>(
+        memberSocket,
+        'comment:updated',
+      );
       expectEnvelope(updatedEvent, updated);
       expect(updatedEvent.data.comment).toMatchObject({ id: comment.id, cardId, body: 'Edited' });
 
@@ -196,7 +201,9 @@ describe('realtime, phase 2 events (e2e)', () => {
     });
 
     it('is not delivered to outsiders or to sockets that did not join the board', async () => {
-      await t.post(`/cards/${cardId}/comments`, { body: 'private' }, { token: owner() }).expect(201);
+      await t
+        .post(`/cards/${cardId}/comments`, { body: 'private' }, { token: owner() })
+        .expect(201);
       await waitForEvent(memberSocket, 'comment:created');
       await expectNoEvent(outsiderSocket, 150);
       await expectNoEvent(idleAdminSocket, 50);
@@ -205,13 +212,19 @@ describe('realtime, phase 2 events (e2e)', () => {
     it('400, 403, 404, 409 and a no-op edit emit no comment event', async () => {
       const id = randomUUID();
       const comment = (
-        await t.post(`/cards/${cardId}/comments`, { id, body: 'mine' }, { token: owner() }).expect(201)
+        await t
+          .post(`/cards/${cardId}/comments`, { id, body: 'mine' }, { token: owner() })
+          .expect(201)
       ).body as CommentDto;
       await waitForEvent(memberSocket, 'comment:created');
 
       await t.post(`/cards/${cardId}/comments`, { body: '  ' }, { token: owner() }).expect(400);
-      await t.post(`/cards/${cardId}/comments`, { id, body: 'dup' }, { token: owner() }).expect(409);
-      await t.post(`/cards/${randomUUID()}/comments`, { body: 'x' }, { token: owner() }).expect(404);
+      await t
+        .post(`/cards/${cardId}/comments`, { id, body: 'dup' }, { token: owner() })
+        .expect(409);
+      await t
+        .post(`/cards/${randomUUID()}/comments`, { body: 'x' }, { token: owner() })
+        .expect(404);
       await t.patch(`/comments/${comment.id}`, { body: 'hijack' }, { token: member() }).expect(403);
       await t.delete(`/comments/${comment.id}`, { token: member() }).expect(403);
       await t.patch(`/comments/${comment.id}`, { body: 'mine' }, { token: owner() }).expect(200);
@@ -234,7 +247,10 @@ describe('realtime, phase 2 events (e2e)', () => {
 
       const remove = randomUUID();
       await t.delete(`/cards/${cardId}/assignees/${bob.id}`, asOwner(remove)).expect(204);
-      const removed = await waitForEvent<{ card: { assigneeIds: string[] } }>(memberSocket, 'card:updated');
+      const removed = await waitForEvent<{ card: { assigneeIds: string[] } }>(
+        memberSocket,
+        'card:updated',
+      );
       expectEnvelope(removed, remove);
       expect(removed.data.card.assigneeIds).toEqual([]);
     });
@@ -244,33 +260,49 @@ describe('realtime, phase 2 events (e2e)', () => {
       await waitForEvent(memberSocket, 'label:created');
       const add = randomUUID();
       await t.put(`/cards/${cardId}/labels/${label.id}`, undefined, asOwner(add)).expect(204);
-      const added = await waitForEvent<{ card: { labelIds: string[] } }>(memberSocket, 'card:updated');
+      const added = await waitForEvent<{ card: { labelIds: string[] } }>(
+        memberSocket,
+        'card:updated',
+      );
       expectEnvelope(added, add);
       expect(added.data.card.labelIds).toEqual([label.id]);
 
       const remove = randomUUID();
       await t.delete(`/cards/${cardId}/labels/${label.id}`, asOwner(remove)).expect(204);
-      const removed = await waitForEvent<{ card: { labelIds: string[] } }>(memberSocket, 'card:updated');
+      const removed = await waitForEvent<{ card: { labelIds: string[] } }>(
+        memberSocket,
+        'card:updated',
+      );
       expectEnvelope(removed, remove);
       expect(removed.data.card.labelIds).toEqual([]);
     });
 
     it('repeated PUT / DELETE and rejected links emit no extra event', async () => {
       const bob = fx.members[0]!;
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() }).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() })
+        .expect(204);
       await waitForEvent(memberSocket, 'card:updated');
       // The assignment notifies Bob asynchronously; consume it so it cannot land in the quiet window.
       await waitForEvent(memberSocket, 'notification:created');
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() }).expect(204);
-      await t.put(`/cards/${cardId}/assignees/${fx.outsider.id}`, undefined, { token: owner() }).expect(422);
-      await t.put(`/cards/${cardId}/labels/${randomUUID()}`, undefined, { token: owner() }).expect(422);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() })
+        .expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${fx.outsider.id}`, undefined, { token: owner() })
+        .expect(422);
+      await t
+        .put(`/cards/${cardId}/labels/${randomUUID()}`, undefined, { token: owner() })
+        .expect(422);
       await t.delete(`/cards/${cardId}/labels/${randomUUID()}`, { token: owner() }).expect(204);
       await expectOnlySentinel();
     });
 
     it('PATCH of dueAt / completed broadcasts card:updated (badges of the other tab)', async () => {
       const due = '2030-05-06T07:08:09.000Z';
-      await t.patch(`/cards/${cardId}`, { dueAt: due, completed: true }, { token: owner() }).expect(200);
+      await t
+        .patch(`/cards/${cardId}`, { dueAt: due, completed: true }, { token: owner() })
+        .expect(200);
       const envelope = await waitForEvent<{ card: { dueAt: string; completedAt: string | null } }>(
         memberSocket,
         'card:updated',
@@ -314,7 +346,10 @@ describe('realtime, phase 2 events (e2e)', () => {
       await request(t.server)
         .post(`/api/v1/cards/${cardId}/attachments`)
         .set('Authorization', `Bearer ${owner()}`)
-        .attach('file', Buffer.from('x'), { filename: 'a.exe', contentType: 'application/x-msdownload' })
+        .attach('file', Buffer.from('x'), {
+          filename: 'a.exe',
+          contentType: 'application/x-msdownload',
+        })
         .expect(415);
       cloud.failNextUpload();
       await request(t.server)
@@ -322,7 +357,9 @@ describe('realtime, phase 2 events (e2e)', () => {
         .set('Authorization', `Bearer ${owner()}`)
         .attach('file', Buffer.from('x'), { filename: 'b.png', contentType: 'image/png' })
         .expect(502);
-      await t.delete(`/attachments/${(mine.body as AttachmentDto).id}`, { token: member() }).expect(403);
+      await t
+        .delete(`/attachments/${(mine.body as AttachmentDto).id}`, { token: member() })
+        .expect(403);
       await expectOnlySentinel();
     });
   });
@@ -337,10 +374,15 @@ describe('realtime, phase 2 events (e2e)', () => {
       const carolSocket = await connectSocket(url, carol.token);
 
       const mutationId = randomUUID();
-      await t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, asOwner(mutationId)).expect(204);
+      await t
+        .put(`/cards/${cardId}/assignees/${bob.id}`, undefined, asOwner(mutationId))
+        .expect(204);
 
       for (const socket of [memberSocket, bobTab2]) {
-        const envelope = await waitForEvent<{ notification: NotificationDto }>(socket, 'notification:created');
+        const envelope = await waitForEvent<{ notification: NotificationDto }>(
+          socket,
+          'notification:created',
+        );
         expect(envelope.boardId).toBeNull();
         expect(envelope.actorId).toBe(fx.owner.id);
         expect(envelope.clientMutationId).toBe(mutationId);

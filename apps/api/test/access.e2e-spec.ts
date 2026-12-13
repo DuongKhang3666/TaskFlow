@@ -825,7 +825,7 @@ describe('access control matrix (e2e)', () => {
       expectError(await t.call(method, path, undefined, {}), 401, ErrorCode.UNAUTHORIZED);
     });
 
-    it("answers 404 to everybody but the recipient (even workspace OWNER) and never lists foreign rows", async () => {
+    it('answers 404 to everybody but the recipient (even workspace OWNER) and never lists foreign rows', async () => {
       const s = await scenario();
       const row = await t.prisma.notification.create({
         data: {
@@ -849,7 +849,9 @@ describe('access control matrix (e2e)', () => {
           row.id,
         );
       }
-      await t.patch(`/notifications/${row.id}/read`, undefined, { token: member.token }).expect(200);
+      await t
+        .patch(`/notifications/${row.id}/read`, undefined, { token: member.token })
+        .expect(200);
     });
   });
 
