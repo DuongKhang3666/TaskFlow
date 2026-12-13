@@ -16,7 +16,12 @@ const OTHER = '55555555-5555-4555-8555-555555555555';
 const CTX: MutationContext = { actorId: ACTOR, clientMutationId: null, requestId: 'req-1' };
 const T0 = new Date('2026-12-01T08:00:00.000Z');
 
-const PNG = { originalname: 'cat.png', mimetype: 'image/png', size: 4, buffer: Buffer.from('png!') };
+const PNG = {
+  originalname: 'cat.png',
+  mimetype: 'image/png',
+  size: 4,
+  buffer: Buffer.from('png!'),
+};
 
 function row(overrides: Record<string, unknown> = {}) {
   return {
@@ -188,9 +193,8 @@ describe('AttachmentsService.upload', () => {
     const { service, prisma } = setup();
     const name = `a\u0000b/${'x'.repeat(300)}.png`;
     await service.upload(CTX, CARD, { ...PNG, originalname: name });
-    const data = (
-      prisma.attachment.create.mock.calls[0] as [{ data: { fileName: string } }]
-    )[0].data;
+    const data = (prisma.attachment.create.mock.calls[0] as [{ data: { fileName: string } }])[0]
+      .data;
     expect(data.fileName).toHaveLength(255);
     expect(data.fileName.includes('\u0000') || data.fileName.includes('/')).toBe(false);
   });
