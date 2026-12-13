@@ -88,6 +88,7 @@ export function WorkspaceShell({ children }: { children: (workspace: WorkspaceDt
           <TabLink to={`/w/${workspace.id}`} end>
             {t('workspace.nav.boards')}
           </TabLink>
+          <TabLink to={`/w/${workspace.id}/search`}>{t('workspace.nav.search')}</TabLink>
           <TabLink to={`/w/${workspace.id}/settings`}>{t('workspace.nav.settings')}</TabLink>
         </nav>
       </header>

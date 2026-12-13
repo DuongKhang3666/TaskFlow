@@ -122,6 +122,7 @@ export const en: Messages = {
       label: 'Workspace navigation',
       allWorkspaces: 'All workspaces',
       boards: 'Boards',
+      search: 'Search',
       settings: 'Settings',
     },
     fields: {

@@ -124,6 +124,7 @@ export const vi = {
       label: 'Điều hướng workspace',
       allWorkspaces: 'Tất cả workspace',
       boards: 'Board',
+      search: 'Tìm kiếm',
       settings: 'Cài đặt',
     },
     fields: {
