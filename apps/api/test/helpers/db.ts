@@ -21,5 +21,22 @@ export async function resetDb(prisma: PrismaService): Promise<void> {
     identifiers = rows.map((row) => `"${row.tablename.replaceAll('"', '""')}"`).join(', ');
     tableCache.set(prisma, identifiers);
   }
-  await prisma.$executeRaw`TRUNCATE TABLE ${Prisma.raw(identifiers)} RESTART IDENTITY CASCADE`;
+  // Async domain-event listeners of the previous test (notifications, cleanup) may still be
+  // writing; their row locks can deadlock with TRUNCATE (40P01). Postgres aborts one side, so
+  // retrying the TRUNCATE after a short pause is safe.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await prisma.$executeRaw`TRUNCATE TABLE ${Prisma.raw(identifiers)} RESTART IDENTITY CASCADE`;
+      return;
+    } catch (error) {
+      if (attempt >= MAX_TRUNCATE_ATTEMPTS || !isDeadlock(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+    }
+  }
+}
+
+const MAX_TRUNCATE_ATTEMPTS = 5;
+
+function isDeadlock(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('40P01');
 }
