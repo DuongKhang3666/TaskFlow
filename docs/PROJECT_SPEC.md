@@ -764,7 +764,7 @@ sequenceDiagram
     W->>A: POST /cards/:cardId/attachments (multipart, field "file") — XHR để có progress
     A->>A: FileInterceptor (multer memoryStorage, limits.fileSize); kiểm tra quyền attachment:write
     A->>A: Kiểm tra MIME + phần mở rộng khớp whitelist
-    A->>C: upload_stream {folder: CLOUDINARY_FOLDER/<workspaceId>/<cardId>, resource_type: auto}
+    A->>C: upload_stream {folder: CLOUDINARY_FOLDER/<workspaceId>/<cardId>, resource_type: image (image/*) | raw (others)}
     alt Cloudinary lỗi
         A-->>W: 502 UPLOAD_FAILED
     else thành công
