@@ -21,14 +21,33 @@
 | 1         | 1.7 Real-time (backend + frontend)                                               | realtime-notifications, frontend-board     | done                          |
 | 1         | 1.8 Seed + integration test                                                      | qa-docs                                    | done                          |
 | 1         | 1.9 Fake VPS + deploy + CD                                                       | files-devops                               | done (CI/CD xanh trên GitHub) |
-| 1         | 1.10 Google OAuth client                                                         | Chủ dự án                                  | todo (việc thủ công)          |
-| 2         | 2.1–2.8 V1                                                                       | nhiều agent                                | todo                          |
-| 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | todo (việc thủ công)          |
+| 1         | 1.10 Google OAuth client                                                         | Chủ dự án                                  | done (chờ thử đăng nhập thật) |
+| 2         | 2.1 Card detail backend (assignees, labels)                                      | backend-core                               | done                          |
+| 2         | 2.2 CardModal frontend                                                           | frontend-board                             | done                          |
+| 2         | 2.3 Comments (backend done, frontend Round E)                                    | backend-core, frontend-board               | in progress                   |
+| 2         | 2.4 Notifications (backend done, frontend Round E)                               | realtime-notifications, frontend-board     | in progress                   |
+| 2         | 2.5 Attachments                                                                  | files-devops                               | done                          |
+| 2         | 2.6 Lọc board + search                                                           | backend-core, frontend-board               | todo                          |
+| 2         | 2.7 Transfer ownership                                                           | backend-core, frontend-shell               | done                          |
+| 2         | 2.8 Integration test GĐ2                                                         | qa-docs                                    | todo                          |
+| 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | done                          |
 | 3         | 3.1–3.8 Hoàn thiện                                                               | nhiều agent                                | todo                          |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-13 — Round D (GĐ2) xong: WP 2.1, 2.2, 2.3 BE, 2.4 BE, 2.5, 2.7 (Lead)
+
+Merge vào `main`: `14c772e` (2.7 web), `2a194e8` (2.1 + 2.3 BE), `b596f44` (2.5), merge 2.4, merge 2.2; Lead: `7d39af3` gắn `CardAttachments` vào modal, `545ce40` `DomainEvents.emitAsync` (scheduler dùng nó), `209a4fc` spec §5.8 `resource_type` image/raw. Gate + e2e 508/508 xanh.
+
+- **2.1 + 2.3 BE (backend-core, `backend-core/2.1-card-details-comments-impl`):** labels CRUD (`POST /boards/:id/labels`, `PATCH/DELETE /labels/:id`, xoá chỉ OWNER/ADMIN), `PUT/DELETE /cards/:id/assignees/:userId` (422 `ASSIGNEE_NOT_MEMBER`), `PUT/DELETE /cards/:id/labels/:labelId` (422 `LABEL_BOARD_MISMATCH`), comments (list cursor 20/50, tạo, sửa chỉ tác giả, xoá theo quyền). Link idempotent, không emit khi no-op. 2.7 backend đã có sẵn, đúng spec.
+- **2.4 BE (realtime-notifications):** NotificationsModule (CARD_ASSIGNED, COMMENT_ADDED, WORKSPACE_INVITED, CARD_DUE_SOON; không báo cho actor, chỉ thành viên hiện tại), DueSoonScheduler claim nguyên tử, API `GET /notifications`, `/unread-count`, `PATCH /:id/read`, `POST /read-all`. RealtimeListener phát mọi sự kiện GĐ2 (§9.4), `notification:created` tới `user:{id}`.
+- **2.5 (files-devops, `files-devops/2.5-attachments-wt`):** upload qua API (multer memory, 413/415/502/503, 30/phút/user, guard trước multer), xoá theo quyền, cleanup listener khi xoá card/list/board/workspace; web `CardAttachments` (dropzone, progress, thumbnail). Lệch spec có chủ đích: `resource_type` image/raw thay cho auto (đã sửa spec).
+- **2.2 (frontend-board):** route modal `/b/:boardId/c/:cardId`, mô tả, hạn + hoàn thành, AssigneePicker, LabelPicker (tạo/sửa/xoá), badge trên CardItem, optimistic + rollback, realtime cho nhãn/người được giao.
+- **2.7 web (frontend-shell, `frontend-shell/2.7-transfer-ownership-ui`):** nút chuyển quyền owner + xác nhận; handshake socket `UNAUTHORIZED` là kết thúc (không lặp reconnect).
+- **Follow-up:** web: `focusCardOpener` cần `CSS.escape`; thêm `ASSIGNEE_NOT_MEMBER`/`LABEL_BOARD_MISMATCH` vào `RESYNC_CODES`; DueDatePicker dùng react-hook-form; socket nên thử reconnect khi có token mới; resync board sau khi chuyển quyền. API: `Promise.all` trên `tx` → await tuần tự; link không bump `cards.updated_at`; scheduler chạy 1 lượt sau boot; (tuỳ chọn) unique index WORKSPACE_INVITED. Contract đề xuất chưa quyết: `createLabelSchema.id?`, `LabelDto.updatedAt`, NotificationDto discriminated. qa-docs dùng các draft e2e trong scratchpad cho WP 2.8. Chưa thử trên trình duyệt; chưa upload Cloudinary thật.
+- **Contract:** `DomainEvents.emitAsync` (thêm, không phá vỡ).
 
 ### 2026-12-13 — Round C xong: WP 1.7 realtime, WP 1.8 seed + e2e, WP 1.9b smoke (Lead)
 
