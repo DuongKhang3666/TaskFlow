@@ -62,6 +62,7 @@ export function focusAfterListRemoval(listId: string): void {
 /** After the card modal closed: back to the card's open button (if the card is still shown). */
 export function focusCardOpener(cardId: string): void {
   focusLater(
-    document.querySelector<HTMLElement>(`${byData('card-id', cardId)} [data-card-open]`) ?? canvas(),
+    document.querySelector<HTMLElement>(`${byData('card-id', cardId)} [data-card-open]`) ??
+      canvas(),
   );
 }
