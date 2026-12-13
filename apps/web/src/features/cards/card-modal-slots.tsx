@@ -1,4 +1,5 @@
 import type { CardDetailDto } from '@taskflow/shared';
+import { CardAttachments } from '../attachments';
 import type { BoardPermissions } from '../boards/types';
 
 /**
@@ -14,12 +15,20 @@ export interface CardModalSlotProps {
 }
 
 /**
- * SLOT: attachments (WP 2.5, files-devops builds `features/attachments`; the Lead wires it here,
- * e.g. `return <AttachmentList {...props} />`). `detail.attachments` is kept fresh by the board
- * realtime sync (`attachment:*` refetches the open card detail).
+ * Attachments section (WP 2.5). `detail.attachments` is kept fresh by the board realtime sync
+ * (`attachment:*` refetches the open card detail); the section hides itself when the feature is off.
  */
-export function CardAttachmentsSlot(_props: CardModalSlotProps) {
-  return null;
+export function CardAttachmentsSlot({ boardId, cardId, detail, permissions }: CardModalSlotProps) {
+  if (!detail) return null;
+  return (
+    <CardAttachments
+      cardId={cardId}
+      boardId={boardId}
+      attachments={detail.attachments}
+      role={permissions.role}
+      currentUserId={permissions.userId}
+    />
+  );
 }
 
 /**
