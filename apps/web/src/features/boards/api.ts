@@ -4,12 +4,15 @@ import type {
   CardDetailDto,
   CardSummaryDto,
   CreateCardInput,
+  CreateLabelInput,
   CreateListInput,
+  LabelDto,
   ListDto,
   MoveCardInput,
   MoveListInput,
   UpdateBoardInput,
   UpdateCardInput,
+  UpdateLabelInput,
   UpdateListInput,
 } from '@taskflow/shared';
 import { api } from '../../lib/api-client';
@@ -45,4 +48,26 @@ export const boardApi = {
     api.post<CardSummaryDto>(`/cards/${seg(cardId)}/move`, input, { mutationId }),
   deleteCard: (cardId: string, mutationId: string) =>
     api.delete(`/cards/${seg(cardId)}`, { mutationId }),
+
+  // --- card details (WP 2.2) ---
+  getCard: (cardId: string, signal?: AbortSignal) =>
+    api.get<CardDetailDto>(`/cards/${seg(cardId)}`, { signal }),
+  /** `PUT` / `DELETE /cards/:cardId/assignees/:userId` (idempotent, `204`). */
+  setAssignee: (cardId: string, userId: string, assigned: boolean, mutationId: string) =>
+    assigned
+      ? api.put<void>(`/cards/${seg(cardId)}/assignees/${seg(userId)}`, undefined, { mutationId })
+      : api.delete(`/cards/${seg(cardId)}/assignees/${seg(userId)}`, { mutationId }),
+  /** `PUT` / `DELETE /cards/:cardId/labels/:labelId` (idempotent, `204`). */
+  setCardLabel: (cardId: string, labelId: string, attached: boolean, mutationId: string) =>
+    attached
+      ? api.put<void>(`/cards/${seg(cardId)}/labels/${seg(labelId)}`, undefined, { mutationId })
+      : api.delete(`/cards/${seg(cardId)}/labels/${seg(labelId)}`, { mutationId }),
+
+  // --- board labels ---
+  createLabel: (boardId: string, input: CreateLabelInput, mutationId: string) =>
+    api.post<LabelDto>(`/boards/${seg(boardId)}/labels`, input, { mutationId }),
+  updateLabel: (labelId: string, input: UpdateLabelInput, mutationId: string) =>
+    api.patch<LabelDto>(`/labels/${seg(labelId)}`, input, { mutationId }),
+  deleteLabel: (labelId: string, mutationId: string) =>
+    api.delete(`/labels/${seg(labelId)}`, { mutationId }),
 };

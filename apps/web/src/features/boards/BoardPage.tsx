@@ -7,7 +7,7 @@ import {
 } from '@taskflow/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
-import { Link, Outlet, useNavigate, useParams } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useToast } from '../../components/ui/Toaster';
@@ -24,7 +24,7 @@ import {
   useCreateCard,
   useDeleteCard,
   useMoveCard,
-  useRenameCard,
+  useUpdateCard,
 } from '../cards/use-card-mutations';
 import { AddListForm } from './AddListForm';
 import { boardApi } from './api';
@@ -35,7 +35,7 @@ import { BOARD_COLOR_CLASSES } from './colors';
 import { withoutDeleted } from './deleted-entities';
 import { DndBoard } from './dnd/DndBoard';
 import { NowProvider } from './now-context';
-import type { BoardActions, BoardLookups, BoardPermissions } from './types';
+import type { BoardActions, BoardLookups, BoardOutletContext, BoardPermissions } from './types';
 import {
   useCreateList,
   useDeleteBoard,
@@ -93,6 +93,7 @@ function BoardScreen({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const user = useCurrentUser();
+  const { search } = useLocation();
 
   const { myRole } = data;
   const boardCreatorId = data.board.createdById;
@@ -105,6 +106,8 @@ function BoardScreen({
       canWriteList: can(myRole, 'list:write'),
       canDeleteList: can(myRole, 'list:delete'),
       canWriteCard: can(myRole, 'card:write'),
+      canWriteLabel: can(myRole, 'label:write'),
+      canDeleteLabel: can(myRole, 'label:delete'),
     }),
     [myRole, boardCreatorId, user.id],
   );
@@ -126,7 +129,7 @@ function BoardScreen({
   const { mutate: moveList } = useMoveList(boardId);
   const { mutate: deleteList } = useDeleteList(boardId);
   const { mutate: createCard } = useCreateCard(boardId);
-  const { mutate: renameCard } = useRenameCard(boardId);
+  const { mutate: updateCard } = useUpdateCard(boardId);
   const { mutate: moveCard } = useMoveCard(boardId);
   const { mutate: deleteCard } = useDeleteCard(boardId);
 
@@ -144,10 +147,26 @@ function BoardScreen({
           createdById: userId,
           onFailed,
         }),
-      renameCard: (cardId, title) => renameCard({ mutationId: createMutationId(), cardId, title }),
+      renameCard: (cardId, title) =>
+        updateCard({
+          mutationId: createMutationId(),
+          cardId,
+          input: { title },
+          requestedAt: new Date().toISOString(),
+        }),
       deleteCard: (cardId) => deleteCard({ mutationId: createMutationId(), cardId }),
+      openCard: (cardId) =>
+        void navigate({
+          pathname: `/b/${boardId}/c/${cardId}`,
+          search: window.location.search,
+        }),
     }),
-    [renameList, deleteList, createCard, renameCard, deleteCard, userId],
+    [renameList, deleteList, createCard, updateCard, deleteCard, userId, navigate, boardId],
+  );
+
+  const outletContext = useMemo<BoardOutletContext>(
+    () => ({ boardId, data, lookups, permissions, search }),
+    [boardId, data, lookups, permissions, search],
   );
 
   const onMoveCard = useCallback(
@@ -192,16 +211,17 @@ function BoardScreen({
         }
         onDelete={onDeleteBoard}
       />
-      <section
-        aria-label={t('board.canvasLabel')}
-        data-board-canvas=""
-        tabIndex={-1}
-        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
-      >
-        {view.lists.length === 0 ? (
-          <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
-        ) : null}
-        <NowProvider>
+      {/* One clock for the due badges of the board and of the card modal. */}
+      <NowProvider>
+        <section
+          aria-label={t('board.canvasLabel')}
+          data-board-canvas=""
+          tabIndex={-1}
+          className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+        >
+          {view.lists.length === 0 ? (
+            <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
+          ) : null}
           <DndBoard
             data={data}
             view={view}
@@ -212,10 +232,10 @@ function BoardScreen({
             moveList={onMoveList}
             trailing={permissions.canWriteList ? <AddListForm onCreate={onCreateList} /> : null}
           />
-        </NowProvider>
-      </section>
-      {/* `/b/:boardId/c/:cardId` (card modal, WP 2.2) renders here. */}
-      <Outlet />
+        </section>
+        {/* `/b/:boardId/c/:cardId`: the lazy-loaded card modal (WP 2.2). */}
+        <Outlet context={outletContext} />
+      </NowProvider>
     </div>
   );
 }

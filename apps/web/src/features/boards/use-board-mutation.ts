@@ -1,4 +1,4 @@
-import { type BoardDetailDto, ErrorCode } from '@taskflow/shared';
+import { type BoardDetailDto, type CardDetailDto, ErrorCode } from '@taskflow/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../components/ui/Toaster';
 import { isApiError } from '../../lib/api-error';
@@ -21,6 +21,18 @@ export interface BoardMutationVars {
 
 export type BoardMutationKind = 'create' | 'update' | 'delete';
 
+/**
+ * The same mutation applied to an open card's `['card', cardId]` detail (WP 2.2), with the same
+ * snapshot / entity-scoped rollback / server-value rules as the board cache. Skipped when the
+ * detail is not cached.
+ */
+export interface CardDetailMutationConfig<TVars, TData> {
+  cardId: (vars: TVars) => string;
+  optimistic: (detail: CardDetailDto, vars: TVars) => CardDetailDto;
+  rollback: (detail: CardDetailDto, snapshot: CardDetailDto, vars: TVars) => CardDetailDto;
+  commit?: (detail: CardDetailDto, data: TData, vars: TVars) => CardDetailDto;
+}
+
 export interface BoardMutationConfig<TVars extends BoardMutationVars, TData> {
   boardId: string;
   kind: BoardMutationKind;
@@ -35,6 +47,8 @@ export interface BoardMutationConfig<TVars extends BoardMutationVars, TData> {
   rollback: (board: BoardDetailDto, snapshot: BoardDetailDto, vars: TVars) => BoardDetailDto;
   /** Writes the server entity into the cache (spec 5.5 `onSuccess`). */
   commit?: (board: BoardDetailDto, data: TData, vars: TVars) => BoardDetailDto;
+  /** Mirror of the mutation on the card detail cache (card modal). */
+  detail?: CardDetailMutationConfig<TVars, TData>;
   /** Side caches to update with the server answer (e.g. the workspace board list). */
   onServerData?: (data: TData, vars: TVars) => void;
   /** Runs after the rollback of a reported failure (e.g. give the typed title back). */
@@ -43,6 +57,9 @@ export interface BoardMutationConfig<TVars extends BoardMutationVars, TData> {
 
 interface Context {
   snapshot: BoardDetailDto | undefined;
+  detailSnapshot: CardDetailDto | undefined;
+  /** A refetch of the card detail was cancelled by `onMutate`: run it again once settled. */
+  detailRefetchCancelled: boolean;
 }
 
 /** Codes after which our cached board is known to be stale: refetch it (spec 5.5, US-BOARD-04 AC4). */
@@ -72,12 +89,25 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
     optimistic,
     rollback,
     commit,
+    detail,
     onServerData,
     onFailed,
   } = config;
   const boardKey = queryKeys.board(boardId);
 
-  const resync = () => requestBoardResync(queryClient, boardId);
+  /** Refetches the board, and the card detail this mutation also changed. */
+  const resync = (vars: TVars) =>
+    requestBoardResync(queryClient, boardId, {
+      cardIds: detail ? [detail.cardId(vars)] : [],
+    });
+
+  const updateDetail = (vars: TVars, update: (current: CardDetailDto) => CardDetailDto) => {
+    if (detail) {
+      queryClient.setQueryData<CardDetailDto>(queryKeys.card(detail.cardId(vars)), (current) =>
+        current ? update(current) : current,
+      );
+    }
+  };
 
   return useMutation<TData, unknown, TVars, Context>({
     mutationKey: boardKey,
@@ -94,7 +124,18 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
     },
     onMutate: async (vars) => {
       beginMutation(entityId(vars), vars.mutationId);
-      await queryClient.cancelQueries({ queryKey: boardKey, exact: true });
+      const cardKey = detail ? queryKeys.card(detail.cardId(vars)) : null;
+      // Only a REFETCH of the detail is cancelled (it would overwrite the optimistic value with
+      // older data); a first load is left alone, cancelling it would leave the modal empty.
+      const cardState = cardKey ? queryClient.getQueryState(cardKey) : undefined;
+      const detailRefetchCancelled =
+        cardState?.data !== undefined && cardState.fetchStatus === 'fetching';
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: boardKey, exact: true }),
+        cardKey && detailRefetchCancelled
+          ? queryClient.cancelQueries({ queryKey: cardKey, exact: true })
+          : null,
+      ]);
       const snapshot = queryClient.getQueryData<BoardDetailDto>(boardKey);
       if (snapshot) {
         const next = optimistic(snapshot, vars);
@@ -102,7 +143,14 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
           queryClient.setQueryData(boardKey, next);
         }
       }
-      return { snapshot };
+      const detailSnapshot = cardKey ? queryClient.getQueryData<CardDetailDto>(cardKey) : undefined;
+      if (detail && cardKey && detailSnapshot) {
+        const next = detail.optimistic(detailSnapshot, vars);
+        if (next !== detailSnapshot) {
+          queryClient.setQueryData(cardKey, next);
+        }
+      }
+      return { snapshot, detailSnapshot, detailRefetchCancelled };
     },
     onError: (error, vars, context) => {
       const id = entityId(vars);
@@ -120,9 +168,13 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
           current ? withoutDeleted(rollback(current, snapshot, vars)) : current,
         );
       }
+      const detailSnapshot = context?.detailSnapshot;
+      if (detail && detailSnapshot && mayRollback) {
+        updateDetail(vars, (current) => detail.rollback(current, detailSnapshot, vars));
+      }
       if (dependencyFailed) {
-        if (kind !== 'create' && !ownCreateFailed) {
-          resync();
+        if ((kind !== 'create' && !ownCreateFailed) || context?.detailRefetchCancelled) {
+          resync(vars);
         }
         return;
       }
@@ -133,13 +185,14 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
       const mayHaveCommitted = !(isApiError(error) && error.isClientError);
       if (
         outcome.needsResync ||
+        context?.detailRefetchCancelled ||
         mayHaveCommitted ||
         (isApiError(error) && RESYNC_CODES.has(error.code))
       ) {
-        resync();
+        resync(vars);
       }
     },
-    onSuccess: (data, vars) => {
+    onSuccess: (data, vars, context) => {
       const outcome = endMutation(entityId(vars), vars.mutationId, false);
       onServerData?.(data, vars);
       if (commit && outcome.isLatest) {
@@ -147,8 +200,12 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData>(
           current ? withoutDeleted(commit(current, data, vars)) : current,
         );
       }
-      if (outcome.needsResync) {
-        resync();
+      const commitDetail = detail?.commit;
+      if (commitDetail && outcome.isLatest) {
+        updateDetail(vars, (current) => commitDetail(current, data, vars));
+      }
+      if (outcome.needsResync || context.detailRefetchCancelled) {
+        resync(vars);
       }
     },
   });
