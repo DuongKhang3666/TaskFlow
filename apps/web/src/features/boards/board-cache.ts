@@ -328,8 +328,34 @@ export function removeLabel(board: BoardDetailDto, labelId: string): BoardDetail
 }
 
 /**
- * Undo of a label delete: re-inserts the label and puts it back on the cards that had it in the
- * snapshot (and still exist). No-op when the label is back already.
+ * Inserts `id` into `ids` at the index it had in `snapshotIds`: right after the nearest earlier
+ * neighbour of the snapshot that is still present, else first. Keeps the order the user saw
+ * (label picker, label chips) when a removal is undone.
+ */
+export function insertAtSnapshotIndex<T>(
+  items: readonly T[],
+  item: T,
+  snapshotItems: readonly T[],
+  idOf: (value: T) => string,
+): T[] {
+  const id = idOf(item);
+  const snapshotIndex = snapshotItems.findIndex((value) => idOf(value) === id);
+  for (let index = snapshotIndex - 1; index >= 0; index -= 1) {
+    const before = snapshotItems[index];
+    const at = before === undefined ? -1 : items.findIndex((value) => idOf(value) === idOf(before));
+    if (at !== -1) {
+      return [...items.slice(0, at + 1), item, ...items.slice(at + 1)];
+    }
+  }
+  return snapshotIndex === -1 ? [...items, item] : [item, ...items];
+}
+
+const identity = (id: string) => id;
+
+/**
+ * Undo of a label delete: re-inserts the label where the snapshot had it and puts it back on the
+ * cards that had it in the snapshot (and still exist), at its former place in their `labelIds`.
+ * No-op when the label is back already.
  */
 export function reinsertLabel(
   board: BoardDetailDto,
@@ -340,20 +366,26 @@ export function reinsertLabel(
   if (!previous || findLabel(board, labelId)) {
     return board;
   }
-  const hadIt = new Set(
-    snapshot.cards.filter((card) => card.labelIds.includes(labelId)).map((card) => card.id),
+  const hadIt = new Map(
+    snapshot.cards
+      .filter((card) => card.labelIds.includes(labelId))
+      .map((card) => [card.id, card.labelIds]),
   );
   return {
     ...board,
-    labels: [...board.labels, previous],
+    labels: insertAtSnapshotIndex(board.labels, previous, snapshot.labels, (label) => label.id),
     cards:
       hadIt.size === 0
         ? board.cards
-        : board.cards.map((card) =>
-            hadIt.has(card.id) && !card.labelIds.includes(labelId)
-              ? { ...card, labelIds: [...card.labelIds, labelId] }
-              : card,
-          ),
+        : board.cards.map((card) => {
+            const snapshotIds = hadIt.get(card.id);
+            return snapshotIds && !card.labelIds.includes(labelId)
+              ? {
+                  ...card,
+                  labelIds: insertAtSnapshotIndex(card.labelIds, labelId, snapshotIds, identity),
+                }
+              : card;
+          }),
   };
 }
 
