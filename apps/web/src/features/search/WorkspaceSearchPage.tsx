@@ -284,7 +284,7 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
         ) : null}
       </form>
 
-      <div id={resultsId} aria-label={t('search.results')} aria-busy={query.isFetching}>
+      <section id={resultsId} aria-label={t('search.results')} aria-busy={query.isFetching}>
         {readiness === 'idle' ? (
           <p className="text-sm text-slate-600">{t('search.prompt')}</p>
         ) : readiness === 'too-short' ? (
@@ -329,7 +329,7 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
             ) : null}
           </div>
         )}
-      </div>
+      </section>
     </section>
   );
 }
