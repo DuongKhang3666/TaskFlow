@@ -5,6 +5,7 @@ import {
   type CardSummaryDto,
   compareByPosition,
   generateKeyAfter,
+  type LabelDto,
   type ListDto,
   positionAfter,
 } from '@taskflow/shared';
@@ -225,6 +226,23 @@ export function patchCard(
   return upsertCard(board, next);
 }
 
+/**
+ * Applies `update` to one card. `update` returns the same object when nothing changes; the board
+ * then stays the same object too (no re-render).
+ */
+export function mapCard(
+  board: BoardDetailDto,
+  cardId: string,
+  update: (card: CardSummaryDto) => CardSummaryDto,
+): BoardDetailDto {
+  const current = findCard(board, cardId);
+  if (!current) {
+    return board;
+  }
+  const next = update(current);
+  return next === current ? board : upsertCard(board, next);
+}
+
 export function removeCard(board: BoardDetailDto, cardId: string): BoardDetailDto {
   if (!findCard(board, cardId)) {
     return board;
@@ -249,6 +267,94 @@ export function moveCard(
   const siblings = board.cards.filter((card) => card.listId === listId && card.id !== cardId);
   const position = positionAfter(siblings, afterCardId);
   return position === null ? null : patchCard(board, cardId, { listId, position });
+}
+
+// --- labels ------------------------------------------------------------------------------------
+
+export function findLabel(board: BoardDetailDto, labelId: string): LabelDto | undefined {
+  return board.labels.find((label) => label.id === labelId);
+}
+
+/** Inserts the label, or replaces the one with the same id (same object when nothing changed). */
+export function upsertLabel(board: BoardDetailDto, label: LabelDto): BoardDetailDto {
+  const index = board.labels.findIndex((item) => item.id === label.id);
+  if (index === -1) {
+    return { ...board, labels: [...board.labels, label] };
+  }
+  const current = board.labels[index];
+  if (current === label || (current?.name === label.name && current.color === label.color)) {
+    return board;
+  }
+  const labels = board.labels.slice();
+  labels[index] = label;
+  return { ...board, labels };
+}
+
+/**
+ * Server answer to a label update: no-op when the label is gone. `LabelDto` has no `updatedAt`,
+ * so there is no freshness guard; a conflicting foreign event resyncs the board instead.
+ */
+export function replaceLabel(board: BoardDetailDto, label: LabelDto): BoardDetailDto {
+  return findLabel(board, label.id) ? upsertLabel(board, label) : board;
+}
+
+export function patchLabel(
+  board: BoardDetailDto,
+  labelId: string,
+  patch: Partial<Pick<LabelDto, 'name' | 'color'>>,
+): BoardDetailDto {
+  const current = findLabel(board, labelId);
+  return current ? upsertLabel(board, { ...current, ...patch }) : board;
+}
+
+/** Removes the label and strips it from every card's `labelIds` (spec 9.4 `label:deleted`). */
+export function removeLabel(board: BoardDetailDto, labelId: string): BoardDetailDto {
+  const hasLabel = board.labels.some((label) => label.id === labelId);
+  const cardsWithIt = board.cards.some((card) => card.labelIds.includes(labelId));
+  if (!hasLabel && !cardsWithIt) {
+    return board;
+  }
+  return {
+    ...board,
+    labels: hasLabel ? board.labels.filter((label) => label.id !== labelId) : board.labels,
+    cards: cardsWithIt
+      ? board.cards.map((card) =>
+          card.labelIds.includes(labelId)
+            ? { ...card, labelIds: card.labelIds.filter((id) => id !== labelId) }
+            : card,
+        )
+      : board.cards,
+  };
+}
+
+/**
+ * Undo of a label delete: re-inserts the label and puts it back on the cards that had it in the
+ * snapshot (and still exist). No-op when the label is back already.
+ */
+export function reinsertLabel(
+  board: BoardDetailDto,
+  snapshot: BoardDetailDto,
+  labelId: string,
+): BoardDetailDto {
+  const previous = findLabel(snapshot, labelId);
+  if (!previous || findLabel(board, labelId)) {
+    return board;
+  }
+  const hadIt = new Set(
+    snapshot.cards.filter((card) => card.labelIds.includes(labelId)).map((card) => card.id),
+  );
+  return {
+    ...board,
+    labels: [...board.labels, previous],
+    cards:
+      hadIt.size === 0
+        ? board.cards
+        : board.cards.map((card) =>
+            hadIt.has(card.id) && !card.labelIds.includes(labelId)
+              ? { ...card, labelIds: [...card.labelIds, labelId] }
+              : card,
+          ),
+  };
 }
 
 // --- rollback of deletes (entity-scoped: other in-flight changes survive) -----------------------

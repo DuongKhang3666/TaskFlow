@@ -1,17 +1,13 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { type CardSummaryDto, createCardSchema, LIMITS } from '@taskflow/shared';
-import { memo, type ReactNode, useState } from 'react';
+import { memo, type MouseEvent, type ReactNode, useState } from 'react';
 import { Avatar } from '../../components/ui/Avatar';
-import { Badge, type BadgeTone } from '../../components/ui/Badge';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { useFormat, useT } from '../../i18n/I18nProvider';
-import type { MessageKey } from '../../i18n/messages';
+import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
-import { LABEL_COLOR_CLASSES } from '../boards/colors';
 import type { DragData } from '../boards/dnd/sensors';
 import {
-  ClockIcon,
   CommentIcon,
   GripIcon,
   PaperclipIcon,
@@ -20,42 +16,16 @@ import {
   TrashIcon,
 } from '../boards/icons';
 import { focusAfterCardRemoval } from '../boards/focus';
-import { useNow } from '../boards/now-context';
 import { usePluralKey } from '../boards/plural';
 import { TitleEditor } from '../boards/TitleEditor';
 import type { BoardActions, BoardLookups } from '../boards/types';
-import { dueStatus, type DueStatus } from './due-status';
+import { CompletedBadge, DueBadge } from './DueBadge';
+import { LabelChip } from './LabelChip';
 
 const cardTitleSchema = createCardSchema.pick({ title: true });
 const MAX_AVATARS = 3;
 const COMMENT_KEYS = { one: 'card.commentsOne', other: 'card.commentsOther' } as const;
 const ATTACHMENT_KEYS = { one: 'card.attachmentsOne', other: 'card.attachmentsOther' } as const;
-
-const DUE_BADGE: Record<DueStatus, { tone: BadgeTone; key: MessageKey }> = {
-  done: { tone: 'green', key: 'card.dueDone' },
-  overdue: { tone: 'red', key: 'card.dueOverdue' },
-  soon: { tone: 'amber', key: 'card.dueSoon' },
-  later: { tone: 'neutral', key: 'card.due' },
-};
-
-function DueBadge({ dueAt, completedAt }: { dueAt: string; completedAt: string | null }) {
-  const t = useT();
-  const format = useFormat();
-  const now = useNow();
-  const { tone, key } = DUE_BADGE[dueStatus(dueAt, completedAt, now)];
-  const date = format.dateTime(dueAt, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  return (
-    <Badge tone={tone} className="gap-1">
-      <ClockIcon width={12} height={12} />
-      {t(key, { date })}
-    </Badge>
-  );
-}
 
 function Counter({ icon, count, label }: { icon: ReactNode; count?: number; label: string }) {
   return (
@@ -71,9 +41,12 @@ function Counter({ icon, count, label }: { icon: ReactNode; count?: number; labe
 export const CardFace = memo(function CardFace({
   card,
   lookups,
+  openable = false,
 }: {
   card: CardSummaryDto;
   lookups: BoardLookups;
+  /** Renders the title as the button that opens the card modal (the click is handled by CardItem). */
+  openable?: boolean;
 }) {
   const t = useT();
   const pluralKey = usePluralKey();
@@ -81,6 +54,7 @@ export const CardFace = memo(function CardFace({
   const assignees = card.assigneeIds.flatMap((id) => lookups.members.get(id) ?? []);
   const hasFooter =
     card.dueAt !== null ||
+    card.completedAt !== null ||
     card.hasDescription ||
     card.commentCount > 0 ||
     card.attachmentCount > 0 ||
@@ -91,23 +65,30 @@ export const CardFace = memo(function CardFace({
       {labels.length > 0 ? (
         <ul aria-label={t('card.labels')} className="flex flex-wrap gap-1">
           {labels.map((label) => (
-            <li
-              key={label.id}
-              className={cn(
-                'min-h-2 min-w-10 rounded px-1.5 text-[11px] leading-4 font-medium',
-                LABEL_COLOR_CLASSES[label.color],
-              )}
-            >
-              {label.name}
+            <li key={label.id} className="flex max-w-full">
+              <LabelChip label={label} />
             </li>
           ))}
         </ul>
       ) : null}
-      <p className="text-sm break-words whitespace-pre-wrap text-slate-900">{card.title}</p>
+      {openable ? (
+        <button
+          type="button"
+          data-card-open=""
+          aria-label={t('card.open', { title: card.title })}
+          className="-m-0.5 rounded p-0.5 text-left text-sm break-words whitespace-pre-wrap text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+        >
+          {card.title}
+        </button>
+      ) : (
+        <p className="text-sm break-words whitespace-pre-wrap text-slate-900">{card.title}</p>
+      )}
       {hasFooter ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {card.dueAt !== null ? (
             <DueBadge dueAt={card.dueAt} completedAt={card.completedAt} />
+          ) : card.completedAt !== null ? (
+            <CompletedBadge />
           ) : null}
           {card.hasDescription ? (
             <Counter icon={<TextIcon width={14} height={14} />} label={t('card.hasDescription')} />
@@ -199,6 +180,17 @@ export const CardItem = memo(function CardItem({
 
   const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
+  /**
+   * A click anywhere on the card opens it (the title button makes it keyboard-reachable), except
+   * on its own action buttons. dnd-kit swallows the click that ends a drag.
+   */
+  const onClick = (event: MouseEvent<HTMLLIElement>) => {
+    const target = event.target as HTMLElement;
+    if (!editing && !target.closest('[data-card-action]')) {
+      actions.openCard(card.id);
+    }
+  };
+
   return (
     <>
       <li
@@ -206,9 +198,10 @@ export const CardItem = memo(function CardItem({
         data-card-id={card.id}
         style={{ transform: CSS.Translate.toString(transform), transition }}
         {...listeners}
+        onClick={onClick}
         className={cn(
-          'group relative rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm',
-          canWrite && !editing && 'cursor-grab touch-manipulation',
+          'group relative rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm hover:border-slate-300',
+          canWrite && !editing ? 'cursor-grab touch-manipulation' : !editing && 'cursor-pointer',
           isDragging && 'opacity-40',
         )}
       >
@@ -224,7 +217,7 @@ export const CardItem = memo(function CardItem({
           />
         ) : (
           <>
-            <CardFace card={card} lookups={lookups} />
+            <CardFace card={card} lookups={lookups} openable />
             {canWrite ? (
               <div className="absolute top-1 right-1 flex gap-0.5 rounded-md bg-white/95 opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                 {/* Keyboard handle (Space/Enter): its keydown bubbles to the card listeners. */}
@@ -232,6 +225,7 @@ export const CardItem = memo(function CardItem({
                   ref={setActivatorNodeRef}
                   type="button"
                   data-card-handle=""
+                  data-card-action=""
                   {...attributes}
                   aria-roledescription={t('board.dnd.cardRole')}
                   aria-label={t('card.dragHandle', { title: card.title })}
@@ -242,6 +236,7 @@ export const CardItem = memo(function CardItem({
                 </button>
                 <button
                   type="button"
+                  data-card-action=""
                   onPointerDown={stop}
                   onTouchStart={stop}
                   onClick={() => setEditing(true)}
@@ -254,6 +249,7 @@ export const CardItem = memo(function CardItem({
                 {canDelete ? (
                   <button
                     type="button"
+                    data-card-action=""
                     onPointerDown={stop}
                     onTouchStart={stop}
                     onClick={() => setConfirming(true)}

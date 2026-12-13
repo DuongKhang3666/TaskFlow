@@ -82,7 +82,15 @@ export const router = createBrowserRouter([
                     lazy: async () => ({
                       Component: (await import('../features/boards/BoardPage')).BoardPage,
                     }),
-                    children: [{ path: 'c/:cardId', element: null }],
+                    children: [
+                      {
+                        path: 'c/:cardId',
+                        // Lazy: the card modal is its own chunk (spec 10.2).
+                        lazy: async () => ({
+                          Component: (await import('../features/cards/CardModal')).CardModalRoute,
+                        }),
+                      },
+                    ],
                   },
                   {
                     path: '/invite/:token',

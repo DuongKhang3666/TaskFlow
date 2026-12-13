@@ -1,4 +1,4 @@
-import type { CardDetailDto, CardSummaryDto } from '@taskflow/shared';
+import type { CardDetailDto, CardSummaryDto, UpdateCardInput } from '@taskflow/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
 import { boardApi } from '../boards/api';
@@ -6,9 +6,9 @@ import {
   appendPosition,
   cardsOfList,
   findCard,
+  mapCard,
   moveCard,
   OPTIMISTIC_TIMESTAMP,
-  patchCard,
   reinsertCard,
   removeCard,
   replaceCard,
@@ -17,16 +17,17 @@ import {
   upsertCard,
 } from '../boards/board-cache';
 import { type BoardMutationVars, useBoardMutation } from '../boards/use-board-mutation';
-
-/** Mirrors a summary from the server into an open `['card', cardId]` detail, if cached. */
-function useSyncCardDetail() {
-  const queryClient = useQueryClient();
-  return (summary: CardSummaryDto) => {
-    queryClient.setQueryData<CardDetailDto>(queryKeys.card(summary.id), (detail) =>
-      detail ? { ...detail, ...summary } : detail,
-    );
-  };
-}
+import {
+  type CardFieldPatch,
+  fieldsFromUpdate,
+  fieldsOfUpdate,
+  type MembershipField,
+  mergeServerCard,
+  patchCardFields,
+  restoreCardFields,
+  restoreMembership,
+  setMembership,
+} from './card-fields';
 
 interface CreateCardVars extends BoardMutationVars {
   /** Client-generated uuid (ADR-08): the card can be dragged/renamed before the server answers. */
@@ -71,26 +72,48 @@ export function useCreateCard(boardId: string) {
   });
 }
 
-interface RenameCardVars extends BoardMutationVars {
+export interface UpdateCardVars extends BoardMutationVars {
   cardId: string;
-  title: string;
+  /** Already parsed by `updateCardSchema` (description normalised: blank -> null). */
+  input: UpdateCardInput;
+  /** Client time of the request: optimistic `completedAt` for `completed: true`. */
+  requestedAt: string;
 }
 
-/** PATCH /cards/:cardId `{ title }` (answers a `CardDetailDto`). */
-export function useRenameCard(boardId: string) {
-  const syncDetail = useSyncCardDetail();
-  return useBoardMutation<RenameCardVars, CardDetailDto>({
+/** Board summaries have no `description`. */
+function summaryPatch({ description: _description, ...patch }: CardFieldPatch): CardFieldPatch {
+  return patch;
+}
+
+/**
+ * PATCH /cards/:cardId `{ title?, description?, dueAt?, completed? }` (US-CARD-01, US-CARD-02),
+ * optimistic on the board card and on the open card detail; the answer is a `CardDetailDto`.
+ */
+export function useUpdateCard(boardId: string) {
+  return useBoardMutation<UpdateCardVars, CardDetailDto>({
     boardId,
     kind: 'update',
     entityId: ({ cardId }) => cardId,
-    request: ({ cardId, title, mutationId }) => boardApi.updateCard(cardId, { title }, mutationId),
-    optimistic: (board, { cardId, title }) => patchCard(board, cardId, { title }),
-    rollback: (board, snapshot, { cardId }) => {
+    request: ({ cardId, input, mutationId }) => boardApi.updateCard(cardId, input, mutationId),
+    optimistic: (board, { cardId, input, requestedAt }) =>
+      mapCard(board, cardId, (card) =>
+        patchCardFields(card, summaryPatch(fieldsFromUpdate(input, card, requestedAt))),
+      ),
+    rollback: (board, snapshot, { cardId, input }) => {
       const previous = findCard(snapshot, cardId);
-      return previous ? patchCard(board, cardId, { title: previous.title }) : board;
+      return previous
+        ? mapCard(board, cardId, (card) => restoreCardFields(card, previous, fieldsOfUpdate(input)))
+        : board;
     },
     commit: (board, card) => replaceCard(board, toCardSummary(card)),
-    onServerData: (card) => syncDetail(toCardSummary(card)),
+    detail: {
+      cardId: ({ cardId }) => cardId,
+      optimistic: (detail, { input, requestedAt }) =>
+        patchCardFields(detail, fieldsFromUpdate(input, detail, requestedAt)),
+      rollback: (detail, snapshot, { input }) =>
+        restoreCardFields(detail, snapshot, fieldsOfUpdate(input)),
+      commit: (detail, card) => mergeServerCard(detail, card),
+    },
   });
 }
 
@@ -102,7 +125,6 @@ interface MoveCardVars extends BoardMutationVars {
 
 /** POST /cards/:cardId/move `{ listId, afterCardId }` (US-BOARD-04, spec 5.5). */
 export function useMoveCard(boardId: string) {
-  const syncDetail = useSyncCardDetail();
   return useBoardMutation<MoveCardVars, CardSummaryDto>({
     boardId,
     kind: 'update',
@@ -114,7 +136,12 @@ export function useMoveCard(boardId: string) {
       moveCard(board, cardId, listId, afterCardId),
     rollback: (board, snapshot, { cardId }) => restoreCardPlace(board, snapshot, cardId),
     commit: (board, card) => replaceCard(board, toCardSummary(card)),
-    onServerData: (card) => syncDetail(toCardSummary(card)),
+    detail: {
+      cardId: ({ cardId }) => cardId,
+      optimistic: (detail) => detail,
+      rollback: (detail) => detail,
+      commit: (detail, card) => mergeServerCard(detail, card),
+    },
   });
 }
 
@@ -138,4 +165,66 @@ export function useDeleteCard(boardId: string) {
       queryClient.removeQueries({ queryKey: queryKeys.card(cardId) });
     },
   });
+}
+
+export interface MembershipVars extends BoardMutationVars {
+  cardId: string;
+  /** User id (assignees) or label id (card labels). */
+  id: string;
+  /** `true` = PUT (add), `false` = DELETE (remove). */
+  present: boolean;
+}
+
+/**
+ * Shared shape of the idempotent `204` toggles (assignees, card labels): optimistic add/remove on
+ * the board card and the open detail, undone per id on failure. There is no server entity to write
+ * back; the server's `card:updated` echo is ours and is skipped (ADR-11).
+ */
+function useMembershipMutation(
+  boardId: string,
+  field: MembershipField,
+  request: (vars: MembershipVars) => Promise<void>,
+  /** Also wait for the label being created by this tab (none for users). */
+  dependsOnId: boolean,
+) {
+  return useBoardMutation<MembershipVars, void>({
+    boardId,
+    kind: 'update',
+    entityId: ({ cardId }) => cardId,
+    dependsOn: ({ id }) => (dependsOnId ? [id] : []),
+    request,
+    optimistic: (board, { cardId, id, present }) =>
+      mapCard(board, cardId, (card) => setMembership(card, field, id, present)),
+    rollback: (board, snapshot, { cardId, id }) => {
+      const previous = findCard(snapshot, cardId);
+      return previous
+        ? mapCard(board, cardId, (card) => restoreMembership(card, previous, field, id))
+        : board;
+    },
+    detail: {
+      cardId: ({ cardId }) => cardId,
+      optimistic: (detail, { id, present }) => setMembership(detail, field, id, present),
+      rollback: (detail, snapshot, { id }) => restoreMembership(detail, snapshot, field, id),
+    },
+  });
+}
+
+/** PUT / DELETE /cards/:cardId/assignees/:userId (US-CARD-03). */
+export function useSetAssignee(boardId: string) {
+  return useMembershipMutation(
+    boardId,
+    'assigneeIds',
+    ({ cardId, id, present, mutationId }) => boardApi.setAssignee(cardId, id, present, mutationId),
+    false,
+  );
+}
+
+/** PUT / DELETE /cards/:cardId/labels/:labelId (US-CARD-04). */
+export function useSetCardLabel(boardId: string) {
+  return useMembershipMutation(
+    boardId,
+    'labelIds',
+    ({ cardId, id, present, mutationId }) => boardApi.setCardLabel(cardId, id, present, mutationId),
+    true,
+  );
 }

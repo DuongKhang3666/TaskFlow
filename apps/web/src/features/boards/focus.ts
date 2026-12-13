@@ -50,3 +50,10 @@ export function focusAfterListRemoval(listId: string): void {
   const neighbour = column ? sibling(column, '[data-list-id]') : null;
   focusLater(neighbour?.querySelector<HTMLElement>('[data-list-handle]') ?? canvas());
 }
+
+/** After the card modal closed: back to the card's open button (if the card is still shown). */
+export function focusCardOpener(cardId: string): void {
+  focusLater(
+    document.querySelector<HTMLElement>(`[data-card-id="${cardId}"] [data-card-open]`) ?? canvas(),
+  );
+}
