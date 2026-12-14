@@ -6,7 +6,7 @@ import { decodeCursor, encodeCursor } from '../common/pagination/cursor';
 import type { BaseDomainEvent } from '../events/domain-events';
 import type { DomainEvents } from '../events/domain-events.service';
 import type { PrismaService } from '../prisma/prisma.service';
-import { ActivitiesService } from './activities.service';
+import { ActivitiesService, nextFallback, violatedReference } from './activities.service';
 import type { NewActivity } from './activity-data';
 
 const USER = '10000000-0000-4000-8000-000000000001';
@@ -56,11 +56,32 @@ const completed: NewActivity = {
   data: { cardTitle: 'Login page' },
 };
 
-function prismaError(code: string): Error {
+/**
+ * Shaped like Prisma 7 + `@prisma/adapter-pg`: the violated FK is in
+ * `meta.driverAdapterError.cause.constraint.index`. No `constraint` = the driver did not say.
+ */
+function prismaError(code: string, constraint?: string): Error {
   return Object.assign(new Error(`prisma ${code}`), {
     name: 'PrismaClientKnownRequestError',
     code,
+    meta: constraint
+      ? {
+          modelName: 'Activity',
+          driverAdapterError: {
+            name: 'DriverAdapterError',
+            cause: { kind: 'ForeignKeyConstraintViolation', constraint: { index: constraint } },
+          },
+        }
+      : { modelName: 'Activity' },
   });
+}
+
+type InsertArgs = { data: Array<{ cardId: string | null; actorId: string | null }> };
+
+function insertCalls(prisma: { activity: { createManyAndReturn: jest.Mock } }): InsertArgs[] {
+  return prisma.activity.createManyAndReturn.mock.calls.map(
+    (call: unknown[]) => call[0] as InsertArgs,
+  );
 }
 
 function setup() {
@@ -163,42 +184,112 @@ describe('ActivitiesService.record', () => {
     expect(events.emit).not.toHaveBeenCalled();
   });
 
-  it('card deleted meanwhile (P2003) -> retries with cardId null and keeps the row', async () => {
+  it('card deleted meanwhile (P2003 on card_id) -> retries with cardId null and keeps the row', async () => {
     const { prisma, events, service } = setup();
     prisma.activity.createManyAndReturn
-      .mockRejectedValueOnce(prismaError('P2003'))
+      .mockRejectedValueOnce(prismaError('P2003', 'activities_card_id_fkey'))
       .mockResolvedValueOnce([row(A1, { cardId: null })]);
 
     const result = await service.record(event(), BOARD, [renamed]);
 
-    expect(prisma.activity.createManyAndReturn).toHaveBeenCalledTimes(2);
-    const retry = prisma.activity.createManyAndReturn.mock.calls[1]?.[0] as {
-      data: Array<{ cardId: string | null }>;
-    };
-    expect(retry.data.map((data) => data.cardId)).toEqual([null]);
+    const calls = insertCalls(prisma);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.data).toEqual([expect.objectContaining({ cardId: null, actorId: ACTOR })]);
     expect(result.map((activity) => activity.cardId)).toEqual([null]);
     expect(events.emit).toHaveBeenCalledTimes(1);
   });
 
-  it('board deleted meanwhile (P2003 twice) -> nothing stored, nothing emitted, warn only', async () => {
+  it('actor deleted meanwhile (P2003 on actor_id) -> retries with actorId null, keeps cardId and the row', async () => {
+    const { prisma, events, service } = setup();
+    prisma.activity.createManyAndReturn
+      .mockRejectedValueOnce(prismaError('P2003', 'activities_actor_id_fkey'))
+      .mockResolvedValueOnce([row(A1, { actor: null })]);
+
+    const result = await service.record(event(), BOARD, [renamed, completed]);
+
+    const calls = insertCalls(prisma);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.data).toEqual([
+      expect.objectContaining({ cardId: CARD, actorId: null }),
+      expect.objectContaining({ cardId: CARD, actorId: null }),
+    ]);
+    expect(result.map((activity) => activity.actor)).toEqual([null]);
+    expect(events.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('actor deleted on a list/board activity (cardId null) -> retried with actorId null', async () => {
+    const { prisma, service } = setup();
+    prisma.activity.createManyAndReturn
+      .mockRejectedValueOnce(prismaError('P2003', 'activities_actor_id_fkey'))
+      .mockResolvedValueOnce([
+        row(A1, { type: 'BOARD_RENAMED', cardId: null, data: { from: 'a', to: 'b' }, actor: null }),
+      ]);
+
+    const result = await service.record(event(), BOARD, [
+      { type: 'BOARD_RENAMED', cardId: null, data: { from: 'a', to: 'b' } },
+    ]);
+
+    const calls = insertCalls(prisma);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.data).toEqual([expect.objectContaining({ cardId: null, actorId: null })]);
+    expect(result).toHaveLength(1);
+  });
+
+  it('card and actor both deleted -> drops one reference per retry, then stores the row', async () => {
+    const { prisma, events, service } = setup();
+    prisma.activity.createManyAndReturn
+      .mockRejectedValueOnce(prismaError('P2003', 'activities_card_id_fkey'))
+      .mockRejectedValueOnce(prismaError('P2003', 'activities_actor_id_fkey'))
+      .mockResolvedValueOnce([row(A1, { cardId: null, actor: null })]);
+
+    await expect(service.record(event(), BOARD, [renamed])).resolves.toHaveLength(1);
+
+    expect(insertCalls(prisma).map((call) => call.data[0])).toEqual([
+      expect.objectContaining({ cardId: CARD, actorId: ACTOR }),
+      expect.objectContaining({ cardId: null, actorId: ACTOR }),
+      expect.objectContaining({ cardId: null, actorId: null }),
+    ]);
+    expect(events.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('board deleted meanwhile (P2003 on board_id) -> no retry, nothing stored or emitted, warn only', async () => {
+    const { prisma, events, service } = setup();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    prisma.activity.createManyAndReturn.mockRejectedValue(
+      prismaError('P2003', 'activities_board_id_fkey'),
+    );
+
+    await expect(service.record(event(), BOARD, [renamed])).resolves.toEqual([]);
+
+    expect(prisma.activity.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`eventId=${EVENT}`));
+    warn.mockRestore();
+  });
+
+  it('unnamed P2003 every time -> drops the card, then the actor, then gives up (3 attempts)', async () => {
     const { prisma, events, service } = setup();
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     prisma.activity.createManyAndReturn.mockRejectedValue(prismaError('P2003'));
 
     await expect(service.record(event(), BOARD, [renamed])).resolves.toEqual([]);
 
-    expect(prisma.activity.createManyAndReturn).toHaveBeenCalledTimes(2);
+    expect(insertCalls(prisma).map((call) => call.data[0])).toEqual([
+      expect.objectContaining({ cardId: CARD, actorId: ACTOR }),
+      expect.objectContaining({ cardId: null, actorId: ACTOR }),
+      expect.objectContaining({ cardId: null, actorId: null }),
+    ]);
     expect(events.emit).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`eventId=${EVENT}`));
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 
-  it('a list/board activity (cardId null) is not retried on P2003', async () => {
+  it('a system event (actorId null) on a list/board activity is not retried on P2003', async () => {
     const { prisma, service } = setup();
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     prisma.activity.createManyAndReturn.mockRejectedValue(prismaError('P2003'));
 
-    await service.record(event(), BOARD, [
+    await service.record({ ...event(), actorId: null }, BOARD, [
       { type: 'BOARD_RENAMED', cardId: null, data: { from: 'a', to: 'b' } },
     ]);
 
@@ -282,5 +373,64 @@ describe('ActivitiesService reads', () => {
       expect.objectContaining({ where: { cardId: CARD } }),
     );
     expect(page).toEqual({ items: [], nextCursor: null });
+  });
+});
+
+describe('violatedReference', () => {
+  const withMeta = (meta: unknown) =>
+    Object.assign(new Error('fk'), { name: 'PrismaClientKnownRequestError', code: 'P2003', meta });
+
+  it.each([
+    ['activities_card_id_fkey', 'card'],
+    ['activities_actor_id_fkey', 'actor'],
+    ['activities_board_id_fkey', 'board'],
+    ['activities_workspace_id_fkey', 'board'],
+  ] as const)('adapter-pg constraint index %s -> %s', (index, expected) => {
+    expect(violatedReference(prismaError('P2003', index))).toBe(expected);
+  });
+
+  it('adapter-pg constraint fields and the legacy field_name are understood too', () => {
+    expect(
+      violatedReference(
+        withMeta({ driverAdapterError: { cause: { constraint: { fields: ['actor_id'] } } } }),
+      ),
+    ).toBe('actor');
+    expect(violatedReference(withMeta({ field_name: 'activities_card_id_fkey (index)' }))).toBe(
+      'card',
+    );
+  });
+
+  it('missing or unexpected meta -> unknown', () => {
+    expect(violatedReference(withMeta(undefined))).toBe('unknown');
+    expect(violatedReference(withMeta({ driverAdapterError: 'x' }))).toBe('unknown');
+    expect(violatedReference(withMeta({ field_name: 42 }))).toBe('unknown');
+  });
+});
+
+describe('nextFallback', () => {
+  const none = { card: false, actor: false };
+  const both = { card: true, actor: true };
+
+  it('drops exactly the named reference, and only once', () => {
+    expect(nextFallback('card', none, both)).toEqual({ card: true, actor: false });
+    expect(nextFallback('actor', none, both)).toEqual({ card: false, actor: true });
+    expect(nextFallback('actor', { card: true, actor: false }, both)).toEqual(both);
+    expect(nextFallback('actor', { card: false, actor: true }, both)).toBeNull();
+  });
+
+  it('board/workspace gone -> give up', () => {
+    expect(nextFallback('board', none, both)).toBeNull();
+  });
+
+  it('unknown -> card first, then actor, then give up; never drops what is already null', () => {
+    expect(nextFallback('unknown', none, both)).toEqual({ card: true, actor: false });
+    expect(nextFallback('unknown', { card: true, actor: false }, both)).toEqual(both);
+    expect(nextFallback('unknown', both, both)).toBeNull();
+    expect(nextFallback('unknown', none, { card: false, actor: true })).toEqual({
+      card: false,
+      actor: true,
+    });
+    expect(nextFallback('unknown', none, none)).toBeNull();
+    expect(nextFallback('card', none, { card: false, actor: true })).toBeNull();
   });
 });

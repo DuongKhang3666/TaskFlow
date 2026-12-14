@@ -10,13 +10,75 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { NewActivity } from './activity-data';
 import { ACTIVITY_SELECT, type ActivityRow, toActivityDto } from './activity.mappers';
 
-/** Prisma `P2003`: a referenced row (card, board) was deleted after the event was emitted. */
-function isForeignKeyViolation(error: unknown): boolean {
+/** Prisma `P2003`: a referenced row (card, actor, board) was deleted after the event was emitted. */
+function isForeignKeyViolation(error: unknown): error is Error & { meta?: unknown } {
   return (
     error instanceof Error &&
     error.name === 'PrismaClientKnownRequestError' &&
     (error as { code?: unknown }).code === 'P2003'
   );
+}
+
+/** Which reference of the row a P2003 is about; `unknown` when the driver did not say. */
+export type ViolatedReference = 'card' | 'actor' | 'board' | 'unknown';
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * Reads the violated constraint from the error. With `@prisma/adapter-pg` it is
+ * `meta.driverAdapterError.cause.constraint` = `{ index: 'activities_actor_id_fkey' }` (or
+ * `{ fields: ['actor_id'] }`); the legacy engine reported `meta.field_name`.
+ */
+export function violatedReference(error: Error & { meta?: unknown }): ViolatedReference {
+  const meta = asRecord(error.meta);
+  const cause = asRecord(asRecord(meta?.driverAdapterError)?.cause);
+  const constraint = asRecord(cause?.constraint);
+  const fields = Array.isArray(constraint?.fields) ? constraint.fields : [];
+  const hint = [constraint?.index, ...fields, meta?.field_name]
+    .filter((part): part is string => typeof part === 'string')
+    .join(' ');
+  if (hint.includes('card_id')) {
+    return 'card';
+  }
+  if (hint.includes('actor_id')) {
+    return 'actor';
+  }
+  if (hint.includes('board_id') || hint.includes('workspace_id')) {
+    return 'board';
+  }
+  return 'unknown';
+}
+
+/** References set to null on retry, as the `SetNull` FKs would have done. */
+export interface Dropped {
+  card: boolean;
+  actor: boolean;
+}
+
+/**
+ * Next insert attempt after a P2003, or null to give up (the board or workspace is gone, its
+ * rows would have been cascaded away anyway). When the driver does not name the constraint,
+ * the card is dropped first, then the actor.
+ */
+export function nextFallback(
+  violated: ViolatedReference,
+  dropped: Dropped,
+  droppable: Dropped,
+): Dropped | null {
+  if (violated === 'board') {
+    return null;
+  }
+  if ((violated === 'card' || violated === 'unknown') && droppable.card && !dropped.card) {
+    return { ...dropped, card: true };
+  }
+  if ((violated === 'actor' || violated === 'unknown') && droppable.actor && !dropped.actor) {
+    return { ...dropped, actor: true };
+  }
+  return null;
 }
 
 /** The domain event's time, so rows keep the order of the operations, not of the listeners. */
@@ -45,9 +107,9 @@ export class ActivitiesService {
    * RealtimeListener turns each into `activity:created` on `board:{boardId}`.
    *
    * Races with deletes (the event is handled after its commit, a later request may already have
-   * removed a referenced row): a deleted card keeps the row with `cardId = null`, exactly what the
-   * `SetNull` FK would have done had the insert come first; a deleted board drops the rows (they
-   * would have been cascaded away anyway).
+   * removed a referenced row): a deleted card or actor keeps the row with `cardId` / `actorId` =
+   * null, exactly what the `SetNull` FKs would have done had the insert come first; a deleted
+   * board drops the rows (they would have been cascaded away anyway).
    */
   async record(
     event: BaseDomainEvent,
@@ -124,38 +186,42 @@ export class ActivitiesService {
     activities: readonly NewActivity[],
   ): Promise<ActivityRow[]> {
     const createdAt = occurredAt(event);
-    const create = (withCard: boolean) =>
+    const create = (dropped: Dropped) =>
       this.prisma.activity.createManyAndReturn({
         data: activities.map((activity) => ({
           workspaceId: event.workspaceId,
           boardId,
-          cardId: withCard ? activity.cardId : null,
-          actorId: event.actorId,
+          cardId: dropped.card ? null : activity.cardId,
+          actorId: dropped.actor ? null : event.actorId,
           type: activity.type,
           data: activity.data satisfies Prisma.InputJsonObject,
           createdAt,
         })),
         select: ACTIVITY_SELECT,
       });
+    const droppable: Dropped = {
+      card: activities.some((activity) => activity.cardId !== null),
+      actor: event.actorId !== null,
+    };
 
-    try {
-      return await create(true);
-    } catch (error) {
-      if (!isForeignKeyViolation(error)) {
-        throw error;
-      }
-    }
-    if (activities.some((activity) => activity.cardId !== null)) {
+    // At most three attempts: each retry drops one more reference, never the same one twice.
+    let dropped: Dropped = { card: false, actor: false };
+    for (;;) {
       try {
-        return await create(false);
+        return await create(dropped);
       } catch (error) {
         if (!isForeignKeyViolation(error)) {
           throw error;
         }
+        const next = nextFallback(violatedReference(error), dropped, droppable);
+        if (!next) {
+          break;
+        }
+        dropped = next;
       }
     }
     this.logger.warn(
-      `Activity skipped: board ${boardId} or the actor no longer exists eventId=${event.eventId}`,
+      `Activity skipped: board ${boardId} or its workspace no longer exists eventId=${event.eventId}`,
     );
     return [];
   }
