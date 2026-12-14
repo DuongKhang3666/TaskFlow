@@ -2,7 +2,11 @@ import { Logger } from '@nestjs/common';
 import type { DomainEvents } from '../events/domain-events.service';
 import type { AppConfig } from '../config/app-config';
 import type { PrismaService } from '../prisma/prisma.service';
-import { DueSoonScheduler, toDueSoonEvent } from './due-soon.scheduler';
+import {
+  DUE_SOON_FIRST_RUN_DELAY_MS,
+  DueSoonScheduler,
+  toDueSoonEvent,
+} from './due-soon.scheduler';
 
 const WORKSPACE = '20000000-0000-4000-8000-000000000001';
 const BOARD = '30000000-0000-4000-8000-000000000001';
@@ -23,11 +27,22 @@ const claimedRow = {
   assigneeIds: [USER],
 };
 
-function setup(env: { DUE_SOON_CHECK_INTERVAL_MS?: number; DUE_SOON_WINDOW_HOURS?: number } = {}) {
+function setup(
+  env: {
+    NODE_ENV?: 'development' | 'test' | 'production';
+    DUE_SOON_CHECK_INTERVAL_MS?: number;
+    DUE_SOON_WINDOW_HOURS?: number;
+  } = {},
+) {
   const prisma = { $queryRaw: jest.fn().mockResolvedValue([]) };
   const emitter = { emitAsync: jest.fn().mockResolvedValue([]) };
   const config = {
-    env: { DUE_SOON_CHECK_INTERVAL_MS: 300_000, DUE_SOON_WINDOW_HOURS: 24, ...env },
+    env: {
+      NODE_ENV: 'production',
+      DUE_SOON_CHECK_INTERVAL_MS: 300_000,
+      DUE_SOON_WINDOW_HOURS: 24,
+      ...env,
+    },
   };
   const scheduler = new DueSoonScheduler(
     prisma as unknown as PrismaService,
@@ -167,5 +182,76 @@ describe('DueSoonScheduler interval', () => {
 
     await scheduler.onModuleDestroy();
     error.mockRestore();
+  });
+
+  it('runs a first pass shortly after boot, without waiting for the first interval tick', async () => {
+    const { prisma, scheduler } = setup({ DUE_SOON_CHECK_INTERVAL_MS: 300_000 });
+
+    scheduler.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(DUE_SOON_FIRST_RUN_DELAY_MS - 1);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+
+    // Only once: the next pass is the interval tick.
+    await jest.advanceTimersByTimeAsync(300_000 - DUE_SOON_FIRST_RUN_DELAY_MS - 1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    await scheduler.onModuleDestroy();
+  });
+
+  it('the boot pass is skipped while an interval pass is still running (no overlap)', async () => {
+    const interval = DUE_SOON_FIRST_RUN_DELAY_MS - 1_000;
+    const { prisma, scheduler } = setup({ DUE_SOON_CHECK_INTERVAL_MS: interval });
+    let release: (rows: unknown[]) => void = () => undefined;
+    prisma.$queryRaw.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+
+    scheduler.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(interval);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    // Boot pass comes due while the first tick is still running.
+    await jest.advanceTimersByTimeAsync(DUE_SOON_FIRST_RUN_DELAY_MS - interval);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+
+    release([]);
+    await jest.advanceTimersByTimeAsync(interval);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    await scheduler.onModuleDestroy();
+  });
+
+  it('an interval tick is skipped while the boot pass is still running (no overlap)', async () => {
+    const interval = DUE_SOON_FIRST_RUN_DELAY_MS + 1_000;
+    const { prisma, scheduler } = setup({ DUE_SOON_CHECK_INTERVAL_MS: interval });
+    let release: (rows: unknown[]) => void = () => undefined;
+    prisma.$queryRaw.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+
+    scheduler.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(interval);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+
+    release([]);
+    await jest.advanceTimersByTimeAsync(interval);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    await scheduler.onModuleDestroy();
+  });
+
+  it('shutdown before the boot pass cancels it and waits for a running pass', async () => {
+    const { prisma, scheduler } = setup({ DUE_SOON_CHECK_INTERVAL_MS: 300_000 });
+
+    scheduler.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(DUE_SOON_FIRST_RUN_DELAY_MS - 1);
+    await scheduler.onModuleDestroy();
+    await jest.advanceTimersByTimeAsync(600_000);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('NODE_ENV=test: no boot pass (integration tests call runOnce themselves)', async () => {
+    const { prisma, scheduler } = setup({ NODE_ENV: 'test', DUE_SOON_CHECK_INTERVAL_MS: 300_000 });
+
+    scheduler.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(300_000 - 1);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    await scheduler.onModuleDestroy();
   });
 });
