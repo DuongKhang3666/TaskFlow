@@ -1,6 +1,7 @@
 import { Controller, Delete, HttpCode, Patch, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  ErrorCode,
   type BoardIdParam,
   boardIdParamSchema,
   type CreateListInput,
@@ -13,17 +14,20 @@ import {
   type UpdateListInput,
   updateListSchema,
 } from '@taskflow/shared';
+import { ApiOk, ApiErrors, ApiEmpty, R, ApiSecured } from '../common/swagger/api-docs';
 import { Mutation, type MutationContext } from '../common/decorators/mutation-context';
 import { ZodBody, ZodParam } from '../common/decorators/zod-body';
 import { ListsService } from './lists.service';
 
 @ApiTags('lists')
-@ApiBearerAuth()
+@ApiSecured()
 @Controller()
 export class ListsController {
   constructor(private readonly lists: ListsService) {}
 
   @Post('boards/:boardId/lists')
+  @ApiOk(R.list, 201)
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.ID_ALREADY_EXISTS)
   @ApiOperation({ summary: 'Append a list to the board (list:write); `id` may be client-made' })
   create(
     @Mutation() ctx: MutationContext,
@@ -34,6 +38,8 @@ export class ListsController {
   }
 
   @Patch('lists/:listId')
+  @ApiOk(R.list)
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Rename a list (list:write)' })
   update(
     @Mutation() ctx: MutationContext,
@@ -45,6 +51,8 @@ export class ListsController {
 
   @Post('lists/:listId/move')
   @HttpCode(200)
+  @ApiOk(R.list)
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.POSITION_CONFLICT)
   @ApiOperation({ summary: 'Move a list after `afterListId` (null = first) (list:write)' })
   move(
     @Mutation() ctx: MutationContext,
@@ -56,6 +64,8 @@ export class ListsController {
 
   @Delete('lists/:listId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Delete a list and its cards (list:delete)' })
   remove(
     @Mutation() ctx: MutationContext,

@@ -1,23 +1,27 @@
 import { Controller, Delete, HttpCode, Put } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  ErrorCode,
   type CardAssigneeParam,
   cardAssigneeParamSchema,
   type CardLabelParam,
   cardLabelParamSchema,
 } from '@taskflow/shared';
+import { ApiEmpty, ApiErrors, ApiSecured } from '../common/swagger/api-docs';
 import { Mutation, type MutationContext } from '../common/decorators/mutation-context';
 import { ZodParam } from '../common/decorators/zod-body';
 import { CardLinksService } from './card-links.service';
 
 @ApiTags('cards')
-@ApiBearerAuth()
+@ApiSecured()
 @Controller()
 export class CardLinksController {
   constructor(private readonly links: CardLinksService) {}
 
   @Put('cards/:cardId/assignees/:userId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.ASSIGNEE_NOT_MEMBER)
   @ApiOperation({ summary: 'Assign a workspace member to the card, idempotent (card:write)' })
   addAssignee(
     @Mutation() ctx: MutationContext,
@@ -28,6 +32,8 @@ export class CardLinksController {
 
   @Delete('cards/:cardId/assignees/:userId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Unassign a user from the card, idempotent (card:write)' })
   removeAssignee(
     @Mutation() ctx: MutationContext,
@@ -38,6 +44,8 @@ export class CardLinksController {
 
   @Put('cards/:cardId/labels/:labelId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.LABEL_BOARD_MISMATCH)
   @ApiOperation({
     summary: 'Attach a label of the same board to the card, idempotent (card:write)',
   })
@@ -50,6 +58,8 @@ export class CardLinksController {
 
   @Delete('cards/:cardId/labels/:labelId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Detach a label from the card, idempotent (card:write)' })
   removeLabel(
     @Mutation() ctx: MutationContext,
