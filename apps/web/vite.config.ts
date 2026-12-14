@@ -1,6 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 const API_TARGET = process.env.VITE_DEV_API_TARGET ?? 'http://localhost:3000';
 
@@ -14,6 +14,11 @@ export default defineConfig({
       '/api': { target: API_TARGET, changeOrigin: false },
       '/socket.io': { target: API_TARGET, ws: true, changeOrigin: false },
     },
+  },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
+    restoreMocks: true,
   },
   build: {
     sourcemap: true,
