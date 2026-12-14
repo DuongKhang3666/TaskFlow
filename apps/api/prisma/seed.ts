@@ -13,8 +13,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { generateKeyAfter } from '@taskflow/shared';
 import { PasswordService } from '../src/auth/password.service';
 import {
+  type ActivityType,
   type BoardColor,
   type LabelColor,
+  type Prisma,
   PrismaClient,
   type WorkspaceRole,
 } from '../src/generated/prisma/client';
@@ -344,6 +346,18 @@ interface NotificationSeed {
   createdAt: Date;
 }
 
+/** An activity-log row; `createdAt` is assigned in order once every row is known. */
+interface ActivitySeed {
+  boardId: string;
+  cardId: string | null;
+  actor: UserKey;
+  type: ActivityType;
+  data: Prisma.InputJsonObject;
+}
+
+/** Activity rows are spread over the last days, one every ACTIVITY_STEP_MINUTES. */
+const ACTIVITY_STEP_MINUTES = 7;
+
 /** Per user: how many notifications are kept, and how many of them stay unread (the newest). */
 const NOTIFICATIONS_PER_USER = 5;
 const UNREAD_PER_USER = 3;
@@ -414,8 +428,18 @@ async function main(): Promise<void> {
           select: { id: true },
         });
 
-        const counts = { boards: 0, lists: 0, cards: 0, labels: 0, comments: 0, notifications: 0 };
+        const counts = {
+          boards: 0,
+          lists: 0,
+          cards: 0,
+          labels: 0,
+          comments: 0,
+          notifications: 0,
+          activities: 0,
+        };
         const notificationSeeds: NotificationSeed[] = [];
+        const activitySeeds: ActivitySeed[] = [];
+        const userName = (key: UserKey): string => USERS.find((u) => u.key === key)?.name ?? key;
         for (const boardSeed of BOARDS) {
           const board = await tx.board.create({
             data: {
@@ -429,12 +453,14 @@ async function main(): Promise<void> {
           counts.boards += 1;
 
           const labelIds = new Map<string, string>();
+          const labelColors = new Map<string, LabelColor>();
           for (const [name, color] of boardSeed.labels) {
             const label = await tx.label.create({
               data: { boardId: board.id, name, color },
               select: { id: true },
             });
             labelIds.set(name, label.id);
+            labelColors.set(name, color);
             counts.labels += 1;
           }
 
@@ -447,6 +473,13 @@ async function main(): Promise<void> {
               select: { id: true },
             });
             listIds.set(title, list.id);
+            activitySeeds.push({
+              boardId: board.id,
+              cardId: null,
+              actor: boardSeed.by,
+              type: 'LIST_CREATED',
+              data: { listId: list.id, listTitle: title },
+            });
             counts.lists += 1;
           }
 
@@ -489,6 +522,36 @@ async function main(): Promise<void> {
               select: { id: true },
             });
             counts.cards += 1;
+            const log = (
+              actor: UserKey,
+              type: ActivityType,
+              data: Prisma.InputJsonObject,
+            ): void => {
+              activitySeeds.push({ boardId: board.id, cardId: created.id, actor, type, data });
+            };
+            log(card.by, 'CARD_CREATED', {
+              cardTitle: card.title,
+              listId,
+              listTitle: card.list,
+            });
+            for (const assignee of card.assignees ?? []) {
+              log(card.by, 'CARD_ASSIGNEE_ADDED', {
+                cardTitle: card.title,
+                assigneeId: ids[assignee],
+                assigneeName: userName(assignee),
+              });
+            }
+            for (const name of card.labels ?? []) {
+              log(card.by, 'CARD_LABEL_ADDED', {
+                cardTitle: card.title,
+                labelId: labelIds.get(name) ?? '',
+                labelName: name,
+                labelColor: labelColors.get(name) ?? 'GRAY',
+              });
+            }
+            if (card.done) {
+              log(card.assignees?.[0] ?? card.by, 'CARD_COMPLETED', { cardTitle: card.title });
+            }
             const about = {
               boardId: board.id,
               boardTitle: boardSeed.title,
@@ -533,6 +596,7 @@ async function main(): Promise<void> {
                   });
                 }
               }
+              log(author, 'COMMENT_ADDED', { cardTitle: card.title, commentId: comment.id });
               minutesAgo -= 60;
               counts.comments += 1;
             }
@@ -571,6 +635,20 @@ async function main(): Promise<void> {
             counts.notifications += 1;
           }
         }
+        // Activity log: oldest first, ending a few minutes ago, so the board feed is stable.
+        const firstActivityAt = now - activitySeeds.length * ACTIVITY_STEP_MINUTES * 60_000;
+        await tx.activity.createMany({
+          data: activitySeeds.map((seed, index) => ({
+            workspaceId: workspace.id,
+            boardId: seed.boardId,
+            cardId: seed.cardId,
+            actorId: ids[seed.actor],
+            type: seed.type,
+            data: seed.data,
+            createdAt: new Date(firstActivityAt + index * ACTIVITY_STEP_MINUTES * 60_000),
+          })),
+        });
+        counts.activities = activitySeeds.length;
         return { users: USERS.length, ...counts };
       },
       { timeout: 60_000, maxWait: 10_000 },
@@ -578,7 +656,7 @@ async function main(): Promise<void> {
 
     console.log(
       `Seed done: workspace "${WORKSPACE_NAME}" with ${counts.users} users, ${counts.boards} boards, ` +
-        `${counts.lists} lists, ${counts.cards} cards, ${counts.labels} labels, ${counts.comments} comments, ${counts.notifications} notifications.`,
+        `${counts.lists} lists, ${counts.cards} cards, ${counts.labels} labels, ${counts.comments} comments, ${counts.notifications} notifications, ${counts.activities} activities.`,
     );
     console.log(
       `Sign in as ${email('an')} (OWNER), ${email('chi')} (ADMIN), ${email('binh')} or ${email('dung')} (MEMBER) with SEED_DEMO_PASSWORD.`,
