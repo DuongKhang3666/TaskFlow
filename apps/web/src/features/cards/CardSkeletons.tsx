@@ -1,3 +1,4 @@
+import { Skeleton, SkeletonRegion } from '../../components/ui/Skeleton';
 import { useT } from '../../i18n/I18nProvider';
 
 const SIDEBAR_BUTTONS = 4;
@@ -6,36 +7,35 @@ const SIDEBAR_BUTTONS = 4;
 export function CardModalSkeleton() {
   const t = useT();
   return (
-    <div role="status" aria-busy="true">
-      <span className="sr-only">{t('card.modal.loading')}</span>
+    <SkeletonRegion label={t('card.modal.loading')}>
       <div aria-hidden="true" className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
         <div className="flex flex-col gap-6">
           <div className="flex gap-6">
             <div className="flex flex-col gap-1.5">
-              <div className="h-3 w-16 animate-pulse rounded bg-slate-200" />
-              <div className="h-7 w-28 animate-pulse rounded bg-slate-100" />
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-7 w-28" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <div className="h-3 w-16 animate-pulse rounded bg-slate-200" />
-              <div className="h-7 w-24 animate-pulse rounded bg-slate-100" />
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-7 w-24" />
             </div>
           </div>
           <div className="flex flex-col gap-2">
-            <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
-            <div className="h-16 animate-pulse rounded-md bg-slate-100" />
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-16" />
           </div>
           <div className="flex flex-col gap-2">
-            <div className="h-4 w-28 animate-pulse rounded bg-slate-200" />
-            <div className="h-20 animate-pulse rounded-md bg-slate-100" />
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-20" />
           </div>
         </div>
         <div className="flex flex-col gap-2">
           {Array.from({ length: SIDEBAR_BUTTONS }, (_, index) => (
-            <div key={index} className="h-9 animate-pulse rounded-md bg-slate-100" />
+            <Skeleton key={index} className="h-9" />
           ))}
         </div>
       </div>
-    </div>
+    </SkeletonRegion>
   );
 }
 
@@ -43,10 +43,9 @@ export function CardModalSkeleton() {
 export function DescriptionSkeleton() {
   const t = useT();
   return (
-    <div role="status" aria-busy="true" className="flex flex-col gap-2">
-      <span className="sr-only">{t('card.description.loading')}</span>
-      <div aria-hidden="true" className="h-3.5 w-full animate-pulse rounded bg-slate-100" />
-      <div aria-hidden="true" className="h-3.5 w-4/5 animate-pulse rounded bg-slate-100" />
-    </div>
+    <SkeletonRegion label={t('card.description.loading')} className="flex flex-col gap-2">
+      <Skeleton className="h-3.5 w-full" />
+      <Skeleton className="h-3.5 w-4/5" />
+    </SkeletonRegion>
   );
 }
