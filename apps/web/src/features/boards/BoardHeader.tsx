@@ -161,8 +161,8 @@ export function BoardHeader({
         type="button"
         aria-expanded={activityOpen}
         aria-controls={activityOpen ? activityPanelId : undefined}
-        aria-label={t('activity.open')}
-        title={t('activity.open')}
+        aria-label={activityOpen ? t('activity.close') : t('activity.open')}
+        title={activityOpen ? t('activity.close') : t('activity.open')}
         onClick={onToggleActivity}
         className={cn(
           'inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600',

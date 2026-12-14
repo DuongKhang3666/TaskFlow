@@ -60,8 +60,8 @@ export function CardDiscussionTabs(props: CardModalSlotProps) {
       role="tabpanel"
       aria-labelledby={tabId(tab)}
       hidden={selected !== tab}
-      // The activity feed may have no focusable content: the panel itself takes the tab stop.
-      tabIndex={tab === 'activity' ? 0 : undefined}
+      // WAI-ARIA tabs: every panel is a tab stop (the activity feed may have no focusable content).
+      tabIndex={0}
       className="outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
     >
       {content}

@@ -532,7 +532,6 @@ export const en: Messages = {
     },
   },
   activity: {
-    title: 'Activity',
     open: 'Show board activity',
     close: 'Close activity',
     panelLabel: 'Board activity',

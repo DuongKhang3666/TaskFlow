@@ -534,7 +534,6 @@ export const vi = {
     },
   },
   activity: {
-    title: 'Hoạt động',
     open: 'Xem hoạt động của board',
     close: 'Đóng bảng hoạt động',
     panelLabel: 'Hoạt động của board',
