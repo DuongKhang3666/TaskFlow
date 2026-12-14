@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { useAuth } from '../features/auth/AuthProvider';
 import { refreshSession } from '../lib/api-client';
-import { getAccessToken } from '../lib/auth-session';
+import { getAccessToken, subscribeSession } from '../lib/auth-session';
 import { type AppSocket, createSocket } from '../lib/socket';
 
 /**
@@ -49,6 +49,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const [rawState, setConnectionState] = useState<ConnectionState | 'idle'>('idle');
   const authReconnects = useRef(0);
   const serverDrops = useRef(0);
+  /** After an `UNAUTHORIZED` handshake: one reconnect is tried when a NEW access token appears. */
+  const rejection = useRef<'none' | 'rejected' | 'retried'>('none');
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stableTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -62,6 +64,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onConnect = () => {
       authReconnects.current = 0;
+      rejection.current = 'none';
       setConnectionState('connected');
       // Only a connection that survives a while resets the backoff of server-side drops.
       stableTimer.current = setTimeout(() => {
@@ -92,7 +95,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const onConnectError = (error: Error) => {
       const code = handshakeCode(error);
       if (code === 'UNAUTHORIZED') {
-        // Final: the token is missing or invalid, not merely expired. Refreshing cannot help.
+        // The token is missing or invalid, not merely expired: refreshing here cannot help. Give up
+        // for now; the first new token (a refresh or login elsewhere) earns ONE more attempt.
+        rejection.current = rejection.current === 'retried' ? 'retried' : 'rejected';
         socket.disconnect();
         setConnectionState('disconnected');
         return;
@@ -111,6 +116,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const onReconnectAttempt = () => setConnectionState('reconnecting');
     const onReconnectFailed = () => setConnectionState('disconnected');
 
+    const stopSession = subscribeSession((auth) => {
+      if (auth && rejection.current === 'rejected') {
+        rejection.current = 'retried';
+        setConnectionState('reconnecting');
+        socket.connect();
+      }
+    });
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('connect_error', onConnectError);
@@ -122,6 +135,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       socket.off('connect_error', onConnectError);
       socket.io.off('reconnect_attempt', onReconnectAttempt);
       socket.io.off('reconnect_failed', onReconnectFailed);
+      stopSession();
       clearTimers();
     };
   }, [socket, clearTimers]);
