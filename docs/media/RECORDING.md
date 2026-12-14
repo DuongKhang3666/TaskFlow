@@ -1,9 +1,9 @@
 # Recording the README media
 
-The README links to three GIFs (scenarios R2, R5 and R13 of the real-time checklist, spec section 11.4) and a few
-screenshots. They are recorded by hand against the local demo stack and committed here under the file names below.
-Until a file exists, the README lists it as "coming soon" (text only); once you add a file, switch its row in the
-README to an inline image.
+The README shows three GIFs (scenarios R2, R5 and R13 of the real-time checklist, spec section 11.4) and five
+screenshots, all stored here. The current files were captured from the local dev stack (`pnpm dev`, seeded demo) in two
+browser sessions on different origins (`localhost` and `[::1]`, so each keeps its own login) and assembled side by side
+into GIFs. To re-record them by hand, follow the script below.
 
 ## Setup (all recordings)
 
@@ -35,7 +35,8 @@ README to an inline image.
 ## R13 - language switch (`docs/media/r13-language-switch.gif`, 8 s)
 
 1. Window 1 has a card modal open, UI in Vietnamese; window 2 shows the same board in Vietnamese.
-2. Window 1: open the language menu, choose English. All labels, dates and toasts change at once and the modal stays open.
+2. Window 1: close the modal (the header is behind its overlay), choose English in the header, reopen the card. All
+   labels, dates and relative times are now in English.
 3. Window 2 keeps its own language (Vietnamese). Show both for 2 s at the end.
 
 ## Screenshots (PNG, 1600 px wide, light theme, demo data)

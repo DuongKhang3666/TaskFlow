@@ -32,16 +32,30 @@ integration tests on a real PostgreSQL, and a CI/CD pipeline that deploys to a v
 
 ## Demo media
 
-Recordings and screenshots are still to be captured (the script is in [docs/media/RECORDING.md](docs/media/RECORDING.md)).
-Nothing below is an image link yet, so no broken pictures; each row becomes an inline image once its file is committed.
+Two browsers side by side: An (OWNER) on the left, Binh (MEMBER) on the right, both on the board "Sprint 12 - Web" of
+the seeded demo. How they were made: [docs/media/RECORDING.md](docs/media/RECORDING.md).
 
-| Media                                                         | Shows                                             | Status      |
-| ------------------------------------------------------------- | ------------------------------------------------- | ----------- |
-| `docs/media/r2-drag-sync.gif` (GIF)                           | Drag a card; the second browser follows           | coming soon |
-| `docs/media/r5-comment-notification.gif` (GIF)                | Live comment and notification bell in two windows | coming soon |
-| `docs/media/r13-language-switch.gif` (GIF)                    | Switch language with a card open, other user kept | coming soon |
-| `docs/media/board.png`, `card-modal.png`, `notifications.png` | Board, card modal, notifications                  | coming soon |
-| `docs/media/swagger.png`, `ci-cd-pipeline.png`                | Swagger UI, GitHub Actions run                    | coming soon |
+**Drag a card, the other browser follows (R2)**
+
+![An drags "Login page" from Todo to Doing; Binh's board shows the move at once](docs/media/r2-drag-sync.gif)
+
+**Live comment and notification (R5)**
+
+![An comments on a card assigned to Binh; the comment, the counter and Binh's bell update live](docs/media/r5-comment-notification.gif)
+
+**Language switch per user (R13)**
+
+![An switches to English; Binh keeps Vietnamese](docs/media/r13-language-switch.gif)
+
+| Board                                                             | Card modal                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| ![Board with labels, due dates and avatars](docs/media/board.png) | ![Card modal with labels, description and a comment](docs/media/card-modal.png) |
+
+| Notifications                                               | Swagger UI                                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| ![Notification bell dropdown](docs/media/notifications.png) | ![Swagger UI with the card move endpoint expanded](docs/media/swagger.png) |
+
+![GitHub Actions: green CI runs, each followed by the CD rehearsal](docs/media/ci-cd-pipeline.png)
 
 ## Run the demo (one command)
 
