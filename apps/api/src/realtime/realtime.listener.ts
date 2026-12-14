@@ -280,6 +280,19 @@ export class RealtimeListener {
     });
   }
 
+  /** Activity log row (US-ACT-01 AC3); the event is emitted by ActivitiesService after insert. */
+  @OnEvent(DOMAIN_EVENTS.ACTIVITY_CREATED, LISTENER)
+  onActivityCreated(event: DomainEventPayloads['activity.created']): void {
+    this.run(DOMAIN_EVENTS.ACTIVITY_CREATED, event, () => {
+      const boardId = event.activity.boardId;
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.ACTIVITY_CREATED,
+        toEnvelope(event, { activity: event.activity }, boardId),
+      );
+    });
+  }
+
   // ---- user rooms ----------------------------------------------------------------------------
 
   /** Every tab of the recipient (spec 5.7). Envelope `boardId` is null like other user events. */
