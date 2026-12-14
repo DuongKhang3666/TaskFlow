@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type {
+  ActivityDto,
   AttachmentDto,
   BoardDto,
   CardSummaryDto,
@@ -527,6 +528,33 @@ describe('RealtimeListener: notification.created', () => {
         target: IDS.other,
         event: 'notification:created',
         envelope: envelope({ notification }, null),
+      },
+    ]);
+  });
+});
+
+describe('RealtimeListener: activity.created (US-ACT-01 AC3)', () => {
+  const activity: ActivityDto = {
+    id: IDS.notification,
+    type: 'CARD_MOVED',
+    actor: { id: IDS.actor, name: 'An', avatarUrl: null },
+    boardId: IDS.board,
+    cardId: IDS.card,
+    data: { cardTitle: 'Login page', fromListTitle: 'Todo', toListTitle: 'Done' },
+    createdAt: AT,
+  };
+
+  it('-> activity:created { activity } to board:{activity.boardId}, envelope passed through', () => {
+    const { broadcaster, listener } = setup();
+
+    listener.onActivityCreated({ ...base(), activity });
+
+    expect(broadcaster.calls).toEqual([
+      {
+        kind: 'board',
+        target: IDS.board,
+        event: 'activity:created',
+        envelope: envelope({ activity }),
       },
     ]);
   });
