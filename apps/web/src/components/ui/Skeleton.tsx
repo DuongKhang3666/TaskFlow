@@ -3,11 +3,22 @@ import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
 /** A pulsing placeholder block; decorative, the surrounding `SkeletonRegion` announces loading. */
-export function Skeleton({ className }: { className?: string }) {
+export function Skeleton({
+  className,
+  shape = 'rect',
+}: {
+  className?: string;
+  /** `circle` swaps the kit's `rounded-md` for `rounded-full` (a class passed in `className` would lose). */
+  shape?: 'rect' | 'circle';
+}) {
   return (
     <div
       aria-hidden="true"
-      className={cn('animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none', className)}
+      className={cn(
+        'animate-pulse bg-slate-200 motion-reduce:animate-none',
+        shape === 'circle' ? 'rounded-full' : 'rounded-md',
+        className,
+      )}
     />
   );
 }
@@ -52,7 +63,7 @@ export function RowsSkeleton({ count = 3 }: { count?: number }) {
       <div className="flex flex-col gap-3" aria-hidden="true">
         {Array.from({ length: count }, (_, index) => (
           <div key={index} className="flex items-center gap-3">
-            <Skeleton className="size-8 shrink-0 rounded-full" />
+            <Skeleton shape="circle" className="size-8 shrink-0" />
             <Skeleton className="h-4 flex-1" />
             <Skeleton className="h-6 w-16" />
           </div>
