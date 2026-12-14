@@ -26,7 +26,7 @@ describe('socket retry gate', () => {
     expect(gate.shouldRetry('y')).toBe(true);
   });
 
-  it('never retries on logout (null token) or a missing rejected token mismatch', () => {
+  it('never retries on logout (null token), and retries after a rejection that carried no token', () => {
     const gate = createSocketRetryGate();
     gate.reject('old');
     expect(gate.shouldRetry(null)).toBe(false);
