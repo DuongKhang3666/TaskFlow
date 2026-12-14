@@ -126,12 +126,16 @@ export async function waitForEvent<T = unknown>(
   }
 }
 
-/** Socket events derived from other mutations (activity feed, notifications). */
-const DERIVED_SOCKET_EVENTS = new Set(['activity:created', 'notification:created']);
+/**
+ * Socket events derived from other mutations. Only the activity feed is hidden by default:
+ * `notification:created` goes to user rooms, so it never clutters board-room asserts and
+ * isolation checks on it must stay active.
+ */
+const DERIVED_SOCKET_EVENTS = new Set(['activity:created']);
 
 /**
  * Names of the events received and not consumed yet (does not consume them). Derived events
- * (`activity:created`, `notification:created`) are left out unless `{ includeDerived: true }`.
+ * (`activity:created`) are left out unless `{ includeDerived: true }`.
  */
 export function pendingEvents(
   socket: TestSocket,
@@ -156,7 +160,9 @@ export function clearEvents(socket: TestSocket): void {
  */
 export async function expectNoEvent(socket: TestSocket, ms = 250, name?: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
-  const pending = pendingEvents(socket, { includeDerived: name !== undefined }).filter((event) => name === undefined || event === name);
+  const pending = pendingEvents(socket, { includeDerived: name !== undefined }).filter(
+    (event) => name === undefined || event === name,
+  );
   expect(pending).toEqual([]);
 }
 

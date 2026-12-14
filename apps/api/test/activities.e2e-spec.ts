@@ -3,6 +3,7 @@ import { type ActivityDto, activityDtoSchema, ErrorCode, type Paginated } from '
 import {
   apiCreateBoard,
   apiCreateCard,
+  apiCreateLabel,
   apiCreateList,
   closeAllSockets,
   connectSocket,
@@ -96,6 +97,13 @@ describe('activities (e2e)', () => {
       expect(board.error.message).toBe(
         expectError(
           await t.get(`/boards/${randomUUID()}/activities`, { token: fx.outsider.token }),
+          404,
+          ErrorCode.NOT_FOUND,
+        ).error.message,
+      );
+      expect(card.error.message).toBe(
+        expectError(
+          await t.get(`/cards/${randomUUID()}/activities`, { token: fx.outsider.token }),
           404,
           ErrorCode.NOT_FOUND,
         ).error.message,
@@ -210,8 +218,8 @@ describe('activities (e2e)', () => {
 
     it('deleting a card right after updating it stores the rows (cardId null) without errors', async () => {
       const fresh = (await apiCreateCard(t, owner(), listId, { title: 'Fresh' })).id;
-      // No waiting between the calls: the listeners of create/update run after the delete, so the
-      // insert hits the foreign key (P2003) and must fall back to cardId null.
+      // No waiting between the calls: the listeners of create/update may run after the delete, so
+      // the insert can hit the foreign key (P2003) and must fall back to cardId null.
       await t.patch(`/cards/${fresh}`, { title: 'Fresh 2' }, { token: owner() }).expect(200);
       await t.delete(`/cards/${fresh}`, { token: owner() }).expect(204);
       const items = await eventually(
@@ -302,12 +310,111 @@ describe('activities (e2e)', () => {
     });
   });
 
+  describe('failed mutations', () => {
+    it('write no activity row (422/404 move, 400 body, 403 role), only the sentinel does', async () => {
+      const before = await baseline();
+      expectError(
+        await t.post(
+          `/cards/${cardId}/move`,
+          { listId: randomUUID(), afterCardId: null },
+          { token: owner() },
+        ),
+        422,
+        ErrorCode.LIST_BOARD_MISMATCH,
+      );
+      expectError(
+        await t.post(
+          `/cards/${randomUUID()}/move`,
+          { listId, afterCardId: null },
+          { token: owner() },
+        ),
+        404,
+        ErrorCode.NOT_FOUND,
+      );
+      expectError(
+        await t.patch(`/cards/${cardId}`, { title: '' }, { token: owner() }),
+        400,
+        ErrorCode.VALIDATION_ERROR,
+      );
+      expectError(
+        await t.delete(`/lists/${listId}`, { token: member() }),
+        403,
+        ErrorCode.FORBIDDEN,
+      );
+      await t.patch(`/cards/${cardId}`, { title: 'Sentinel' }, { token: owner() }).expect(200);
+      await waitForRows(before + 1);
+      await settle();
+      expect(await baseline()).toBe(before + 1);
+      const latest = (await boardFeed()).items;
+      expect(latest[0]).toMatchObject({ type: 'CARD_RENAMED', data: { to: 'Sentinel' } });
+    });
+  });
+
+  describe('card links, comments and completion', () => {
+    it('logs one row per change with the documented data keys', async () => {
+      const label = await apiCreateLabel(t, owner(), boardId, { name: 'Bug', color: 'RED' });
+      const bob = fx.members[0]!;
+      const steps: Array<[string, () => Promise<unknown>, string[]]> = [
+        [
+          'CARD_ASSIGNEE_ADDED',
+          () => t.put(`/cards/${cardId}/assignees/${bob.id}`, undefined, { token: owner() }),
+          ['cardTitle', 'assigneeId', 'assigneeName'],
+        ],
+        [
+          'CARD_ASSIGNEE_REMOVED',
+          () => t.delete(`/cards/${cardId}/assignees/${bob.id}`, { token: owner() }),
+          ['cardTitle', 'assigneeId', 'assigneeName'],
+        ],
+        [
+          'CARD_LABEL_ADDED',
+          () => t.put(`/cards/${cardId}/labels/${label.id}`, undefined, { token: owner() }),
+          ['cardTitle', 'labelId', 'labelName', 'labelColor'],
+        ],
+        [
+          'CARD_LABEL_REMOVED',
+          () => t.delete(`/cards/${cardId}/labels/${label.id}`, { token: owner() }),
+          ['cardTitle', 'labelId', 'labelName', 'labelColor'],
+        ],
+        [
+          'COMMENT_ADDED',
+          () => t.post(`/cards/${cardId}/comments`, { body: 'hello' }, { token: member() }),
+          ['cardTitle', 'commentId'],
+        ],
+        [
+          'CARD_COMPLETED',
+          () => t.patch(`/cards/${cardId}`, { completed: true }, { token: owner() }),
+          ['cardTitle'],
+        ],
+        [
+          'CARD_REOPENED',
+          () => t.patch(`/cards/${cardId}`, { completed: false }, { token: owner() }),
+          ['cardTitle'],
+        ],
+      ];
+      // ATTACHMENT_ADDED is not covered here: uploads need the Cloudinary fake and live in
+      // attachments.e2e-spec.ts; the builder itself is unit-tested in activity-builders.spec.ts.
+      for (const [type, run, keys] of steps) {
+        const before = await baseline();
+        const res = (await run()) as { status: number };
+        expect([200, 201, 204]).toContain(res.status);
+        await waitForRows(before + 1);
+        const row = (await boardFeed()).items[0]!;
+        expect(row.type).toBe(type);
+        expect(row.cardId).toBe(cardId);
+        expect(Object.keys(row.data as object).sort()).toEqual([...keys].sort());
+      }
+    });
+  });
+
   describe('realtime', () => {
     it('sends activity:created { activity } to the board room only', async () => {
       const inRoom = await connectSocket(url, member());
       const outsider = await connectSocket(url, fx.outsider.token);
       expect(await joinBoard(inRoom, boardId)).toEqual({ ok: true });
-      await joinBoard(outsider, boardId); // refused (404 ack): never enters the room
+      expect(await joinBoard(outsider, boardId)).toMatchObject({
+        ok: false,
+        error: { code: ErrorCode.NOT_FOUND },
+      }); // refused: never enters the room
       const mutationId = randomUUID();
       await t
         .patch(
@@ -328,7 +435,7 @@ describe('activities (e2e)', () => {
       });
       const persisted = (await cardFeed()).items.find((item) => item.type === 'CARD_RENAMED');
       expect(envelope.data.activity.id).toBe(persisted?.id);
-      await expectNoEvent(outsider, 150);
+      await expectNoEvent(outsider, 150, 'activity:created');
     });
   });
 });
