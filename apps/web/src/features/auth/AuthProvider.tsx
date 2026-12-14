@@ -1,4 +1,10 @@
-import type { AuthResponse, LoginInput, RegisterInput, UserDto } from '@taskflow/shared';
+import type {
+  AuthResponse,
+  LoginInput,
+  RegisterInput,
+  UserDto,
+  WorkspaceDto,
+} from '@taskflow/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -24,7 +30,7 @@ import {
   subscribeSession,
   subscribeSessionEnd,
 } from '../../lib/auth-session';
-import { loginPath } from '../../lib/navigation';
+import { loginPath, safeNextPath } from '../../lib/navigation';
 import { clearMutations } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 
@@ -44,7 +50,7 @@ export interface AuthContextValue {
   /** The register page passes the guest's current locale in `input.locale` (US-I18N-01 AC3). */
   register: (input: RegisterInput) => Promise<UserDto>;
   /** `POST /auth/demo-login` (only offered when `GET /config` says `demoMode`). */
-  demoLogin: () => Promise<UserDto>;
+  demoLogin: (next?: string | null) => Promise<UserDto>;
   /** `next` (same-origin path) is appended to the login URL so the user can come back after signing in. */
   logout: (next?: string | null) => Promise<void>;
   /** True after the user pressed "log out": the guard then goes to a plain `/login`. */
@@ -155,7 +161,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (input: RegisterInput) => authenticate('/auth/register', input),
     [authenticate],
   );
-  const demoLogin = useCallback(() => authenticate('/auth/demo-login'), [authenticate]);
+  const demoLogin = useCallback(
+    async (next?: string | null): Promise<UserDto> => {
+      const auth = await api.post<AuthResponse>('/auth/demo-login', undefined, { auth: false });
+      // Land on the demo workspace (US-DEMO-01 AC1) unless the visitor came for a specific page.
+      // The workspaces are read with the fresh token before the session is committed, and the
+      // navigation happens in the same tick so the guest-only guard cannot redirect to /w first.
+      let landing = safeNextPath(next);
+      if (!landing) {
+        try {
+          const workspaces = await api.get<WorkspaceDto[]>('/workspaces', {
+            auth: false,
+            headers: { Authorization: `Bearer ${auth.accessToken}` },
+          });
+          landing = workspaces[0] ? `/w/${workspaces[0].id}` : null;
+        } catch {
+          landing = null; // the list page at /w will load and report the problem itself
+        }
+      }
+      commitSession(auth);
+      if (landing) {
+        void navigate(landing, { replace: true });
+      }
+      return auth.user;
+    },
+    [navigate],
+  );
 
   const logout = useCallback(
     async (next?: string | null) => {

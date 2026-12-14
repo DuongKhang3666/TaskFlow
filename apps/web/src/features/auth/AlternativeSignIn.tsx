@@ -61,7 +61,7 @@ export function AlternativeSignIn({
     onError(null);
     setDemoPending(true);
     try {
-      await demoLogin();
+      await demoLogin(next);
     } catch (error) {
       onError(apiErrorMessage(error));
       setDemoPending(false);
