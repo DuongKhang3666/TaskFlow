@@ -2,7 +2,7 @@ import type { WorkspaceDto } from '@taskflow/shared';
 import { type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
 import { ErrorState, isMissingResource, NotFoundState } from '../../components/ui/QueryStates';
-import { FullPageSpinner } from '../../components/ui/Spinner';
+import { WorkspacePageSkeleton } from '../../components/ui/Skeleton';
 import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
 import { useWorkspace } from './queries';
@@ -37,7 +37,7 @@ export function WorkspaceShell({ children }: { children: (workspace: WorkspaceDt
   const query = useWorkspace(workspaceId);
 
   if (query.isPending) {
-    return <FullPageSpinner />;
+    return <WorkspacePageSkeleton />;
   }
   if (query.isError) {
     if (isMissingResource(query.error)) {

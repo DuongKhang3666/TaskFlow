@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/QueryStates';
-import { FullPageSpinner } from '../../components/ui/Spinner';
+import { RowsSkeleton } from '../../components/ui/Skeleton';
 import { useT } from '../../i18n/I18nProvider';
 import { MyInvitationsList } from './MyInvitationsList';
 import { useMyInvitations } from './queries';
@@ -13,7 +13,7 @@ export function MyInvitationsPage() {
 
   let content;
   if (query.isPending) {
-    content = <FullPageSpinner />;
+    content = <RowsSkeleton count={2} />;
   } else if (query.isError) {
     content = (
       <ErrorState

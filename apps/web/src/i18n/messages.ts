@@ -10,7 +10,7 @@ type Leaves<T> = {
   [K in keyof T & string]: T[K] extends string ? K : Join<K, Leaves<T[K]>>;
 }[keyof T & string];
 
-/** Every dotted key, e.g. `placeholder.pages.board`. */
+/** Every dotted key, e.g. `workspace.nav.boards`. */
 export type MessageKey = Leaves<Messages>;
 
 /** Values interpolated into `{name}` placeholders. */

@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PlusIcon } from '../../components/ui/icons';
 import { ErrorState } from '../../components/ui/QueryStates';
-import { Spinner } from '../../components/ui/Spinner';
+import { CardGridSkeleton } from '../../components/ui/Skeleton';
 import { usePlural, useT } from '../../i18n/I18nProvider';
 import { MyInvitationsList } from '../invitations/MyInvitationsList';
 import { useMyInvitations } from '../invitations/queries';
@@ -30,11 +30,7 @@ export function WorkspaceListPage() {
 
   let content;
   if (workspaces.isPending) {
-    content = (
-      <div className="flex justify-center py-12">
-        <Spinner size="lg" />
-      </div>
-    );
+    content = <CardGridSkeleton />;
   } else if (workspaces.isError) {
     content = (
       <ErrorState

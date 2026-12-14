@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PlusIcon } from '../../components/ui/icons';
 import { ErrorState } from '../../components/ui/QueryStates';
-import { Spinner } from '../../components/ui/Spinner';
+import { CardGridSkeleton } from '../../components/ui/Skeleton';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { BOARD_COLOR_CLASSES } from '../../lib/board-colors';
 import { CreateBoardDialog } from './CreateBoardDialog';
@@ -38,11 +38,7 @@ function Boards({ workspaceId, role }: { workspaceId: string; role: Role }) {
 
   let content;
   if (boards.isPending) {
-    content = (
-      <div className="flex justify-center py-12">
-        <Spinner size="lg" />
-      </div>
-    );
+    content = <CardGridSkeleton />;
   } else if (boards.isError) {
     content = (
       <ErrorState
