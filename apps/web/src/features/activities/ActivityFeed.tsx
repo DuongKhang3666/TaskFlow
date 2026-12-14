@@ -18,10 +18,7 @@ function ActivitySkeleton() {
     <SkeletonRegion label={t('activity.loading')} className="flex flex-col gap-4">
       {Array.from({ length: SKELETON_ROWS }, (_, index) => (
         <div key={index} aria-hidden="true" className="flex gap-3">
-          {/* Round clip: the kit's `rounded-md` wins over `rounded-full` in the CSS order. */}
-          <div className="size-8 shrink-0 overflow-hidden rounded-full">
-            <Skeleton className="size-full" />
-          </div>
+          <Skeleton shape="circle" className="size-8 shrink-0" />
           <div className="flex flex-1 flex-col gap-1.5 pt-1">
             <Skeleton className="h-3.5 w-11/12" />
             <Skeleton className="h-3 w-20" />
