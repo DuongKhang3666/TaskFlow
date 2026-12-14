@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type ActivityDto, activityDtoSchema, ErrorCode, type Paginated } from '@taskflow/shared';
+import { ActivitiesService } from '../src/activities/activities.service';
+import type { BaseDomainEvent } from '../src/events/domain-events';
 import {
   apiCreateBoard,
   apiCreateCard,
@@ -436,6 +438,55 @@ describe('activities (e2e)', () => {
       const persisted = (await cardFeed()).items.find((item) => item.type === 'CARD_RENAMED');
       expect(envelope.data.activity.id).toBe(persisted?.id);
       await expectNoEvent(outsider, 150, 'activity:created');
+    });
+  });
+
+  describe('record() foreign-key fallbacks (pins the adapter-pg P2003 error shape)', () => {
+    const eventFor = (actorId: string | null): BaseDomainEvent => ({
+      eventId: randomUUID(),
+      actorId,
+      clientMutationId: null,
+      workspaceId: fx.workspace.id,
+      boardId,
+      occurredAt: new Date().toISOString(),
+    });
+    const renamed = (id: string | null) =>
+      ({
+        type: 'CARD_RENAMED',
+        cardId: id,
+        data: { cardTitle: 'Card', from: 'a', to: 'b' },
+      }) as const;
+    const stored = (id: string) => t.prisma.activity.findUnique({ where: { id } });
+
+    it('stores the row with actorId null when the actor no longer exists', async () => {
+      const [row] = await t.app
+        .get(ActivitiesService)
+        .record(eventFor(randomUUID()), boardId, [renamed(cardId)]);
+      expect(row).toBeDefined();
+      expect(await stored(row!.id)).toMatchObject({ actorId: null, cardId, boardId });
+    });
+
+    it('stores the row with cardId null when the card no longer exists', async () => {
+      const [row] = await t.app
+        .get(ActivitiesService)
+        .record(eventFor(fx.owner.id), boardId, [renamed(randomUUID())]);
+      expect(row).toBeDefined();
+      expect(await stored(row!.id)).toMatchObject({ cardId: null, actorId: fx.owner.id });
+    });
+
+    it('drops both references when both are gone', async () => {
+      const [row] = await t.app
+        .get(ActivitiesService)
+        .record(eventFor(randomUUID()), boardId, [renamed(randomUUID())]);
+      expect(await stored(row!.id)).toMatchObject({ cardId: null, actorId: null });
+    });
+
+    it('stores nothing and does not throw when the board no longer exists', async () => {
+      const before = await t.prisma.activity.count();
+      await expect(
+        t.app.get(ActivitiesService).record(eventFor(fx.owner.id), randomUUID(), [renamed(cardId)]),
+      ).resolves.toEqual([]);
+      expect(await t.prisma.activity.count()).toBe(before);
     });
   });
 });
