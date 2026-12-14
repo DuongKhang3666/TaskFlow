@@ -142,6 +142,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     clearTimers(); // a pending retry belongs to the previous session
+    retryGate.reset(); // and so does a spent retry attempt
     if (status === 'authenticated') {
       socket.connect();
     } else {
@@ -151,7 +152,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       clearTimers();
       socket.disconnect();
     };
-  }, [status, userId, socket, clearTimers]);
+  }, [status, userId, socket, retryGate, clearTimers]);
 
   // Logged out => never connected; logged in but nothing heard yet => still connecting.
   const connectionState: ConnectionState =
