@@ -21,6 +21,7 @@ import { useCurrentUser } from '../auth/AuthProvider';
 import { boardApi } from '../boards/api';
 import { withoutDeleted } from '../boards/deleted-entities';
 import { CommentIcon } from '../boards/icons';
+import { LoadMore } from '../boards/LoadMore';
 import { NowProvider, useNow } from '../boards/now-context';
 import { CompletedBadge, DueBadge } from '../cards/DueBadge';
 import { useWorkspaceBoards, useWorkspaceMembers } from '../workspaces/queries';
@@ -315,18 +316,9 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
                 <SearchResult key={result.card.id} result={result} />
               ))}
             </ul>
-            {query.hasNextPage && !query.isPlaceholderData ? (
-              <div className="flex justify-center">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={query.isFetchingNextPage}
-                  onClick={() => void query.fetchNextPage()}
-                >
-                  {t('search.loadMore')}
-                </Button>
-              </div>
-            ) : null}
+            {query.isPlaceholderData ? null : (
+              <LoadMore query={query} label={t('search.loadMore')} />
+            )}
           </div>
         )}
       </section>

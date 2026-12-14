@@ -17,6 +17,7 @@ import { translateApiError } from '../../i18n/error-messages';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
 import { isDeleted } from '../boards/deleted-entities';
+import { LoadMore } from '../boards/LoadMore';
 import { BellIcon } from './icons';
 import { notificationTarget } from './notification-content';
 import { NotificationItem } from './NotificationItem';
@@ -247,18 +248,7 @@ function NotificationPanel({
             ))}
           </ul>
         )}
-        {query.hasNextPage ? (
-          <div className="flex justify-center p-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {t('notification.loadMore')}
-            </Button>
-          </div>
-        ) : null}
+        <LoadMore query={query} label={t('notification.loadMore')} className="p-2" />
       </div>
     </>
   );

@@ -1,12 +1,12 @@
 import { can, canWithOwnership, type CommentDto, type Role } from '@taskflow/shared';
 import { useCallback, useMemo, useState } from 'react';
-import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Spinner } from '../../components/ui/Spinner';
 import { translateApiError } from '../../i18n/error-messages';
 import { useT } from '../../i18n/I18nProvider';
 import { createMutationId } from '../../lib/mutation-registry';
 import { useCurrentUser } from '../auth/AuthProvider';
+import { LoadMore } from '../boards/LoadMore';
 import { CommentForm } from './CommentForm';
 import { CommentItem } from './CommentItem';
 import { isCommentPending, threadComments } from './comments-cache';
@@ -103,16 +103,7 @@ export function CardComments({ boardId, cardId, role, currentUserId }: CardComme
           })}
         </ul>
       )}
-      {query.hasNextPage ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
-        >
-          {t('comment.loadMore')}
-        </Button>
-      ) : null}
+      <LoadMore query={query} label={t('comment.loadMore')} align="start" />
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
