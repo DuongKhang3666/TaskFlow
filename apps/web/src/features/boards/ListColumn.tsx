@@ -161,6 +161,11 @@ function ListColumnImpl({
           ))}
         </ul>
       </SortableContext>
+      {cards.length === 0 ? (
+        <p className="px-3 pb-1 text-xs text-slate-600">
+          {totalCards === 0 ? t('list.empty') : t('list.emptyFiltered')}
+        </p>
+      ) : null}
       {permissions.canWriteCard ? (
         <div className="px-2 pt-1 pb-2">
           <AddCardForm listId={list.id} createCard={actions.createCard} />

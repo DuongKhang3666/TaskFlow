@@ -89,6 +89,15 @@ export function serializeBoardFilter(filter: BoardFilter): RawBoardFilter {
   };
 }
 
+/**
+ * Value key of a filter: two filters with the same groups give the same key, whatever their
+ * object identity (e.g. a sanitized copy rebuilt after the board's labels changed).
+ */
+export function boardFilterKey(filter: BoardFilter): string {
+  const raw = serializeBoardFilter(filter);
+  return JSON.stringify(BOARD_FILTER_PARAMS.map((name) => raw[name]));
+}
+
 /** A copy of `params` with the filter written in (other parameters untouched). */
 export function withBoardFilter(params: URLSearchParams, filter: BoardFilter): URLSearchParams {
   const next = new URLSearchParams(params);

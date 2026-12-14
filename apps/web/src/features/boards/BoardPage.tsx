@@ -6,7 +6,15 @@ import {
   uuidSchema,
 } from '@taskflow/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -17,11 +25,13 @@ import { isApiError } from '../../lib/api-error';
 import { createMutationId } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import { cn } from '../../lib/cn';
+import { BoardActivityPanel } from '../activities/BoardActivityPanel';
 import { useCurrentUser } from '../auth/AuthProvider';
 import type { BoardJoinState } from '../realtime/board-rooms';
 import { useBoardRealtime } from '../realtime/use-board-realtime';
 import {
   type BoardFilter,
+  boardFilterKey,
   createCardMatcher,
   filterBoardCards,
   isBoardFilterActive,
@@ -44,6 +54,7 @@ import { BOARD_COLOR_CLASSES } from './colors';
 import { withoutDeleted } from './deleted-entities';
 import { DndBoard } from './dnd/DndBoard';
 import { NowProvider, useNow } from './now-context';
+import { useBoardShortcuts } from './shortcuts';
 import type { BoardActions, BoardLookups, BoardOutletContext, BoardPermissions } from './types';
 import {
   useCreateList,
@@ -103,6 +114,8 @@ interface BoardCanvasProps {
   moveCard: (cardId: string, listId: string, afterCardId: string | null) => void;
   moveList: (listId: string, afterListId: string | null) => void;
   trailing: ReactNode;
+  /** The keyword input of the filter bar (the `/` shortcut focuses it). */
+  filterInputRef: RefObject<HTMLInputElement | null>;
 }
 
 /**
@@ -122,6 +135,7 @@ function BoardCanvas({
   moveCard,
   moveList,
   trailing,
+  filterInputRef,
 }: BoardCanvasProps) {
   const t = useT();
   const now = useNow();
@@ -149,6 +163,7 @@ function BoardCanvas({
         matchCount={filtered?.matchCount ?? data.cards.length}
         totalCount={data.cards.length}
         canReorder={permissions.canWriteCard}
+        keywordRef={filterInputRef}
       />
       <section
         aria-label={t('board.canvasLabel')}
@@ -157,7 +172,12 @@ function BoardCanvas({
         className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
       >
         {view.lists.length === 0 ? (
-          <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
+          <div className="flex w-64 shrink-0 flex-col gap-1 rounded-xl border border-dashed border-slate-400/60 bg-white/70 p-4">
+            <p className="text-sm font-semibold text-slate-900">{t('board.empty')}</p>
+            <p className="text-sm text-slate-700">
+              {permissions.canWriteList ? t('board.emptyHintWriter') : t('board.emptyHintReader')}
+            </p>
+          </div>
         ) : null}
         <DndBoard
           data={data}
@@ -224,12 +244,19 @@ function BoardScreen({
     () => sanitizeBoardFilter(urlFilter, lookups.labels, lookups.members),
     [urlFilter, lookups],
   );
-  // Cards created under the current filter stay visible; a new filter starts from scratch.
-  const [pinned, setPinned] = useState({ filter, ids: NO_IDS });
+  // Cards created under the current filter stay visible; a new filter starts from scratch. The
+  // filter is compared by value: sanitizing a URL with an unknown id builds a new object whenever
+  // the labels / members change, which must not unpin anything.
+  const filterKey = boardFilterKey(filter);
+  const [pinned, setPinned] = useState({
+    filterKey,
+    active: isBoardFilterActive(filter),
+    ids: NO_IDS,
+  });
   let pinnedIds = pinned.ids;
-  if (pinned.filter !== filter) {
+  if (pinned.filterKey !== filterKey) {
     pinnedIds = NO_IDS;
-    setPinned({ filter, ids: NO_IDS });
+    setPinned({ filterKey, active: isBoardFilterActive(filter), ids: NO_IDS });
   }
 
   const { mutate: updateBoard } = useUpdateBoard(boardId);
@@ -251,9 +278,7 @@ function BoardScreen({
       createCard: (listId, title, onFailed) => {
         const id = crypto.randomUUID();
         setPinned((current) =>
-          isBoardFilterActive(current.filter)
-            ? { filter: current.filter, ids: new Set(current.ids).add(id) }
-            : current,
+          current.active ? { ...current, ids: new Set(current.ids).add(id) } : current,
         );
         createCard({
           mutationId: createMutationId(),
@@ -302,6 +327,18 @@ function BoardScreen({
     [createList],
   );
 
+  // Activity side panel (US-ACT-01): focus goes back to its toggle when it closes.
+  const [activityOpen, setActivityOpen] = useState(false);
+  const activityPanelId = useId();
+  const activityToggleRef = useRef<HTMLButtonElement>(null);
+  const closeActivity = useCallback(() => {
+    setActivityOpen(false);
+    activityToggleRef.current?.focus();
+  }, []);
+
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  useBoardShortcuts({ focusFilter: () => filterInputRef.current?.focus() });
+
   const { board } = data;
   const onDeleteBoard = async () => {
     try {
@@ -327,23 +364,41 @@ function BoardScreen({
           updateBoard({ mutationId: createMutationId(), input: { color } })
         }
         onDelete={onDeleteBoard}
+        activityOpen={activityOpen}
+        activityPanelId={activityPanelId}
+        onToggleActivity={() => (activityOpen ? closeActivity() : setActivityOpen(true))}
+        activityToggleRef={activityToggleRef}
       />
-      {/* One clock for the due badges and due filters of the board and of the card modal. */}
+      {/* One clock for the due badges, due filters and activity times of the board and modal. */}
       <NowProvider>
-        <BoardCanvas
-          data={data}
-          view={view}
-          lookups={lookups}
-          permissions={permissions}
-          actions={actions}
-          filter={filter}
-          pinnedIds={pinnedIds}
-          onFilterChange={setFilter}
-          onFilterClear={clearFilter}
-          moveCard={onMoveCard}
-          moveList={onMoveList}
-          trailing={permissions.canWriteList ? <AddListForm onCreate={onCreateList} /> : null}
-        />
+        <div className="relative flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <BoardCanvas
+              data={data}
+              view={view}
+              lookups={lookups}
+              permissions={permissions}
+              actions={actions}
+              filter={filter}
+              pinnedIds={pinnedIds}
+              onFilterChange={setFilter}
+              onFilterClear={clearFilter}
+              moveCard={onMoveCard}
+              moveList={onMoveList}
+              trailing={permissions.canWriteList ? <AddListForm onCreate={onCreateList} /> : null}
+              filterInputRef={filterInputRef}
+            />
+          </div>
+          {activityOpen ? (
+            <BoardActivityPanel
+              id={activityPanelId}
+              boardId={boardId}
+              cards={data.cards}
+              search={search}
+              onClose={closeActivity}
+            />
+          ) : null}
+        </div>
         {/* `/b/:boardId/c/:cardId`: the lazy-loaded card modal (WP 2.2). */}
         <Outlet context={outletContext} />
       </NowProvider>

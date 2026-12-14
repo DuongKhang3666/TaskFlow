@@ -1,13 +1,13 @@
 import { can, canWithOwnership, type CommentDto, type Role } from '@taskflow/shared';
 import { useCallback, useMemo, useState } from 'react';
-import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { Spinner } from '../../components/ui/Spinner';
 import { translateApiError } from '../../i18n/error-messages';
 import { useT } from '../../i18n/I18nProvider';
 import { createMutationId } from '../../lib/mutation-registry';
 import { useCurrentUser } from '../auth/AuthProvider';
+import { LoadMore } from '../boards/LoadMore';
 import { CommentForm } from './CommentForm';
+import { CommentsSkeleton } from './CommentsSkeleton';
 import { CommentItem } from './CommentItem';
 import { isCommentPending, threadComments } from './comments-cache';
 import { useCommentThread } from './use-comment-thread';
@@ -18,6 +18,8 @@ export interface CardCommentsProps {
   cardId: string;
   role: Role;
   currentUserId: string;
+  /** The heading is only for assistive tech (a visible tab already names the section). */
+  hideHeading?: boolean;
 }
 
 /**
@@ -27,7 +29,13 @@ export interface CardCommentsProps {
  * Edit is author-only, delete is `comment:delete` (author, or OWNER/ADMIN): hidden otherwise,
  * the API checks again (AC3).
  */
-export function CardComments({ boardId, cardId, role, currentUserId }: CardCommentsProps) {
+export function CardComments({
+  boardId,
+  cardId,
+  role,
+  currentUserId,
+  hideHeading = false,
+}: CardCommentsProps) {
   const t = useT();
   const user = useCurrentUser();
   const query = useCommentThread(boardId, cardId);
@@ -64,14 +72,15 @@ export function CardComments({ boardId, cardId, role, currentUserId }: CardComme
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <h3 id={headingId} className="text-sm font-semibold text-slate-800">
+      <h3
+        id={headingId}
+        className={hideHeading ? 'sr-only' : 'text-sm font-semibold text-slate-800'}
+      >
         {t('comment.title')}
       </h3>
       {canWrite ? <CommentForm onCreate={onCreate} /> : null}
       {query.isPending ? (
-        <div className="flex justify-center py-4">
-          <Spinner label={t('comment.loading')} />
-        </div>
+        <CommentsSkeleton />
       ) : query.isError && comments.length === 0 ? (
         <p role="alert" className="flex flex-wrap gap-x-2 text-sm text-red-700">
           <span>{translateApiError(t, query.error)}</span>
@@ -103,16 +112,7 @@ export function CardComments({ boardId, cardId, role, currentUserId }: CardComme
           })}
         </ul>
       )}
-      {query.hasNextPage ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
-        >
-          {t('comment.loadMore')}
-        </Button>
-      ) : null}
+      <LoadMore query={query} label={t('comment.loadMore')} align="start" />
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}

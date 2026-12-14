@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { isOwnMutation } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import type { AppSocket } from '../../lib/socket';
+import { startActivitySync } from '../activities/activity-sync';
 import { requestBoardResync } from '../boards/board-resync';
 import { isDeleted, markDeleted } from '../boards/deleted-entities';
 import { isEntityInFlight } from '../boards/mutation-chains';
@@ -32,6 +33,8 @@ import { markEventSeen } from './seen-events';
  * Per event: (1) drop our own echo (`clientMutationId` registered by this tab), (2) drop a seen
  * `eventId`, then (3, 4) `applyBoardEvent` on `['board', boardId]`, `applyCardDetailEvent` on
  * an open `['card', cardId]` and `applyCommentEvent` on its loaded `['card', cardId, 'comments']`.
+ * `activity:created` only goes through (2): it feeds the activity feeds (`startActivitySync`),
+ * including the activities of this tab's own mutations (nothing optimistic to deduplicate).
  *
  * Freshness:
  * - After every successful join, a board (or card detail) loaded BEFORE the ack may have missed
@@ -103,6 +106,8 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
   /** Cards whose running thread GET may answer with a state older than an applied event. */
   const threadsToRefetch = new Set<string>();
 
+  const activities = startActivitySync(queryClient, boardId);
+
   const resync = (cardIds?: Iterable<string>) =>
     requestBoardResync(queryClient, boardId, { cardIds });
 
@@ -130,6 +135,7 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     if (boardStale || staleCards.length > 0) {
       resync(staleCards);
     }
+    activities.refreshOlderThan(ackAt);
   };
 
   const applyToCardDetail = (event: BoardRoomEvent) => {
@@ -205,6 +211,12 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     if (envelope.boardId !== boardId) {
       return;
     }
+    if (event.name === 'activity:created') {
+      if (markEventSeen(envelope.eventId)) {
+        activities.apply(event.envelope.data.activity);
+      }
+      return;
+    }
     // Rule 1: our own echo (ADR-11). Rule 2: duplicate delivery.
     if (isOwnMutation(envelope.clientMutationId) || !markEventSeen(envelope.eventId)) {
       return;
@@ -277,6 +289,7 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
 
   return () => {
     releaseRoom();
+    activities.dispose();
     threadsToRefetch.clear();
     unsubscribeCache();
     unlisten();
