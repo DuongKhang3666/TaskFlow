@@ -3,6 +3,7 @@
 [![CI](https://github.com/DuongKhang3666/TaskFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/DuongKhang3666/TaskFlow/actions/workflows/ci.yml)
 [![CD](https://github.com/DuongKhang3666/TaskFlow/actions/workflows/cd.yml/badge.svg)](https://github.com/DuongKhang3666/TaskFlow/actions/workflows/cd.yml)
 ![Node](https://img.shields.io/badge/node-24-339933)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 **TaskFlow is a real-time Kanban board for small teams (a mini-Trello).** Workspaces contain boards, boards contain
 lists, lists contain cards. Cards have labels, assignees, due dates, comments and attachments. Every change shows up
@@ -346,3 +347,7 @@ docs/           spec, agent guide, progress log, media recording script
 ```
 
 Contributing workflow and conventions (Conventional Commits, definition of done) are in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Nguyễn Dương Khang
