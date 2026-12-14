@@ -4,6 +4,7 @@ import {
   ASSIGNEE_ME,
   ASSIGNEE_NONE,
   type BoardFilter,
+  boardFilterKey,
   createCardMatcher,
   EMPTY_BOARD_FILTER,
   matchesDue,
@@ -163,5 +164,43 @@ describe('sanitizeBoardFilter', () => {
       labels: [],
       assignees: [ASSIGNEE_ME],
     });
+  });
+});
+
+describe('boardFilterKey', () => {
+  const filter: BoardFilter = {
+    q: 'docs',
+    labels: [L1],
+    assignees: [ASSIGNEE_ME],
+    due: ['overdue'],
+    completed: false,
+  };
+
+  it('is the same for equal filters, whatever their identity', () => {
+    const copy: BoardFilter = {
+      ...filter,
+      labels: [...filter.labels],
+      assignees: [...filter.assignees],
+      due: [...filter.due],
+    };
+    expect(boardFilterKey(copy)).toBe(boardFilterKey(filter));
+    expect(boardFilterKey(parseBoardFilter(serializeBoardFilter(filter)))).toBe(
+      boardFilterKey(filter),
+    );
+  });
+
+  it('changes when any group changes', () => {
+    const key = boardFilterKey(filter);
+    expect(boardFilterKey({ ...filter, q: 'doc' })).not.toBe(key);
+    expect(boardFilterKey({ ...filter, labels: [] })).not.toBe(key);
+    expect(boardFilterKey({ ...filter, assignees: [ASSIGNEE_NONE] })).not.toBe(key);
+    expect(boardFilterKey({ ...filter, due: ['next7d'] })).not.toBe(key);
+    expect(boardFilterKey({ ...filter, completed: null })).not.toBe(key);
+  });
+
+  it('does not mix values across groups', () => {
+    expect(boardFilterKey({ ...EMPTY_BOARD_FILTER, q: 'me' })).not.toBe(
+      boardFilterKey({ ...EMPTY_BOARD_FILTER, assignees: [ASSIGNEE_ME] }),
+    );
   });
 });

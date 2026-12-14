@@ -534,7 +534,6 @@ export const vi = {
     },
   },
   activity: {
-    title: 'Hoạt động',
     open: 'Xem hoạt động của board',
     close: 'Đóng bảng hoạt động',
     panelLabel: 'Hoạt động của board',
@@ -573,6 +572,8 @@ export const vi = {
       LIST_CREATED: '{actor} đã tạo danh sách {list}',
       LIST_RENAMED: '{actor} đã đổi tên danh sách {from} thành {to}',
       LIST_DELETED: '{actor} đã xoá danh sách {list}',
+      LIST_DELETED_WITH_CARDS_ONE: '{actor} đã xoá danh sách {list} cùng {count} card',
+      LIST_DELETED_WITH_CARDS_OTHER: '{actor} đã xoá danh sách {list} cùng {count} card',
       BOARD_RENAMED: '{actor} đã đổi tên board {from} thành {to}',
       UNKNOWN: '{actor} đã cập nhật board',
     },

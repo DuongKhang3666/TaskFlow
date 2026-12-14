@@ -34,6 +34,9 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
   const { params, labelColor } = description;
 
   const renderParam = (name: ActivityParam, value: string): ReactNode => {
+    if (name === 'count') {
+      return value;
+    }
     if (name === 'actor') {
       return <span className="font-semibold text-slate-900">{value}</span>;
     }
