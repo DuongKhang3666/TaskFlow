@@ -22,6 +22,7 @@ import type { BoardJoinState } from '../realtime/board-rooms';
 import { useBoardRealtime } from '../realtime/use-board-realtime';
 import {
   type BoardFilter,
+  boardFilterKey,
   createCardMatcher,
   filterBoardCards,
   isBoardFilterActive,
@@ -224,12 +225,19 @@ function BoardScreen({
     () => sanitizeBoardFilter(urlFilter, lookups.labels, lookups.members),
     [urlFilter, lookups],
   );
-  // Cards created under the current filter stay visible; a new filter starts from scratch.
-  const [pinned, setPinned] = useState({ filter, ids: NO_IDS });
+  // Cards created under the current filter stay visible; a new filter starts from scratch. The
+  // filter is compared by value: sanitizing a URL with an unknown id builds a new object whenever
+  // the labels / members change, which must not unpin anything.
+  const filterKey = boardFilterKey(filter);
+  const [pinned, setPinned] = useState({
+    filterKey,
+    active: isBoardFilterActive(filter),
+    ids: NO_IDS,
+  });
   let pinnedIds = pinned.ids;
-  if (pinned.filter !== filter) {
+  if (pinned.filterKey !== filterKey) {
     pinnedIds = NO_IDS;
-    setPinned({ filter, ids: NO_IDS });
+    setPinned({ filterKey, active: isBoardFilterActive(filter), ids: NO_IDS });
   }
 
   const { mutate: updateBoard } = useUpdateBoard(boardId);
@@ -251,9 +259,7 @@ function BoardScreen({
       createCard: (listId, title, onFailed) => {
         const id = crypto.randomUUID();
         setPinned((current) =>
-          isBoardFilterActive(current.filter)
-            ? { filter: current.filter, ids: new Set(current.ids).add(id) }
-            : current,
+          current.active ? { ...current, ids: new Set(current.ids).add(id) } : current,
         );
         createCard({
           mutationId: createMutationId(),
