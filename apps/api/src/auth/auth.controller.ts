@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, Logger, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   type AuthResponse,
   ErrorCode,
@@ -11,6 +11,7 @@ import {
 } from '@taskflow/shared';
 import type { Request, Response } from 'express';
 import passport from 'passport';
+import { ApiEmpty, ApiErrors, ApiOk, R } from '../common/swagger/api-docs';
 import { Public } from '../common/decorators/public';
 import { ZodBody } from '../common/decorators/zod-body';
 import { AppError } from '../common/errors/app-error';
@@ -58,6 +59,13 @@ export class AuthController {
   @HttpCode(201)
   @RateLimit('register')
   @UseGuards(OriginGuard)
+  @ApiOk(R.auth, 201)
+  @ApiErrors(
+    ErrorCode.VALIDATION_ERROR,
+    ErrorCode.FORBIDDEN,
+    ErrorCode.EMAIL_TAKEN,
+    ErrorCode.RATE_LIMITED,
+  )
   @ApiOperation({ summary: 'Create an account with e-mail + password (sets tf_refresh)' })
   async register(
     @ZodBody(registerSchema) input: RegisterInput,
@@ -71,6 +79,13 @@ export class AuthController {
   @HttpCode(200)
   @RateLimit('login')
   @UseGuards(OriginGuard)
+  @ApiOk(R.auth)
+  @ApiErrors(
+    ErrorCode.VALIDATION_ERROR,
+    ErrorCode.FORBIDDEN,
+    ErrorCode.INVALID_CREDENTIALS,
+    ErrorCode.RATE_LIMITED,
+  )
   @ApiOperation({ summary: 'Log in with e-mail + password (new refresh family)' })
   async login(
     @ZodBody(loginSchema) input: LoginInput,
@@ -84,6 +99,8 @@ export class AuthController {
   @HttpCode(200)
   @RateLimit('demoLogin')
   @UseGuards(OriginGuard)
+  @ApiOk(R.auth)
+  @ApiErrors(ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND, ErrorCode.RATE_LIMITED)
   @ApiOperation({ summary: 'Log in as DEMO_USER_EMAIL (only when DEMO_MODE=true)' })
   async demoLogin(
     @Req() req: Request,
@@ -96,6 +113,14 @@ export class AuthController {
   @HttpCode(200)
   @RateLimit('refresh')
   @UseGuards(OriginGuard)
+  @ApiOk(R.auth)
+  @ApiErrors(
+    ErrorCode.FORBIDDEN,
+    ErrorCode.REFRESH_TOKEN_INVALID,
+    ErrorCode.REFRESH_TOKEN_ROTATED,
+    ErrorCode.REFRESH_TOKEN_REUSED,
+    ErrorCode.RATE_LIMITED,
+  )
   @ApiOperation({ summary: 'Rotate the tf_refresh cookie and get a new access token' })
   async refresh(
     @Req() req: Request,
@@ -114,6 +139,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   @UseGuards(OriginGuard)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Revoke the refresh family of the cookie and clear it (idempotent)' })
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.logout(readRefreshCookie(req));
@@ -121,6 +148,10 @@ export class AuthController {
   }
 
   @Get('google')
+  @ApiResponse({
+    status: 302,
+    description: 'Redirect to Google, or to /login?error=OAUTH_DISABLED|OAUTH_FAILED',
+  })
   @ApiOperation({ summary: 'Start Google sign-in (302 to Google, or to /login?error=...)' })
   startGoogle(@Req() req: Request, @Res() res: Response): void {
     if (!this.config.features.googleOAuthEnabled) {
@@ -139,6 +170,11 @@ export class AuthController {
 
   @Get('google/callback')
   @UseGuards(GoogleCallbackGuard)
+  @ApiResponse({
+    status: 302,
+    description:
+      'Redirect to /auth/callback (success) or /login?error=OAUTH_FAILED|OAUTH_EMAIL_UNVERIFIED',
+  })
   @ApiOperation({ summary: 'Google redirect target: sets tf_refresh and 302 to the web app' })
   async googleCallback(@Req() req: GoogleCallbackRequest, @Res() res: Response): Promise<void> {
     const outcome = req.googleAuth;

@@ -1,6 +1,7 @@
 import { Controller, Delete, Get, HttpCode, Patch, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  ErrorCode,
   type CardIdParam,
   cardIdParamSchema,
   type CommentDto,
@@ -14,17 +15,20 @@ import {
   type UpdateCommentInput,
   updateCommentSchema,
 } from '@taskflow/shared';
+import { ApiOk, ApiErrors, ApiEmpty, R, ApiSecured } from '../common/swagger/api-docs';
 import { Mutation, type MutationContext } from '../common/decorators/mutation-context';
 import { ZodBody, ZodParam, ZodQuery } from '../common/decorators/zod-body';
 import { CommentsService } from './comments.service';
 
 @ApiTags('comments')
-@ApiBearerAuth()
+@ApiSecured()
 @Controller()
 export class CommentsController {
   constructor(private readonly comments: CommentsService) {}
 
   @Get('cards/:cardId/comments')
+  @ApiOk(R.comments)
+  @ApiErrors(ErrorCode.NOT_FOUND)
   @ApiOperation({ summary: 'Comments of a card, newest first, cursor-paginated (board:read)' })
   list(
     @Mutation() ctx: MutationContext,
@@ -35,6 +39,8 @@ export class CommentsController {
   }
 
   @Post('cards/:cardId/comments')
+  @ApiOk(R.comment, 201)
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.ID_ALREADY_EXISTS)
   @ApiOperation({ summary: 'Add a comment (comment:write); `id` may be client-made' })
   create(
     @Mutation() ctx: MutationContext,
@@ -45,6 +51,8 @@ export class CommentsController {
   }
 
   @Patch('comments/:commentId')
+  @ApiOk(R.comment)
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Edit a comment (author only)' })
   update(
     @Mutation() ctx: MutationContext,
@@ -56,6 +64,8 @@ export class CommentsController {
 
   @Delete('comments/:commentId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Delete a comment (comment:delete, MEMBER: own comments only)' })
   remove(
     @Mutation() ctx: MutationContext,

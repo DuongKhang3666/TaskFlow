@@ -8,8 +8,9 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  ErrorCode,
   ATTACHMENT_FILE_FIELD,
   type AttachmentDto,
   type AttachmentIdParam,
@@ -17,6 +18,7 @@ import {
   type CardIdParam,
   cardIdParamSchema,
 } from '@taskflow/shared';
+import { ApiOk, ApiErrors, ApiEmpty, R, ApiSecured } from '../common/swagger/api-docs';
 import { Mutation, type MutationContext } from '../common/decorators/mutation-context';
 import { ZodParam } from '../common/decorators/zod-body';
 import { AttachmentsService, type UploadedFileInput } from './attachments.service';
@@ -24,7 +26,7 @@ import { UploadAccessGuard } from './upload-access.guard';
 import { UploadRateLimitGuard } from './upload-rate-limit.guard';
 
 @ApiTags('attachments')
-@ApiBearerAuth()
+@ApiSecured()
 @Controller()
 export class AttachmentsController {
   constructor(private readonly attachments: AttachmentsService) {}
@@ -32,6 +34,16 @@ export class AttachmentsController {
   @Post('cards/:cardId/attachments')
   @UseGuards(UploadRateLimitGuard, UploadAccessGuard)
   @UseInterceptors(FileInterceptor(ATTACHMENT_FILE_FIELD))
+  @ApiOk(R.attachment, 201)
+  @ApiErrors(
+    ErrorCode.NOT_FOUND,
+    ErrorCode.FORBIDDEN,
+    ErrorCode.BAD_REQUEST,
+    ErrorCode.FILE_TOO_LARGE,
+    ErrorCode.UNSUPPORTED_FILE_TYPE,
+    ErrorCode.UPLOAD_FAILED,
+    ErrorCode.FEATURE_DISABLED,
+  )
   @ApiOperation({ summary: 'Upload a file to a card (attachment:write)' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -51,6 +63,8 @@ export class AttachmentsController {
 
   @Delete('attachments/:attachmentId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Delete an attachment (attachment:delete, MEMBER: own uploads only)' })
   remove(
     @Mutation() ctx: MutationContext,

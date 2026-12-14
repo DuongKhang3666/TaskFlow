@@ -1,6 +1,7 @@
 import { Controller, Delete, Get, HttpCode, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  ErrorCode,
   createInvitationSchema,
   type CreateInvitationInput,
   type CreateInvitationResponse,
@@ -17,18 +18,26 @@ import {
   workspaceInvitationParamSchema,
   type WorkspaceInvitationParam,
 } from '@taskflow/shared';
+import { ApiOk, ApiErrors, ApiEmpty, R, ApiSecured } from '../common/swagger/api-docs';
 import { Mutation, type MutationContext } from '../common/decorators/mutation-context';
 import { ZodBody, ZodParam } from '../common/decorators/zod-body';
 import { InvitationsService } from './invitations.service';
 
 /** Invitations managed by OWNER / ADMIN inside one workspace. */
 @ApiTags('invitations')
-@ApiBearerAuth()
+@ApiSecured()
 @Controller('workspaces/:workspaceId/invitations')
 export class WorkspaceInvitationsController {
   constructor(private readonly invitations: InvitationsService) {}
 
   @Post()
+  @ApiOk(R.createdInvitation, 201)
+  @ApiErrors(
+    ErrorCode.NOT_FOUND,
+    ErrorCode.FORBIDDEN,
+    ErrorCode.ALREADY_MEMBER,
+    ErrorCode.INVITATION_PENDING_EXISTS,
+  )
   @ApiOperation({
     summary: 'Invite by e-mail; returns the invite link (invitation:create_member / create_admin)',
   })
@@ -41,6 +50,8 @@ export class WorkspaceInvitationsController {
   }
 
   @Get()
+  @ApiOk(R.invitations)
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
   @ApiOperation({ summary: 'Pending invitations of the workspace (invitation:manage)' })
   list(
     @Mutation() ctx: MutationContext,
@@ -51,6 +62,8 @@ export class WorkspaceInvitationsController {
 
   @Delete(':invitationId')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.INVITATION_INVALID_STATE)
   @ApiOperation({ summary: 'Revoke a pending invitation (invitation:manage)' })
   revoke(
     @Mutation() ctx: MutationContext,
@@ -63,18 +76,21 @@ export class WorkspaceInvitationsController {
 
 /** Invitations seen by their recipient (any signed-in user whose e-mail matches). */
 @ApiTags('invitations')
-@ApiBearerAuth()
+@ApiSecured()
 @Controller('invitations')
 export class MyInvitationsController {
   constructor(private readonly invitations: InvitationsService) {}
 
   @Get()
+  @ApiOk(R.myInvitations)
   @ApiOperation({ summary: 'Pending invitations addressed to my e-mail' })
   listMine(@Mutation() ctx: MutationContext): Promise<MyInvitationDto[]> {
     return this.invitations.listMine(ctx.actorId);
   }
 
   @Get('by-token/:token')
+  @ApiOk(R.invitationPreview)
+  @ApiErrors(ErrorCode.NOT_FOUND)
   @ApiOperation({ summary: 'Preview an invitation from its link token (masked e-mail)' })
   preview(
     @Mutation() ctx: MutationContext,
@@ -85,6 +101,13 @@ export class MyInvitationsController {
 
   @Post(':invitationId/accept')
   @HttpCode(200)
+  @ApiOk(R.workspace)
+  @ApiErrors(
+    ErrorCode.NOT_FOUND,
+    ErrorCode.INVITATION_EMAIL_MISMATCH,
+    ErrorCode.INVITATION_INVALID_STATE,
+    ErrorCode.ALREADY_MEMBER,
+  )
   @ApiOperation({ summary: 'Accept an invitation addressed to my e-mail; returns the workspace' })
   accept(
     @Mutation() ctx: MutationContext,
@@ -95,6 +118,12 @@ export class MyInvitationsController {
 
   @Post(':invitationId/decline')
   @HttpCode(204)
+  @ApiEmpty()
+  @ApiErrors(
+    ErrorCode.NOT_FOUND,
+    ErrorCode.INVITATION_EMAIL_MISMATCH,
+    ErrorCode.INVITATION_INVALID_STATE,
+  )
   @ApiOperation({ summary: 'Decline an invitation addressed to my e-mail' })
   decline(
     @Mutation() ctx: MutationContext,
