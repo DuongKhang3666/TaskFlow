@@ -11,6 +11,7 @@ import { useAuth } from '../features/auth/AuthProvider';
 import { refreshSession } from '../lib/api-client';
 import { getAccessToken, subscribeSession } from '../lib/auth-session';
 import { type AppSocket, createSocket } from '../lib/socket';
+import { createSocketRetryGate } from '../lib/socket-retry';
 
 /**
  * `connected`: handshake done. `reconnecting`: connecting for the first time or retrying after a drop.
@@ -49,8 +50,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const [rawState, setConnectionState] = useState<ConnectionState | 'idle'>('idle');
   const authReconnects = useRef(0);
   const serverDrops = useRef(0);
-  /** After an `UNAUTHORIZED` handshake: one reconnect is tried when a NEW access token appears. */
-  const rejection = useRef<'none' | 'rejected' | 'retried'>('none');
+  /** After an `UNAUTHORIZED` handshake: one reconnect is tried when a DIFFERENT access token appears. */
+  const [retryGate] = useState(createSocketRetryGate);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stableTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -64,7 +65,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onConnect = () => {
       authReconnects.current = 0;
-      rejection.current = 'none';
+      retryGate.reset();
       setConnectionState('connected');
       // Only a connection that survives a while resets the backoff of server-side drops.
       stableTimer.current = setTimeout(() => {
@@ -97,7 +98,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       if (code === 'UNAUTHORIZED') {
         // The token is missing or invalid, not merely expired: refreshing here cannot help. Give up
         // for now; the first new token (a refresh or login elsewhere) earns ONE more attempt.
-        rejection.current = rejection.current === 'retried' ? 'retried' : 'rejected';
+        retryGate.reject(getAccessToken());
         socket.disconnect();
         setConnectionState('disconnected');
         return;
@@ -117,8 +118,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const onReconnectFailed = () => setConnectionState('disconnected');
 
     const stopSession = subscribeSession((auth) => {
-      if (auth && rejection.current === 'rejected') {
-        rejection.current = 'retried';
+      if (retryGate.shouldRetry(auth?.accessToken ?? null)) {
         setConnectionState('reconnecting');
         socket.connect();
       }
@@ -138,7 +138,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       stopSession();
       clearTimers();
     };
-  }, [socket, clearTimers]);
+  }, [socket, retryGate, clearTimers]);
 
   useEffect(() => {
     clearTimers(); // a pending retry belongs to the previous session
