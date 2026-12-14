@@ -275,6 +275,9 @@ model Card {
   @@index([listId, position])
   @@index([boardId, updatedAt])
   @@index([dueAt])
+  /// Trigram indexes for the workspace search `ILIKE '%q%'` (WP 3.5: ~80 ms -> ~3 ms on 200k cards).
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "cards_title_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "cards_description_trgm_idx")
   @@map("cards")
 }
 
