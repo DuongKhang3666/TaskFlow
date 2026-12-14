@@ -73,8 +73,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:shared
       - run: pnpm --filter @taskflow/api prisma migrate deploy
-      - run: pnpm --filter @taskflow/shared test
-      - run: pnpm --filter @taskflow/api test --coverage
+      - run: pnpm --filter @taskflow/shared test:cov
+      # Fails below 70 % coverage on services (WP 3.5).
+      - run: pnpm --filter @taskflow/api test:cov
       - run: pnpm --filter @taskflow/api test:e2e
       - name: Upload coverage
         if: ${{ !cancelled() }}

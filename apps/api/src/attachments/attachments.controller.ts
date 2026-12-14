@@ -39,6 +39,8 @@ export class AttachmentsController {
     ErrorCode.NOT_FOUND,
     ErrorCode.FORBIDDEN,
     ErrorCode.BAD_REQUEST,
+    // Method-level 400 replaces the class-level one, so repeat VALIDATION_ERROR here.
+    ErrorCode.VALIDATION_ERROR,
     ErrorCode.FILE_TOO_LARGE,
     ErrorCode.UNSUPPORTED_FILE_TYPE,
     ErrorCode.UPLOAD_FAILED,
