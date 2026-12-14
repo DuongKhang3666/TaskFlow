@@ -401,6 +401,21 @@ const CHILD_ID_ROUTES: ChildIdRoute[] = [
     path: (id) => `/labels/${id}`,
     expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: denied },
   },
+  // ---- activity log (board:read, spec 8.9) ----
+  {
+    name: 'GET /boards/:boardId/activities',
+    method: 'GET',
+    resource: 'boardId',
+    path: (id) => `/boards/${id}/activities`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'GET /cards/:cardId/activities',
+    method: 'GET',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}/activities`,
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
   // ---- comments (write open; edit author only; delete OWNER/ADMIN or own) ----
   {
     name: 'GET /cards/:cardId/comments',
