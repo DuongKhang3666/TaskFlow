@@ -29,6 +29,11 @@ describe('formatRelativeTime', () => {
   it('uses "now" for sub-second differences', () => {
     expect(formatRelativeTime('en', now, now)).toBe('now');
   });
+
+  it('shows a timestamp slightly ahead of a coarse clock as "now", not in the future', () => {
+    expect(formatRelativeTime('en', now + 9_000, now)).toBe('now');
+    expect(formatRelativeTime('en', now + 5 * 60_000, now)).toBe('in 5 minutes');
+  });
 });
 
 describe('formatNumber', () => {

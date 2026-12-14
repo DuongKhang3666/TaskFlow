@@ -68,6 +68,9 @@ export function formatNumber(
   return numberFormatter(locale, options).format(value);
 }
 
+/** Up to one board-clock tick: a timestamp this far in the future is shown as "now". */
+const CLOCK_SLACK_SECONDS = 90;
+
 const RELATIVE_STEPS: ReadonlyArray<{ unit: Intl.RelativeTimeFormatUnit; seconds: number }> = [
   { unit: 'year', seconds: 365 * 24 * 3600 },
   { unit: 'month', seconds: 30 * 24 * 3600 },
@@ -87,7 +90,11 @@ export function formatRelativeTime(
     locale,
     () => new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }),
   );
-  const diffSeconds = (toDate(value).getTime() - now) / 1000;
+  const rawDiffSeconds = (toDate(value).getTime() - now) / 1000;
+  // Callers often pass a clock that ticks once a minute; a fresh event can then look slightly in
+  // the future. Treat that slack as "now" so a just-created item never reads "in 9 seconds".
+  const diffSeconds =
+    rawDiffSeconds > 0 && rawDiffSeconds < CLOCK_SLACK_SECONDS ? 0 : rawDiffSeconds;
   const abs = Math.abs(diffSeconds);
   for (const { unit, seconds } of RELATIVE_STEPS) {
     if (abs >= seconds) {
