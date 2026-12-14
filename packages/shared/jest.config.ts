@@ -22,6 +22,9 @@ const config: Config = {
     '/node_modules/(?!(\\.pnpm/fractional-indexing[^/]*/node_modules/)?fractional-indexing/)',
   ],
   collectCoverageFrom: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/index.ts'],
+  // Same 70 % gate as the API services (WP 3.5).
+  coverageThreshold: { global: { statements: 70, branches: 70, functions: 70, lines: 70 } },
+  coverageReporters: ['text-summary', 'lcov'],
 };
 
 export default config;
