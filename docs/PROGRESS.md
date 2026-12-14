@@ -31,11 +31,21 @@
 | 2         | 2.7 Transfer ownership                                                           | backend-core, frontend-shell               | done                          |
 | 2         | 2.8 Integration test GĐ2                                                         | qa-docs                                    | done                          |
 | 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | done                          |
-| 3         | 3.1–3.8 Hoàn thiện                                                               | nhiều agent                                | todo                          |
+| 3         | 3.1–3.8 Hoàn thiện (3.2, 3.4 web, 3.6 xong)                                      | nhiều agent                                | in progress                   |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-14 — Round G (GĐ3): WP 3.2 nhật ký hoạt động, 3.4 demo login, 3.6 polish (Lead)
+
+- **Contract (Lead):** model `Activity` + enum `ActivityType` (17 loại), migration `20261214000000_activities`; `ActivityDataByType` trong shared (df14b23); `DomainEvents.emitAsync`; spec §5.6 ghi rõ `activity:created`/`notification:created` không áp dụng quy tắc bỏ echo (32f4407); CI chạy test web (987f576).
+- **realtime-notifications** `realtime-notifications/3.2-activities` (merge 12813ad): ActivitiesListener ghi activity từ 14 domain event sau commit (retry `cardId=null` khi P2003), `GET /boards/:boardId/activities`, `GET /cards/:cardId/activities` (cursor 20, mới nhất trước), socket `activity:created`.
+- **frontend-board** `frontend-board/3.2-activity-ui-polish` (merge 3398b7f): panel "Hoạt động" ở board, tab "Bình luận | Hoạt động" trong modal card, câu vi/en cho 17 loại, cập nhật live; skeleton/empty state board, list, modal; phím `/`; sửa ghim card mới khi lọc và lỗi "Xem thêm" (GĐ2).
+- **frontend-shell** `frontend-shell/3.4-3.6-demo-polish`: demo login vào thẳng workspace demo, Vitest + 44 test web, skeleton UI kit, trang 404/500, focus khi đổi trang, xoá PlaceholderPage, kết nối lại socket một lần sau UNAUTHORIZED.
+- **qa-docs** `qa-docs/3.2-activities-e2e-fix`: helper e2e bỏ qua `activity.created`/`activity:created` mặc định (giữ kiểm tra cô lập notification), `activities.e2e-spec.ts` (16 test, gồm "mutation lỗi → không có activity"), 2 route vào access matrix. **e2e 773/773.**
+- **Lead fix:** thời gian tương đối không còn hiện "sau 9 giây nữa" cho sự kiện vừa tạo (0fa3444). Đã thử 2 người dùng trên trình duyệt: panel hoạt động cập nhật live.
+- **Follow-up:** skeleton của activity/card/comment chuyển sang `components/ui/Skeleton` (reduced motion); spec Vitest cho `activities-cache`, `activity-text`, `boardFilterKey`; bỏ `activity-data.ts` cục bộ ở API, dùng type shared; tiêu đề vi trang lỗi trung tính hơn; socket chỉ retry khi token thật sự đổi; `LIST_DELETED.cardCount` chưa hiển thị.
 
 ### 2026-12-14 — Round F: Giai đoạn 2 xong (`v0.2`) (Lead)
 
