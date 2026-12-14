@@ -24,7 +24,13 @@ interface ClaimedCardRow {
 }
 
 /**
- * US-NOTI-03: every DUE_SOON_CHECK_INTERVAL_MS, cards due within DUE_SOON_WINDOW_HOURS that are
+ * Delay of the first pass after boot, so cards that entered the window while the API was down
+ * (deploy, restart) are reminded right away instead of one full interval later.
+ */
+export const DUE_SOON_FIRST_RUN_DELAY_MS = 5_000;
+
+/**
+ * US-NOTI-03: shortly after boot, then every DUE_SOON_CHECK_INTERVAL_MS, cards due within DUE_SOON_WINDOW_HOURS that are
  * not completed and not reminded yet are CLAIMED atomically (`due_reminder_sent_at = now()` in a
  * single UPDATE ... RETURNING), then one `card.due_soon` per claimed card is emitted and awaited;
  * NotificationsListener creates the CARD_DUE_SOON rows.
@@ -34,11 +40,16 @@ interface ClaimedCardRow {
  * changed `dueAt` resets the column (CardsService, US-CARD-02 AC3). Delivery is at-most-once: if
  * the notification insert fails after the claim, the error is logged and the reminder is not
  * retried.
+ *
+ * Scheduled passes (boot pass and interval ticks) never overlap inside one process: a pass that
+ * comes due while the previous one is still running is skipped. Across processes the atomic
+ * claim above is what prevents duplicates.
  */
 @Injectable()
 export class DueSoonScheduler implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(DueSoonScheduler.name);
   private timer: NodeJS.Timeout | null = null;
+  private firstRun: NodeJS.Timeout | null = null;
   private inFlight: Promise<number> | null = null;
 
   constructor(
@@ -51,9 +62,21 @@ export class DueSoonScheduler implements OnApplicationBootstrap, OnModuleDestroy
     this.timer = setInterval(() => this.tick(), this.config.env.DUE_SOON_CHECK_INTERVAL_MS);
     // Never keeps the process alive on its own (tests, graceful shutdown).
     this.timer.unref();
+    // Not under NODE_ENV=test: integration tests drive `runOnce()` and assert what it claimed.
+    if (this.config.env.NODE_ENV !== 'test') {
+      this.firstRun = setTimeout(() => {
+        this.firstRun = null;
+        this.tick();
+      }, DUE_SOON_FIRST_RUN_DELAY_MS);
+      this.firstRun.unref();
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
+    if (this.firstRun) {
+      clearTimeout(this.firstRun);
+      this.firstRun = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -97,7 +120,7 @@ export class DueSoonScheduler implements OnApplicationBootstrap, OnModuleDestroy
     return claimed.length;
   }
 
-  /** Interval callback: skips a tick while the previous pass is still running. */
+  /** Boot pass and interval callback: skipped while the previous pass is still running. */
   private tick(): void {
     if (this.inFlight) {
       return;

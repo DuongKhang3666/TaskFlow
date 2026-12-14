@@ -18,8 +18,10 @@ export function cardCreatedActivities(event: DomainEventPayloads['card.created']
 }
 
 /**
- * One PATCH can change several fields: one row per field that has an activity type, in the
- * order of `changes`. A description change is not logged (not in US-ACT-01 AC2).
+ * One PATCH can change several fields: one row per field that has an activity type. The rows of
+ * one event share `createdAt` (the event's `occurredAt`) and the feed orders ties by `id`
+ * (random UUID), so their relative order in the feed is not the order of `changes`. A
+ * description change is not logged (not in US-ACT-01 AC2).
  */
 export function cardUpdatedActivities(event: DomainEventPayloads['card.updated']): NewActivity[] {
   const cardId = event.card.id;
