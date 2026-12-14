@@ -14,7 +14,7 @@ integration tests on a real PostgreSQL, and a CI/CD pipeline that deploys to a v
 
 - **Real time**: drag a card in one browser and it moves in the other, with optimistic updates and rollback.
 - **Roles**: OWNER / ADMIN / MEMBER per workspace; people outside a workspace get `404`, never `403`.
-- **Notifications and activity log**: in-app bell (assigned, mentioned, due soon) and a per-board history.
+- **Notifications and activity log**: in-app bell (assigned, new comment, invitation, due soon) and a per-board history.
 - **Bilingual UI**: Vietnamese and English, switchable live.
 - **One-command demo**: the whole stack (Caddy HTTPS, web, API, PostgreSQL) runs from public images.
 
@@ -68,14 +68,14 @@ and about 30 cards with labels, due dates, assignees and comments. Other account
 warns once. Either accept the warning, or trust the CA:
 
 ```bash
-docker compose -f docker-compose.prod.yml cp web:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+docker compose -f docker-compose.prod.yml --env-file .env.demo cp web:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
 # then import caddy-root.crt into the operating system trust store
 ```
 
 Notes: PostgreSQL is not published on the host; ports 80 and 443 must be free (override with `HTTP_PORT` /
 `HTTPS_PORT`, but then `WEB_URL`, `CORS_ORIGINS` and `GOOGLE_CALLBACK_URL` in `.env.demo` must match). Google login
 and file uploads need credentials and are hidden in the demo (feature flags come from `GET /api/v1/config`, ADR-22).
-Swagger is enabled at https://localhost/api/docs. Stop with `docker compose -f docker-compose.prod.yml down`
+Swagger is enabled at https://localhost/api/docs. Stop with `docker compose -f docker-compose.prod.yml --env-file .env.demo down`
 (add `-v` to also delete the database).
 
 ## Local development
@@ -85,7 +85,7 @@ Requirements: Node 24, pnpm 10.15 (`corepack enable`), Docker (for PostgreSQL).
 ```bash
 pnpm install --frozen-lockfile
 cp .env.example apps/api/.env          # fake values only; never commit apps/api/.env
-docker compose up -d                   # PostgreSQL 16 (+ Mailpit, Redis for later features)
+docker compose up -d                   # PostgreSQL 16 only (Mailpit and Redis are opt-in compose profiles)
 pnpm api db:migrate                    # prisma migrate dev
 pnpm api db:seed                       # optional demo data
 pnpm dev                               # shared (watch) + API + web
@@ -173,7 +173,7 @@ erDiagram
   USER ||--o{ COMMENT : "writes"
   CARD ||--o{ ATTACHMENT : "has files"
   USER ||--o{ NOTIFICATION : "receives"
-  WORKSPACE ||--o{ NOTIFICATION : "scope"
+  WORKSPACE |o--o{ NOTIFICATION : "scope"
   BOARD ||--o{ ACTIVITY : "history"
   WORKSPACE ||--o{ ACTIVITY : "scope"
   CARD ||--o{ ACTIVITY : "about (nullable)"
@@ -230,7 +230,7 @@ How it behaves (from the scripts):
 | Skill                     | How it is shown                                                                                                                                   | Code and tests                                                                                                                                                                                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Authentication            | Short-lived JWT, opaque refresh token in an httpOnly cookie with rotation and **reuse detection**, Google OAuth 2.0 with account linking by email | [`auth.service.ts`](apps/api/src/auth/auth.service.ts), [`refresh-token.service.ts`](apps/api/src/auth/refresh-token.service.ts), [`google.strategy.ts`](apps/api/src/auth/google/google.strategy.ts), [`auth.e2e-spec.ts`](apps/api/test/auth.e2e-spec.ts)                           |
-| Authorization             | Role per workspace plus ownership rules (card creator, comment author); `404` for outsiders                                                       | [`access.service.ts`](apps/api/src/access/access.service.ts), [`permissions.ts`](packages/shared/src/permissions.ts), [`access.e2e-spec.ts`](apps/api/test/access.e2e-spec.ts) (route matrix generated from the route list)                                                           |
+| Authorization             | Role per workspace plus ownership rules (card creator, comment author); `404` for outsiders                                                       | [`access.service.ts`](apps/api/src/access/access.service.ts), [`permissions.ts`](packages/shared/src/permissions.ts), [`access.e2e-spec.ts`](apps/api/test/access.e2e-spec.ts) (table-driven route matrix: a route missing from the table fails the suite)                            |
 | CRUD and relational data  | 16 Prisma models: 1-n, n-n, cascades, deliberate indexes                                                                                          | [`schema.prisma`](apps/api/prisma/schema.prisma), [`migrations/`](apps/api/prisma/migrations), [`cards.service.ts`](apps/api/src/cards/cards.service.ts)                                                                                                                              |
 | API design                | Versioned REST, one error format, zod shared by web and API, Swagger                                                                              | [`packages/shared/src/schemas`](packages/shared/src/schemas), [`errors.ts`](packages/shared/src/errors.ts), [`swagger.e2e-spec.ts`](apps/api/test/swagger.e2e-spec.ts)                                                                                                                |
 | Real time                 | Socket.IO handshake auth, board and user rooms, events after commit, `clientMutationId` echo suppression, refetch on reconnect                    | [`realtime.gateway.ts`](apps/api/src/realtime/realtime.gateway.ts), [`realtime.listener.ts`](apps/api/src/realtime/realtime.listener.ts), [`realtime.e2e-spec.ts`](apps/api/test/realtime.e2e-spec.ts), [`apply-board-event.ts`](apps/web/src/features/realtime/apply-board-event.ts) |
@@ -257,8 +257,8 @@ How it behaves (from the scripts):
   `*test*` database (it refuses any other name), every test starts from truncated tables, Cloudinary, mail and the
   due-soon timer are replaced by fakes, and no test touches the network. Assertions cover the exact status and
   `error.code`, cookie flags, and for sockets the `clientMutationId` and "no event when the transaction fails".
-- The access matrix test builds its "non-member gets 404" cases from the route list, so a new route is covered
-  automatically.
+- The access matrix test is table-driven: it builds its "non-member gets 404" cases from the route list, and a route missing
+  from that list fails the suite.
 - Lint runs with zero warnings; `pnpm typecheck` also checks that the `vi` and `en` dictionaries have the same keys.
 
 Run the integration tests locally (the suite truncates every table, so never point it at the dev database):
@@ -277,10 +277,10 @@ DATABASE_URL=postgresql://taskflow:taskflow@localhost:5432/taskflow_test_local p
 - **Passwords** hashed with `crypto.scrypt` (no native dependency, ADR-16).
 - **404 for non-members** so resource IDs cannot be probed (ADR-12); the workspace of a resource is always derived
   server-side through `AccessService`, never taken from the request body.
-- **CSRF**: `POST /auth/*` requires an `Origin` listed in `CORS_ORIGINS`; the cookie is `SameSite=Lax` and `Secure` in
-  production ([`origin.guard.ts`](apps/api/src/common/guards/origin.guard.ts)).
-- **Rate limits** on register, login, refresh, demo login and uploads ([`rate-limit.guard.ts`](apps/api/src/common/guards/rate-limit.guard.ts)).
-- **Validation** of every body, query and param with zod; Prisma only, no raw SQL; 5xx responses never leak stack traces;
+- **CSRF**: `POST /auth/*` requires an `Origin` listed in `CORS_ORIGINS`; the cookie is `SameSite=Lax` and `Secure` when `COOKIE_SECURE` is set
+  ([`auth.cookies.ts`](apps/api/src/auth/auth.cookies.ts), [`origin.guard.ts`](apps/api/src/common/guards/origin.guard.ts)).
+- **Rate limits** on register, login, refresh, demo login and uploads ([`rate-limit.guard.ts`](apps/api/src/common/guards/rate-limit.guard.ts), [`upload-rate-limit.guard.ts`](apps/api/src/attachments/upload-rate-limit.guard.ts)).
+- **Validation** of every body, query and param with zod; Prisma only (the few raw queries use parameterised `$queryRaw` tagged templates, never `$queryRawUnsafe`); 5xx responses never leak stack traces;
   secrets, cookies and the `Authorization` header are never logged.
 - **Edge**: Caddy sets HSTS, CSP, `nosniff`, `X-Frame-Options`; the API adds `helmet`.
 - **No secrets in the repo**: `.env.example` has fake values, `.env.demo` has non-secret demo values (the API refuses
