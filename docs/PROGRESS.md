@@ -31,11 +31,22 @@
 | 2         | 2.7 Transfer ownership                                                           | backend-core, frontend-shell               | done                          |
 | 2         | 2.8 Integration test GĐ2                                                         | qa-docs                                    | done                          |
 | 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | done                          |
-| 3         | 3.1–3.8 Hoàn thiện (3.2, 3.4 web, 3.6 xong)                                      | nhiều agent                                | in progress                   |
+| 3         | 3.1–3.6 Hoàn thiện (3.7 Redis, 3.8 Mail: tuỳ chọn, chưa làm)                     | nhiều agent                                | done (`v1.0`)                 |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-15 — Round H: Giai đoạn 3 xong (`v1.0`) (Lead)
+
+- **3.1 Swagger (qa-docs, merge qa-docs/3.1-3.5-swagger-coverage):** ~65 endpoint có summary, schema thành công (sinh từ zod shared qua `z.toJSONSchema`), ví dụ lỗi theo mã, `bearerAuth` qua `@ApiSecured()`. Helper ở `common/swagger/api-docs.ts` (Lead sở hữu). `swagger.e2e-spec.ts` chặn route mới thiếu tài liệu. Lead bổ sung VALIDATION_ERROR cho route upload.
+- **3.3 README (qa-docs, merge qa-docs/3.3-readme-fix 8f55a32):** README tiếng Anh: demo 1 lệnh (đã chạy thật từ image GHCR), sơ đồ kiến trúc, ERD, CD + fake VPS, bảng kỹ năng ↔ code, ADR, bảo mật. `docs/media/RECORDING.md` hướng dẫn quay GIF R2/R5/R13.
+- **3.4 seed:** đủ 2 board / 30 card / 4 vai trò; thêm 123 dòng activity.
+- **3.5:** coverage service API ~98,5% statements / 92,5% branches, shared ~95%; ngưỡng 70% bật trong CI (`test:cov`). `EXPLAIN ANALYZE` trên 200k card: search ILIKE ~80 ms → ~3 ms nhờ index `pg_trgm` (migration `20261215000000_cards_search_trgm`).
+- **3.6 follow-ups:** frontend-board (skeleton theo UI kit, `cardCount` cho LIST_DELETED, ~100 test Vitest mới), frontend-shell (retry socket chỉ khi token đổi và reset khi đổi phiên, trang lỗi trung tính, `errorPage.*`, Skeleton `shape="circle"`, demo vào workspace cũ nhất).
+- **3.2 follow-ups (realtime-notifications):** dùng `ActivityDataByType` từ shared; P2003 trên actor → ghi `actorId=null`; DueSoonScheduler chạy lượt đầu 5 s sau khi boot.
+- **Kiểm tra:** gate xanh, e2e 781/781, web 150 test, CI/CD xanh.
+- **Follow-up:** quay GIF/ảnh (chủ dự án); thêm LICENSE (chờ chủ dự án); đăng nhập Google thật; GHCR public; e2e tất định cho nhánh P2003 của activity; tìm open handle khi chạy coverage (`--detectOpenHandles`); 3.7 Redis, 3.8 Mail (tuỳ chọn).
 
 ### 2026-12-14 — Round G (GĐ3): WP 3.2 nhật ký hoạt động, 3.4 demo login, 3.6 polish (Lead)
 
