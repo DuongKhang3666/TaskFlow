@@ -31,7 +31,8 @@ import { TitleEditor } from '../boards/TitleEditor';
 import type { BoardOutletContext } from '../boards/types';
 import { AssigneePicker } from './AssigneePicker';
 import { CardDescription } from './CardDescription';
-import { CardAttachmentsSlot, CardCommentsSlot } from './card-modal-slots';
+import { CardAttachmentsSlot } from './card-modal-slots';
+import { CardDiscussionTabs } from './CardDiscussionTabs';
 import { CardPanel } from './CardPanel';
 import { DueDatePicker } from './DueDatePicker';
 import { CompletedBadge, DueBadge } from './DueBadge';
@@ -243,7 +244,7 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
               detail={detail}
               permissions={permissions}
             />
-            <CardCommentsSlot
+            <CardDiscussionTabs
               boardId={boardId}
               cardId={cardId}
               detail={detail}

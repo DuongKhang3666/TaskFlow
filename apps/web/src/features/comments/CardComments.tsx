@@ -18,6 +18,8 @@ export interface CardCommentsProps {
   cardId: string;
   role: Role;
   currentUserId: string;
+  /** The heading is only for assistive tech (a visible tab already names the section). */
+  hideHeading?: boolean;
 }
 
 /**
@@ -27,7 +29,13 @@ export interface CardCommentsProps {
  * Edit is author-only, delete is `comment:delete` (author, or OWNER/ADMIN): hidden otherwise,
  * the API checks again (AC3).
  */
-export function CardComments({ boardId, cardId, role, currentUserId }: CardCommentsProps) {
+export function CardComments({
+  boardId,
+  cardId,
+  role,
+  currentUserId,
+  hideHeading = false,
+}: CardCommentsProps) {
   const t = useT();
   const user = useCurrentUser();
   const query = useCommentThread(boardId, cardId);
@@ -64,7 +72,10 @@ export function CardComments({ boardId, cardId, role, currentUserId }: CardComme
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <h3 id={headingId} className="text-sm font-semibold text-slate-800">
+      <h3
+        id={headingId}
+        className={hideHeading ? 'sr-only' : 'text-sm font-semibold text-slate-800'}
+      >
         {t('comment.title')}
       </h3>
       {canWrite ? <CommentForm onCreate={onCreate} /> : null}

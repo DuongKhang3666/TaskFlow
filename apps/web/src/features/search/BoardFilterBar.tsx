@@ -5,7 +5,7 @@ import {
   type LabelDto,
   LIMITS,
 } from '@taskflow/shared';
-import { useCallback, useMemo } from 'react';
+import { type Ref, useCallback, useMemo } from 'react';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -36,6 +36,8 @@ export interface BoardFilterBarProps {
   totalCount: number;
   /** The user could reorder cards without the filter: explain why dragging is off (AC3). */
   canReorder: boolean;
+  /** The keyword input (focused by the board's `/` shortcut). */
+  keywordRef?: Ref<HTMLInputElement>;
 }
 
 /**
@@ -52,6 +54,7 @@ export function BoardFilterBar({
   matchCount,
   totalCount,
   canReorder,
+  keywordRef,
 }: BoardFilterBarProps) {
   const t = useT();
   const pluralKey = usePluralKey();
@@ -121,7 +124,10 @@ export function BoardFilterBar({
     >
       <div className="w-full sm:w-56">
         <Input
+          ref={keywordRef}
           type="search"
+          aria-keyshortcuts="/"
+          title={t('filter.keywordShortcut')}
           label={t('filter.keywordLabel')}
           hideLabel
           placeholder={t('filter.keywordPlaceholder')}

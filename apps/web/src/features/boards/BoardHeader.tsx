@@ -5,7 +5,7 @@ import {
   createBoardSchema,
   LIMITS,
 } from '@taskflow/shared';
-import { useState } from 'react';
+import { type Ref, useState } from 'react';
 import { Link } from 'react-router';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Dropdown, type DropdownItem } from '../../components/ui/Dropdown';
@@ -15,7 +15,7 @@ import { cn } from '../../lib/cn';
 import type { BoardJoinState } from '../realtime/board-rooms';
 import { ConnectionIndicator } from '../realtime/ConnectionIndicator';
 import { BOARD_COLOR_CLASSES } from './colors';
-import { ArrowLeftIcon, DotsIcon, SearchIcon } from './icons';
+import { ActivityIcon, ArrowLeftIcon, DotsIcon, SearchIcon } from './icons';
 import { EditableTitle } from './TitleEditor';
 import type { BoardPermissions } from './types';
 
@@ -82,6 +82,11 @@ export interface BoardHeaderProps {
   onChangeColor: (color: BoardColor) => void;
   /** Resolves after the board is gone; rejects (already toasted) to keep the dialog open. */
   onDelete: () => Promise<void>;
+  /** Activity side panel (US-ACT-01): open state, its element id, the toggle. */
+  activityOpen: boolean;
+  activityPanelId: string;
+  onToggleActivity: () => void;
+  activityToggleRef: Ref<HTMLButtonElement>;
 }
 
 /** Title (inline rename when allowed), color, link back to the workspace, board menu. */
@@ -92,6 +97,10 @@ export function BoardHeader({
   onRename,
   onChangeColor,
   onDelete,
+  activityOpen,
+  activityPanelId,
+  onToggleActivity,
+  activityToggleRef,
 }: BoardHeaderProps) {
   const t = useT();
   const [colorOpen, setColorOpen] = useState(false);
@@ -147,6 +156,21 @@ export function BoardHeader({
       >
         <SearchIcon />
       </Link>
+      <button
+        ref={activityToggleRef}
+        type="button"
+        aria-expanded={activityOpen}
+        aria-controls={activityOpen ? activityPanelId : undefined}
+        aria-label={t('activity.open')}
+        title={t('activity.open')}
+        onClick={onToggleActivity}
+        className={cn(
+          'inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600',
+          activityOpen && 'bg-black/10',
+        )}
+      >
+        <ActivityIcon />
+      </button>
       {items.length > 0 ? (
         <Dropdown
           label={t('board.menu')}

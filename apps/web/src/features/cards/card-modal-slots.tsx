@@ -34,7 +34,8 @@ export function CardAttachmentsSlot({ boardId, cardId, detail, permissions }: Ca
 
 /**
  * Comments section (WP 2.3): its own `['card', cardId, 'comments']` query, loaded in parallel with
- * the card detail; the `commentCount` badge lives on the board / detail caches.
+ * the card detail; the `commentCount` badge lives on the board / detail caches. Shown in the
+ * "Comments" tab of `CardDiscussionTabs`, which names it visually.
  */
 export function CardCommentsSlot({ boardId, cardId, permissions }: CardModalSlotProps) {
   return (
@@ -43,6 +44,7 @@ export function CardCommentsSlot({ boardId, cardId, permissions }: CardModalSlot
       cardId={cardId}
       role={permissions.role}
       currentUserId={permissions.userId}
+      hideHeading
     />
   );
 }
