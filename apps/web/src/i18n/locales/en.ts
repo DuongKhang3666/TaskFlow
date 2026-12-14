@@ -571,6 +571,8 @@ export const en: Messages = {
       LIST_CREATED: '{actor} added the list {list}',
       LIST_RENAMED: '{actor} renamed the list {from} to {to}',
       LIST_DELETED: '{actor} deleted the list {list}',
+      LIST_DELETED_WITH_CARDS_ONE: '{actor} deleted the list {list} and its {count} card',
+      LIST_DELETED_WITH_CARDS_OTHER: '{actor} deleted the list {list} and its {count} cards',
       BOARD_RENAMED: '{actor} renamed the board {from} to {to}',
       UNKNOWN: '{actor} updated the board',
     },
