@@ -39,3 +39,5 @@ caddy-root.crt
 
 # git worktrees created for subagents
 .claude/worktrees/
+# Local preview servers for the desktop app (machine-specific).
+.claude/launch.json
