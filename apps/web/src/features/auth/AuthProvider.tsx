@@ -175,7 +175,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             headers: { Authorization: `Bearer ${auth.accessToken}` },
           });
           // The oldest one is the seeded "TaskFlow Demo", even after the demo user created more.
-          const oldest = [...workspaces].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+          const oldest = [...workspaces].sort((a, b) =>
+            a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
+          )[0];
           landing = oldest ? `/w/${oldest.id}` : null;
         } catch {
           landing = null; // the list page at /w will load and report the problem itself
