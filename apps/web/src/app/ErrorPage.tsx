@@ -20,9 +20,11 @@ export function ErrorPage({
       id="main"
       className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center gap-4 px-6 py-12 text-center"
     >
-      <p aria-hidden="true" className="text-5xl font-bold text-blue-700">
-        {code}
-      </p>
+      {code ? (
+        <p aria-hidden="true" className="text-5xl font-bold text-blue-700">
+          {code}
+        </p>
+      ) : null}
       <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
       <p className="text-slate-700">{description}</p>
       <div className="flex flex-wrap justify-center gap-2">{actions}</div>
