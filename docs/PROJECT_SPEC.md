@@ -708,7 +708,7 @@ sequenceDiagram
 ```
 
 Quy tắc áp dụng event ở client (`useBoardRealtime`):
-1. Bỏ qua nếu `envelope.clientMutationId` thuộc `pendingMutations` của tab hiện tại.
+1. Bỏ qua nếu `envelope.clientMutationId` thuộc `pendingMutations` của tab hiện tại. Ngoại lệ: `activity:created` và `notification:created` không có bản optimistic nên **không** áp dụng quy tắc này (chỉ chống trùng theo quy tắc 2 và theo `id`); server vẫn gửi kèm `clientMutationId` của event gốc.
 2. Bỏ qua nếu `envelope.eventId` đã xử lý (giữ LRU 200 id).
 3. Với entity có `updatedAt`: chỉ ghi đè cache khi `event.updatedAt >= cached.updatedAt`.
 4. Nếu không tìm thấy entity cần cập nhật trong cache (ví dụ `card:moved` cho card không có), gọi `invalidateQueries(['board', boardId])`.
