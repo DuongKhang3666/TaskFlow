@@ -1,4 +1,5 @@
-import { Link, Outlet } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Link, Outlet, useLocation } from 'react-router';
 import { Avatar } from '../components/ui/Avatar';
 import { Dropdown, type DropdownItem } from '../components/ui/Dropdown';
 import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
@@ -48,6 +49,17 @@ export function AppLayout() {
   // Workspace-level socket events (access revoked, membership changed) on every page.
   useWorkspaceRealtime();
   const t = useT();
+  const { pathname } = useLocation();
+  // Opening a card keeps the board page: only real page changes move focus.
+  const page = pathname.replace(/\/c\/[^/]+$/, '');
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPage = useRef(page);
+  useEffect(() => {
+    if (previousPage.current !== page) {
+      previousPage.current = page;
+      mainRef.current?.focus({ preventScroll: true }); // keyboard / screen reader start at the new page
+    }
+  }, [page]);
   return (
     <div className="flex min-h-full flex-col">
       <a
@@ -72,7 +84,12 @@ export function AppLayout() {
           <UserMenu />
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      <main
+        id="main"
+        ref={mainRef}
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col outline-none"
+      >
         <Outlet />
       </main>
     </div>

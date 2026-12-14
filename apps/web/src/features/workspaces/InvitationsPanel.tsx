@@ -18,7 +18,7 @@ import { Modal } from '../../components/ui/Modal';
 import { PlusIcon } from '../../components/ui/icons';
 import { ErrorState } from '../../components/ui/QueryStates';
 import { Select } from '../../components/ui/Select';
-import { Spinner } from '../../components/ui/Spinner';
+import { RowsSkeleton } from '../../components/ui/Skeleton';
 import { useToast } from '../../components/ui/Toaster';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { applyApiErrorOrToast, zodFormResolver } from '../../lib/form';
@@ -54,11 +54,7 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
 
   let content;
   if (invitations.isPending) {
-    content = (
-      <div className="flex justify-center py-6">
-        <Spinner />
-      </div>
-    );
+    content = <RowsSkeleton />;
   } else if (invitations.isError) {
     content = (
       <ErrorState

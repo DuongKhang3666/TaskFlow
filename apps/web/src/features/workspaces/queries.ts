@@ -1,4 +1,5 @@
 import type {
+  BoardDetailDto,
   BoardDto,
   CreateBoardInput,
   CreateInvitationInput,
@@ -105,6 +106,23 @@ function invalidateMembers(queryClient: QueryClient, workspaceId: string): void 
   });
 }
 
+/**
+ * Roles changed under the boards of this workspace (ownership transfer): refetch the board list and
+ * every cached board detail of it, so `myRole` and the permission-based UI are not stale.
+ */
+function resyncWorkspaceBoards(queryClient: QueryClient, workspaceId: string): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.workspaceBoards(workspaceId),
+    exact: true,
+  });
+  void queryClient.invalidateQueries({
+    predicate: ({ queryKey, state }) =>
+      queryKey[0] === 'board' &&
+      queryKey.length === 2 &&
+      (state.data as BoardDetailDto | undefined)?.board.workspaceId === workspaceId,
+  });
+}
+
 // --- mutations ---------------------------------------------------------------------------------
 
 export function useCreateWorkspace() {
@@ -197,6 +215,7 @@ export function useTransferOwnership(workspaceId: string, myUserId: string) {
       if (mine && workspace) {
         putWorkspace(queryClient, { ...workspace, myRole: mine.role });
       }
+      resyncWorkspaceBoards(queryClient, workspaceId);
     },
     // 403 (ownership moved meanwhile) / 404: the cached members and role are stale.
     onError: () => {

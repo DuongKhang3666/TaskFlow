@@ -1,15 +1,26 @@
-import { useRouteError } from 'react-router';
-import { Button } from '../components/ui/Button';
+import { isRouteErrorResponse, useRouteError } from 'react-router';
 import { useT } from '../i18n/I18nProvider';
+import { ErrorPage, HomeLink, ReloadButton } from './ErrorPage';
+import { NotFoundPage } from './NotFoundPage';
 
 /** Fallback for render errors and failed lazy chunks (e.g. after a deploy): offers a reload. */
 export function RouteErrorPage() {
   const t = useT();
-  useRouteError();
+  const error = useRouteError();
+  if (isRouteErrorResponse(error) && error.status === 404) {
+    return <NotFoundPage />;
+  }
   return (
-    <main className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-2xl font-semibold text-slate-900">{t('errors.UNKNOWN')}</h1>
-      <Button onClick={() => window.location.reload()}>{t('common.retry')}</Button>
-    </main>
+    <ErrorPage
+      code="500"
+      title={t('errors.page.serverTitle')}
+      description={t('errors.page.serverDescription')}
+      actions={
+        <>
+          <ReloadButton />
+          <HomeLink />
+        </>
+      }
+    />
   );
 }

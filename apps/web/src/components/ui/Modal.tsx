@@ -18,6 +18,12 @@ export interface ModalProps {
   /** Already translated; used as the dialog's accessible name. */
   title: string;
   description?: string;
+  /**
+   * Custom header content (e.g. an inline-editable title). Replaces the default heading and
+   * description; `title` then only provides the dialog's accessible name (`aria-label`), so keep it
+   * in sync with what the header shows. The close button stays.
+   */
+  header?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
   size?: keyof typeof SIZES;
@@ -36,6 +42,7 @@ export function Modal({
   onClose,
   title,
   description,
+  header,
   children,
   footer,
   size = 'md',
@@ -131,8 +138,9 @@ export function Modal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
+        aria-labelledby={header ? undefined : titleId}
+        aria-label={header ? title : undefined}
+        aria-describedby={!header && description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
           'flex max-h-[100dvh] w-full flex-col rounded-t-xl bg-white shadow-xl outline-none sm:max-h-[90dvh] sm:rounded-xl',
@@ -140,16 +148,20 @@ export function Modal({
         )}
       >
         <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={titleId} className="text-lg font-semibold text-slate-900">
-              {title}
-            </h2>
-            {description ? (
-              <p id={descriptionId} className="text-sm text-slate-600">
-                {description}
-              </p>
-            ) : null}
-          </div>
+          {header ? (
+            <div className="min-w-0 flex-1">{header}</div>
+          ) : (
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+                {title}
+              </h2>
+              {description ? (
+                <p id={descriptionId} className="text-sm text-slate-600">
+                  {description}
+                </p>
+              ) : null}
+            </div>
+          )}
           <button
             type="button"
             data-modal-close=""

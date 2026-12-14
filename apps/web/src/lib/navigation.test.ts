@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { loginPath, safeNextPath } from './navigation';
+
+describe('safeNextPath', () => {
+  it('accepts same-origin paths only', () => {
+    expect(safeNextPath('/w/1?x=2')).toBe('/w/1?x=2');
+    expect(safeNextPath('//evil.com')).toBeNull();
+    expect(safeNextPath('/\\evil.com')).toBeNull();
+    expect(safeNextPath('https://evil.com')).toBeNull();
+    expect(safeNextPath('/a\r\nb')).toBeNull();
+    expect(safeNextPath(null)).toBeNull();
+  });
+});
+
+describe('loginPath', () => {
+  it('keeps a useful next and drops auth pages', () => {
+    expect(loginPath('/b/1')).toBe('/login?next=%2Fb%2F1');
+    expect(loginPath('/login')).toBe('/login');
+    expect(loginPath('/')).toBe('/login');
+    expect(loginPath('//x')).toBe('/login');
+  });
+});
