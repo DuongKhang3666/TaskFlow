@@ -34,6 +34,8 @@ jobs:
       - run: pnpm lint
       # Builds @taskflow/shared first, then typechecks every package (including the i18n key check).
       - run: pnpm typecheck
+      # Web unit tests (Vitest, jsdom); shared is already built by typecheck.
+      - run: pnpm --filter @taskflow/web test
       - run: pnpm build
 
   test-api:
