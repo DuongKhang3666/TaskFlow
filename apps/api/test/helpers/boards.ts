@@ -65,13 +65,20 @@ export async function apiGetBoard(
 
 /** Records every domain event emitted through the real EventEmitter2 (names only matter here). */
 export interface EventSpy {
-  /** Names of the emitted events, in order. */
-  names(): string[];
+  /**
+   * Names of the emitted events, in order. Derived events (`activity.created`,
+   * `notification.created`) are left out unless `{ includeDerived: true }` is passed, so tests
+   * about one feature keep asserting only that feature's events.
+   */
+  names(options?: { includeDerived?: boolean }): string[];
   /** Payloads of one event name. */
   payloads(name: string): unknown[];
   clear(): void;
   restore(): void;
 }
+
+/** Domain events produced as a side effect of other events by the activity/notification listeners. */
+const DERIVED_DOMAIN_EVENTS = new Set(['activity.created', 'notification.created']);
 
 export function spyOnDomainEvents(t: TestApp): EventSpy {
   const emitter = t.app.get(EventEmitter2);
@@ -85,7 +92,10 @@ export function spyOnDomainEvents(t: TestApp): EventSpy {
     return original(name, ...args);
   }) as typeof emitter.emit);
   return {
-    names: () => seen.map((event) => event.name),
+    names: (options) =>
+      seen
+        .map((event) => event.name)
+        .filter((name) => options?.includeDerived === true || !DERIVED_DOMAIN_EVENTS.has(name)),
     payloads: (name) => seen.filter((event) => event.name === name).map((event) => event.payload),
     clear: () => {
       seen.length = 0;

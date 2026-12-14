@@ -119,17 +119,33 @@ export async function waitForEvent<T = unknown>(
       return log.events[at]!.envelope as SocketEnvelope<T>;
     }
     if (Date.now() >= deadline) {
-      const seen = pendingEvents(socket).join(', ') || 'none';
+      const seen = pendingEvents(socket, { includeDerived: true }).join(', ') || 'none';
       throw new Error(`No "${name}" event within ${timeoutMs} ms (unconsumed: ${seen})`);
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
 }
 
-/** Names of the events received and not consumed yet (does not consume them). */
-export function pendingEvents(socket: TestSocket): string[] {
+/**
+ * Socket events derived from other mutations. Only the activity feed is hidden by default:
+ * `notification:created` goes to user rooms, so it never clutters board-room asserts and
+ * isolation checks on it must stay active.
+ */
+const DERIVED_SOCKET_EVENTS = new Set(['activity:created']);
+
+/**
+ * Names of the events received and not consumed yet (does not consume them). Derived events
+ * (`activity:created`) are left out unless `{ includeDerived: true }`.
+ */
+export function pendingEvents(
+  socket: TestSocket,
+  options: { includeDerived?: boolean } = {},
+): string[] {
   const log = logOf(socket);
-  return log.events.slice(log.cursor).map((event) => event.name);
+  return log.events
+    .slice(log.cursor)
+    .map((event) => event.name)
+    .filter((name) => options.includeDerived === true || !DERIVED_SOCKET_EVENTS.has(name));
 }
 
 /** Marks everything received so far as consumed. */
@@ -144,7 +160,9 @@ export function clearEvents(socket: TestSocket): void {
  */
 export async function expectNoEvent(socket: TestSocket, ms = 250, name?: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
-  const pending = pendingEvents(socket).filter((event) => name === undefined || event === name);
+  const pending = pendingEvents(socket, { includeDerived: name !== undefined }).filter(
+    (event) => name === undefined || event === name,
+  );
   expect(pending).toEqual([]);
 }
 
