@@ -101,15 +101,15 @@ export const vi = {
     FEATURE_DISABLED: 'Tính năng này chưa được bật.',
     NETWORK: 'Không thể kết nối tới máy chủ. Hãy kiểm tra mạng và thử lại.',
     UNKNOWN: 'Đã xảy ra lỗi. Vui lòng thử lại.',
-    page: {
-      serverTitle: 'Máy chủ gặp sự cố',
-      serverDescription:
-        'Đã xảy ra lỗi không mong muốn. Hãy tải lại trang; nếu lỗi vẫn còn, hãy thử lại sau ít phút.',
-      reload: 'Tải lại trang',
-    },
     OAUTH_FAILED: 'Đăng nhập bằng Google không thành công. Vui lòng thử lại.',
     OAUTH_EMAIL_UNVERIFIED: 'Email Google của bạn chưa được xác minh nên không thể đăng nhập.',
     OAUTH_DISABLED: 'Đăng nhập bằng Google chưa được cấu hình.',
+  },
+  errorPage: {
+    serverTitle: 'Đã xảy ra lỗi',
+    serverDescription:
+      'Đã xảy ra lỗi không mong muốn. Hãy tải lại trang; nếu lỗi vẫn còn, hãy thử lại sau ít phút.',
+    reload: 'Tải lại trang',
   },
   validation: {
     required: 'Vui lòng nhập trường này.',

@@ -10,11 +10,12 @@ export function RouteErrorPage() {
   if (isRouteErrorResponse(error) && error.status === 404) {
     return <NotFoundPage />;
   }
+  const serverError = isRouteErrorResponse(error) && error.status >= 500;
   return (
     <ErrorPage
-      code="500"
-      title={t('errors.page.serverTitle')}
-      description={t('errors.page.serverDescription')}
+      code={serverError ? '500' : undefined}
+      title={t('errorPage.serverTitle')}
+      description={t('errorPage.serverDescription')}
       actions={
         <>
           <ReloadButton />

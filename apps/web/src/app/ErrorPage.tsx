@@ -10,7 +10,7 @@ export function ErrorPage({
   description,
   actions,
 }: {
-  code: string;
+  code?: string;
   title: string;
   description: string;
   actions: ReactNode;
@@ -46,7 +46,7 @@ export function ReloadButton() {
   const t = useT();
   return (
     <Button variant="secondary" onClick={() => window.location.reload()}>
-      {t('errors.page.reload')}
+      {t('errorPage.reload')}
     </Button>
   );
 }

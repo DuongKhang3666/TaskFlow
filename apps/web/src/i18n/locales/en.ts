@@ -99,15 +99,15 @@ export const en: Messages = {
     FEATURE_DISABLED: 'This feature is not enabled.',
     NETWORK: 'Cannot reach the server. Check your connection and try again.',
     UNKNOWN: 'Something went wrong. Please try again.',
-    page: {
-      serverTitle: 'Something went wrong',
-      serverDescription:
-        'An unexpected error occurred. Reload the page; if it keeps happening, try again in a few minutes.',
-      reload: 'Reload page',
-    },
     OAUTH_FAILED: 'Google sign-in failed. Please try again.',
     OAUTH_EMAIL_UNVERIFIED: 'Your Google email is not verified, so you cannot sign in with it.',
     OAUTH_DISABLED: 'Google sign-in is not configured.',
+  },
+  errorPage: {
+    serverTitle: 'Something went wrong',
+    serverDescription:
+      'An unexpected error occurred. Reload the page; if it keeps happening, try again in a few minutes.',
+    reload: 'Reload page',
   },
   validation: {
     required: 'This field is required.',
