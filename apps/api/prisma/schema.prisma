@@ -52,6 +52,26 @@ enum LabelColor {
   GRAY
 }
 
+enum ActivityType {
+  CARD_CREATED
+  CARD_RENAMED
+  CARD_MOVED
+  CARD_DELETED
+  CARD_DUE_CHANGED
+  CARD_COMPLETED
+  CARD_REOPENED
+  CARD_ASSIGNEE_ADDED
+  CARD_ASSIGNEE_REMOVED
+  CARD_LABEL_ADDED
+  CARD_LABEL_REMOVED
+  COMMENT_ADDED
+  ATTACHMENT_ADDED
+  LIST_CREATED
+  LIST_RENAMED
+  LIST_DELETED
+  BOARD_RENAMED
+}
+
 enum NotificationType {
   CARD_ASSIGNED
   COMMENT_ADDED
@@ -73,18 +93,19 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  oauthAccounts         OAuthAccount[]
-  refreshTokens         RefreshToken[]
-  memberships           WorkspaceMember[]
-  invitationsSent       WorkspaceInvitation[]
-  boardsCreated         Board[]
-  cardsCreated          Card[]
-  assignments           CardAssignee[]        @relation("CardAssigneeUser")
-  assignmentsMade       CardAssignee[]        @relation("CardAssigneeAssignedBy")
-  comments              Comment[]
-  attachments           Attachment[]
-  notifications         Notification[]        @relation("NotificationRecipient")
-  notificationsAsActor  Notification[]        @relation("NotificationActor")
+  oauthAccounts        OAuthAccount[]
+  refreshTokens        RefreshToken[]
+  memberships          WorkspaceMember[]
+  invitationsSent      WorkspaceInvitation[]
+  boardsCreated        Board[]
+  cardsCreated         Card[]
+  assignments          CardAssignee[]        @relation("CardAssigneeUser")
+  assignmentsMade      CardAssignee[]        @relation("CardAssigneeAssignedBy")
+  comments             Comment[]
+  attachments          Attachment[]
+  notifications        Notification[]        @relation("NotificationRecipient")
+  notificationsAsActor Notification[]        @relation("NotificationActor")
+  activities           Activity[]
 
   @@map("users")
 }
@@ -139,6 +160,7 @@ model Workspace {
   invitations   WorkspaceInvitation[]
   boards        Board[]
   notifications Notification[]
+  activities    Activity[]
 
   @@map("workspaces")
 }
@@ -198,6 +220,7 @@ model Board {
   cards         Card[]
   labels        Label[]
   notifications Notification[]
+  activities    Activity[]
 
   @@index([workspaceId, createdAt])
   @@map("boards")
@@ -247,6 +270,7 @@ model Card {
   comments      Comment[]
   attachments   Attachment[]
   notifications Notification[]
+  activities    Activity[]
 
   @@index([listId, position])
   @@index([boardId, updatedAt])
@@ -360,4 +384,26 @@ model Notification {
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([userId, readAt])
   @@map("notifications")
+}
+
+/// Activity log (spec 7.2, Phase 3). `data` is a snapshot (titles, names) so history survives
+/// renames and deletes; `card_id` is set null when the card is deleted.
+model Activity {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  boardId     String       @map("board_id") @db.Uuid
+  cardId      String?      @map("card_id") @db.Uuid
+  actorId     String?      @map("actor_id") @db.Uuid
+  type        ActivityType
+  data        Json
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board     Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  card      Card?     @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([boardId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([cardId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("activities")
 }
