@@ -330,6 +330,8 @@ export const en: Messages = {
     deleted: 'Board "{title}" was deleted.',
     canvasLabel: 'Board lists',
     empty: 'This board has no lists yet.',
+    emptyHintWriter: 'Add a first list (for example To do, Doing, Done) to start organising cards.',
+    emptyHintReader: 'Lists created by the board members will appear here.',
     notFound: {
       title: 'Board not found',
       description: 'The board does not exist, was deleted, or you do not have access to it.',
@@ -371,6 +373,8 @@ export const en: Messages = {
     deleteMessageOne: 'The list and its {count} card will be permanently deleted.',
     deleteMessageOther: 'The list and its {count} cards will be permanently deleted.',
     deleteConfirm: 'Delete list',
+    empty: 'No cards yet.',
+    emptyFiltered: 'No cards match the filters.',
   },
   card: {
     add: 'Add a card',

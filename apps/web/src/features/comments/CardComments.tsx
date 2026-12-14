@@ -1,13 +1,13 @@
 import { can, canWithOwnership, type CommentDto, type Role } from '@taskflow/shared';
 import { useCallback, useMemo, useState } from 'react';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { Spinner } from '../../components/ui/Spinner';
 import { translateApiError } from '../../i18n/error-messages';
 import { useT } from '../../i18n/I18nProvider';
 import { createMutationId } from '../../lib/mutation-registry';
 import { useCurrentUser } from '../auth/AuthProvider';
 import { LoadMore } from '../boards/LoadMore';
 import { CommentForm } from './CommentForm';
+import { CommentsSkeleton } from './CommentsSkeleton';
 import { CommentItem } from './CommentItem';
 import { isCommentPending, threadComments } from './comments-cache';
 import { useCommentThread } from './use-comment-thread';
@@ -80,9 +80,7 @@ export function CardComments({
       </h3>
       {canWrite ? <CommentForm onCreate={onCreate} /> : null}
       {query.isPending ? (
-        <div className="flex justify-center py-4">
-          <Spinner label={t('comment.loading')} />
-        </div>
+        <CommentsSkeleton />
       ) : query.isError && comments.length === 0 ? (
         <p role="alert" className="flex flex-wrap gap-x-2 text-sm text-red-700">
           <span>{translateApiError(t, query.error)}</span>

@@ -172,7 +172,12 @@ function BoardCanvas({
         className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
       >
         {view.lists.length === 0 ? (
-          <p className="w-56 shrink-0 pt-2 text-sm text-slate-600">{t('board.empty')}</p>
+          <div className="flex w-64 shrink-0 flex-col gap-1 rounded-xl border border-dashed border-slate-400/60 bg-white/70 p-4">
+            <p className="text-sm font-semibold text-slate-900">{t('board.empty')}</p>
+            <p className="text-sm text-slate-700">
+              {permissions.canWriteList ? t('board.emptyHintWriter') : t('board.emptyHintReader')}
+            </p>
+          </div>
         ) : null}
         <DndBoard
           data={data}

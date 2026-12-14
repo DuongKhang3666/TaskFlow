@@ -16,7 +16,6 @@ import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
 import { isMissingResource } from '../../components/ui/QueryStates';
-import { Spinner } from '../../components/ui/Spinner';
 import { translateApiError } from '../../i18n/error-messages';
 import { useT } from '../../i18n/I18nProvider';
 import { createMutationId } from '../../lib/mutation-registry';
@@ -34,6 +33,7 @@ import { CardDescription } from './CardDescription';
 import { CardAttachmentsSlot } from './card-modal-slots';
 import { CardDiscussionTabs } from './CardDiscussionTabs';
 import { CardPanel } from './CardPanel';
+import { CardModalSkeleton } from './CardSkeletons';
 import { DueDatePicker } from './DueDatePicker';
 import { CompletedBadge, DueBadge } from './DueBadge';
 import { LabelChip } from './LabelChip';
@@ -161,18 +161,14 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
         onClose={close}
         title={query.isError ? t('card.modal.loadError') : t('card.modal.loading')}
         description={query.isError ? translateApiError(t, query.error) : undefined}
-        size="sm"
+        size={query.isError ? 'sm' : 'lg'}
         footer={
           query.isError ? (
             <Button onClick={() => void query.refetch()}>{t('common.retry')}</Button>
           ) : null
         }
       >
-        {query.isError ? null : (
-          <div className="flex justify-center py-6">
-            <Spinner size="lg" />
-          </div>
-        )}
+        {query.isError ? null : <CardModalSkeleton />}
       </Modal>
     );
   }

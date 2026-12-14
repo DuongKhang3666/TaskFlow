@@ -7,6 +7,7 @@ import { TextArea } from '../../components/ui/Input';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { zodFormResolver } from '../../lib/form';
 import { TextIcon } from '../boards/icons';
+import { DescriptionSkeleton } from './CardSkeletons';
 
 const descriptionSchema = updateCardSchema.pick({ description: true });
 
@@ -73,7 +74,7 @@ export function CardDescription({
           onCancel={() => setEditing(false)}
         />
       ) : loading ? (
-        <p className="text-sm text-slate-600">{t('card.description.loading')}</p>
+        <DescriptionSkeleton />
       ) : description ? (
         <p className="rounded-md bg-slate-50 px-3 py-2 text-sm break-words whitespace-pre-wrap text-slate-900">
           {description}
