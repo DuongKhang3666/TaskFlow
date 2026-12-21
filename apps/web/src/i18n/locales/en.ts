@@ -8,6 +8,8 @@ export const en: Messages = {
     backHome: 'Back to home',
     language: 'Language',
     languages: { vi: 'Tiếng Việt', en: 'English' },
+    theme: 'Theme',
+    themes: { light: 'Light', dark: 'Dark', system: 'System' },
     cancel: 'Cancel',
     confirm: 'Confirm',
     save: 'Save',
@@ -17,12 +19,12 @@ export const en: Messages = {
     edit: 'Edit',
     back: 'Back',
     continue: 'Continue',
-    or: 'or',
   },
   layout: {
     skipToContent: 'Skip to main content',
     homeLink: 'Go to TaskFlow home',
     userMenu: 'Account menu',
+    account: 'Account',
     myInvitations: 'My invitations',
     logout: 'Log out',
   },
@@ -56,15 +58,56 @@ export const en: Messages = {
     },
     google: 'Continue with Google',
     demoLogin: 'Try the demo account',
+    board: {
+      lists: { todo: 'To do', doing: 'In progress', review: 'Review' },
+      labels: { design: 'Design', feature: 'Feature', docs: 'Docs', debt: 'Tech debt' },
+      cards: {
+        login: 'Sign-in page',
+        empty: 'Empty state for boards',
+        rateLimit: 'Show the sign-in attempt limit',
+        shortcuts: 'Keyboard shortcut sheet',
+        export: 'Export a board to CSV',
+        detail: 'Card details window',
+        drag: 'Drag cards between lists',
+        offline: 'Tell people they are offline',
+        upload: 'Signed uploads to Cloudinary',
+        unread: 'Unread count on the bell',
+        invite: 'Workspace invitations',
+        readme: 'README draft',
+      },
+      today: 'Today',
+      tomorrow: 'Tomorrow',
+    },
     callback: {
       title: 'Finishing sign-in…',
       noticeTitle: 'Google account linked',
       passwordDisabled:
-        'Your account is now linked to Google. The old password was disabled because the email had never been verified — please sign in with Google.',
+        'Your account is now linked to Google. The old password was disabled because the email had never been verified. Please sign in with Google.',
     },
     sessionExpired: 'Your session has expired. Please sign in again.',
     sessionRevoked: 'Your session was revoked for security reasons. Please sign in again.',
     localeSaveFailed: 'Could not save the language to your account.',
+  },
+  account: {
+    title: 'Account',
+    profile: 'Profile',
+    profileHint: 'Teammates see this name on cards, comments and notifications.',
+    nameLabel: 'Display name',
+    nameSaved: 'Display name changed.',
+    signIn: 'Sign-in',
+    email: 'Email',
+    method: 'Sign-in method',
+    methods: {
+      password: 'Email and password',
+      google: 'Google',
+      both: 'Google, or email and password',
+    },
+    display: 'Display',
+    displayHint: 'The theme is saved in this browser, the language in your account.',
+    notifications: 'Email notifications',
+    emailSwitch: 'Send notifications by email',
+    emailSwitchHint:
+      'When a card is assigned to you, someone mentions you or a card is due soon. Workspace invitations are always sent.',
   },
   errors: {
     VALIDATION_ERROR: 'Some of the data is invalid. Please check it and try again.',
@@ -181,12 +224,11 @@ export const en: Messages = {
     },
     settings: {
       general: 'General',
+      generalHint: 'Every member of the workspace sees the name and description.',
       readOnly: 'Only the owner and admins can edit the workspace details.',
       saved: 'Changes saved.',
     },
     danger: {
-      title: 'Danger zone',
-      leaveTitle: 'Leave workspace',
       leaveDescription: 'You will lose access to every board in this workspace.',
       leave: 'Leave workspace',
       leaveConfirmTitle: 'Leave workspace "{name}"?',
@@ -195,7 +237,6 @@ export const en: Messages = {
       left: 'You left the workspace "{name}".',
       ownerCannotLeave:
         'The owner cannot leave the workspace. Transfer ownership or delete the workspace instead.',
-      deleteTitle: 'Delete workspace',
       deleteDescription:
         'Permanently delete the workspace with all its boards, lists, cards, comments, attachments and invitations.',
       delete: 'Delete workspace',
@@ -208,6 +249,8 @@ export const en: Messages = {
   },
   member: {
     title: 'Members',
+    hint: 'Every member can work on the boards of this workspace.',
+    actions: 'Actions for {name}',
     loadFailed: 'Could not load the members.',
     roles: { OWNER: 'Owner', ADMIN: 'Admin', MEMBER: 'Member' },
     you: '(You)',
@@ -241,6 +284,7 @@ export const en: Messages = {
     expiresOn: 'Expires {date}',
     panel: {
       title: 'Pending invitations',
+      hint: 'An invite link works for 7 days and only for the email it was sent to.',
       invite: 'Invite member',
       loadFailed: 'Could not load the invitations.',
       empty: {
@@ -281,8 +325,6 @@ export const en: Messages = {
     page: {
       title: 'Workspace invitation',
       loadFailed: 'Could not load the invitation.',
-      invitedBy: '{name} invited you to join the workspace "{workspace}".',
-      invitedByUnknown: 'You were invited to join the workspace "{workspace}".',
       role: 'Role',
       sentTo: 'Sent to',
       expires: 'Expires',

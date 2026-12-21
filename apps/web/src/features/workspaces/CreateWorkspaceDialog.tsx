@@ -14,9 +14,11 @@ const FIELDS = ['name', 'description'] as const;
 
 /** US-WS-01: name 1-60, optional description <= 500. Navigates via `onCreated`. */
 export function CreateWorkspaceDialog({
+  open,
   onClose,
   onCreated,
 }: {
+  open: boolean;
   onClose: () => void;
   onCreated: (workspaceId: string) => void;
 }) {
@@ -46,7 +48,7 @@ export function CreateWorkspaceDialog({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
       title={t('workspace.create.title')}
       footer={
@@ -64,7 +66,7 @@ export function CreateWorkspaceDialog({
         id={formId}
         onSubmit={(event) => void onSubmit(event)}
         noValidate
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
       >
         <Input
           label={t('workspace.fields.name')}

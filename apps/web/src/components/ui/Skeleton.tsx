@@ -43,13 +43,17 @@ export function SkeletonRegion({
   );
 }
 
-/** Placeholder grid shaped like the workspace / board cards. */
+/** Columns of the workspace and board tiles. */
+export const TILE_GRID =
+  'grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))]';
+
+/** Placeholder grid shaped like the workspace / board tiles. */
 export function CardGridSkeleton({ count = 6 }: { count?: number }) {
   return (
     <SkeletonRegion>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+      <div className={TILE_GRID} aria-hidden="true">
         {Array.from({ length: count }, (_, index) => (
-          <Skeleton key={index} className="h-24" />
+          <Skeleton key={index} className="h-32" />
         ))}
       </div>
     </SkeletonRegion>
@@ -60,11 +64,11 @@ export function CardGridSkeleton({ count = 6 }: { count?: number }) {
 export function RowsSkeleton({ count = 3 }: { count?: number }) {
   return (
     <SkeletonRegion>
-      <div className="flex flex-col gap-3" aria-hidden="true">
+      <div className="flex flex-col gap-5" aria-hidden="true">
         {Array.from({ length: count }, (_, index) => (
           <div key={index} className="flex items-center gap-3">
-            <Skeleton shape="circle" className="size-8 shrink-0" />
-            <Skeleton className="h-4 flex-1" />
+            <Skeleton shape="circle" className="size-10 shrink-0" />
+            <Skeleton className="h-5 max-w-md flex-1" />
             <Skeleton className="h-6 w-16" />
           </div>
         ))}
@@ -76,15 +80,15 @@ export function RowsSkeleton({ count = 3 }: { count?: number }) {
 /** Placeholder for a whole workspace page: title, tabs and a card grid. */
 export function WorkspacePageSkeleton() {
   return (
-    <SkeletonRegion className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
+    <SkeletonRegion className="flex w-full flex-col gap-8 px-4 pt-6 sm:px-8 sm:pt-8">
       <div className="flex flex-col gap-3" aria-hidden="true">
         <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-8 w-64 max-w-full" />
-        <Skeleton className="h-9 w-full max-w-sm" />
+        <Skeleton className="h-10 w-72 max-w-full" />
+        <Skeleton className="h-6 w-56" />
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+      <div className={TILE_GRID} aria-hidden="true">
         {Array.from({ length: 3 }, (_, index) => (
-          <Skeleton key={index} className="h-24" />
+          <Skeleton key={index} className="h-32" />
         ))}
       </div>
     </SkeletonRegion>

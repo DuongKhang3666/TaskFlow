@@ -4,7 +4,7 @@ import { useT } from '../../i18n/I18nProvider';
 import { isApiError } from '../../lib/api-error';
 import { Button } from './Button';
 import { EmptyState } from './EmptyState';
-import { AlertCircleIcon } from './icons';
+import { BrokenBoardIllustration, LostCardIllustration } from './illustrations';
 
 /** True when the API answered "this does not exist (for you)": `404`, or `400` for a malformed id. */
 export function isMissingResource(error: unknown): boolean {
@@ -17,6 +17,7 @@ export function NotFoundState({ action }: { action?: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-12">
       <EmptyState
+        icon={<LostCardIllustration />}
         title={t('notFound.title')}
         description={t('notFound.description')}
         action={action}
@@ -40,7 +41,7 @@ export function ErrorState({
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-12">
       <EmptyState
-        icon={<AlertCircleIcon width={32} height={32} />}
+        icon={<BrokenBoardIllustration />}
         title={title}
         description={translateApiError(t, error)}
         action={

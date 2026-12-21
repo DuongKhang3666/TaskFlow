@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../components/ui/Toaster';
 import { useFormat, useT } from '../../i18n/I18nProvider';
-import { RoleBadge } from '../workspaces/RoleBadge';
+import { RoleLabel } from '../workspaces/RoleLabel';
 import { useAcceptInvitation, useDeclineInvitation } from './queries';
 
 function InvitationRow({ invitation }: { invitation: MyInvitationDto }) {
@@ -31,16 +31,16 @@ function InvitationRow({ invitation }: { invitation: MyInvitationDto }) {
     });
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-line bg-raised p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="break-words font-semibold text-ink">{workspaceName}</p>
-        <p className="text-sm text-ink">
+    <li className="flex flex-col gap-4 rounded-xl bg-brand-soft p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-[15px] text-ink">
           {invitation.invitedBy
             ? t('invitation.mine.invitedBy', { name: invitation.invitedBy.name })
             : t('invitation.mine.invitedByUnknown')}
         </p>
-        <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <RoleBadge role={invitation.role} />
+        <p className="text-lg font-semibold break-words text-ink">{workspaceName}</p>
+        <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted">
+          <RoleLabel role={invitation.role} />
           <span>{t('invitation.expiresOn', { date: format.date(invitation.expiresAt) })}</span>
         </p>
       </div>
@@ -70,7 +70,7 @@ function InvitationRow({ invitation }: { invitation: MyInvitationDto }) {
 /** Pending invitations addressed to the signed-in user (accept / decline in place, US-WS-05). */
 export function MyInvitationsList({ invitations }: { invitations: readonly MyInvitationDto[] }) {
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex max-w-3xl flex-col gap-3">
       {invitations.map((invitation) => (
         <InvitationRow key={invitation.id} invitation={invitation} />
       ))}

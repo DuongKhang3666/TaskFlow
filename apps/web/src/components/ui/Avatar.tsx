@@ -2,23 +2,32 @@ import { useState } from 'react';
 import { cn } from '../../lib/cn';
 
 const SIZES = {
-  xs: 'size-6 text-[10px]',
-  sm: 'size-8 text-xs',
-  md: 'size-10 text-sm',
-  lg: 'size-14 text-lg',
+  xs: 'size-6 text-[11px]',
+  sm: 'size-8 text-[13px]',
+  md: 'size-10 text-base',
+  lg: 'size-14 text-[22px]',
 } as const;
 
 /** `bg-tone-deep` keeps white initials above the AA contrast ratio in every tone. */
 const TONES = ['BLUE', 'PURPLE', 'ORANGE', 'PINK', 'GREEN', 'TEAL'] as const;
 
-export function getInitials(name: string): string {
+/** Common Vietnamese family names without diacritics: they come first, the given name last. */
+const FAMILY_FIRST = new Set(
+  'bui cao chau dang dao dinh do doan duong ha ho hoang huynh lam le luong luu ly mai ngo nguyen pham phan quach ta thai to tran trinh truong vo vu vuong'.split(
+    ' ',
+  ),
+);
+
+/** One letter, from the given name: "Nguyễn Văn An" -> "A", "Chi Le" -> "C". */
+export function getInitial(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) {
+  const first = words[0];
+  const last = words[words.length - 1];
+  if (!first || !last) {
     return '?';
   }
-  const first = Array.from(words[0] ?? '')[0] ?? '';
-  const last = words.length > 1 ? (Array.from(words[words.length - 1] ?? '')[0] ?? '') : '';
-  return (first + last).toUpperCase();
+  const plain = first.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase();
+  return (Array.from(FAMILY_FIRST.has(plain) ? last : first)[0] ?? '?').toUpperCase();
 }
 
 /** Stable color per person: the same name always gets the same tone. */
@@ -30,13 +39,14 @@ export function toneFor(name: string): (typeof TONES)[number] {
   return TONES[hash % TONES.length] ?? TONES[0];
 }
 
-/** User picture, or initials on a color derived from the name when there is none / it fails to load. */
+/** User picture, or an initial on a color derived from the name when there is none / it fails to load. */
 export function Avatar({
   name,
   src,
   size = 'md',
   className,
   title,
+  inheritTone = false,
 }: {
   name: string;
   src?: string | null;
@@ -44,18 +54,20 @@ export function Avatar({
   className?: string;
   /** Tooltip; the name is also exposed to assistive tech when `title` is set. */
   title?: string;
+  /** Use the color of the surrounding `data-tone` (cards in a list) instead of the person's own. */
+  inheritTone?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const showImage = Boolean(src) && failedSrc !== src;
   return (
     <span
       title={title}
-      data-tone={toneFor(name)}
+      data-tone={inheritTone ? undefined : toneFor(name)}
       role={title ? 'img' : undefined}
       aria-label={title ? name : undefined}
       aria-hidden={title ? undefined : true}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold text-white',
+        'inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-bold text-white',
         SIZES[size],
         showImage ? 'bg-sunken' : 'bg-tone-deep',
         className,
@@ -70,7 +82,7 @@ export function Avatar({
           className="size-full object-cover"
         />
       ) : (
-        getInitials(name)
+        getInitial(name)
       )}
     </span>
   );

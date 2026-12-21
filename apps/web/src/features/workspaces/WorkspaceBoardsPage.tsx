@@ -1,40 +1,57 @@
-import { can, type Role } from '@taskflow/shared';
+import { can } from '@taskflow/shared';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PlusIcon } from '../../components/ui/icons';
 import { ErrorState } from '../../components/ui/QueryStates';
-import { CardGridSkeleton } from '../../components/ui/Skeleton';
+import { CardGridSkeleton, TILE_GRID } from '../../components/ui/Skeleton';
 import { useFormat, useT } from '../../i18n/I18nProvider';
-import { BOARD_COLOR_CLASSES } from '../../lib/board-colors';
+import { usePresence } from '../../lib/use-presence';
 import { CreateBoardDialog } from './CreateBoardDialog';
-import { useWorkspaceBoards } from './queries';
+import { useWorkspace, useWorkspaceBoards } from './queries';
 import { WorkspaceShell } from './WorkspaceShell';
 
 /** `/w/:workspaceId`: boards of a workspace (US-BOARD-01 list side) with a "create board" dialog. */
 export function WorkspaceBoardsPage() {
+  const t = useT();
+  const navigate = useNavigate();
+  const { workspaceId = '' } = useParams();
+  const role = useWorkspace(workspaceId).data?.myRole;
+  const canCreate = role !== undefined && can(role, 'board:create');
+  const [creating, setCreating] = useState(false);
+  const dialog = usePresence(creating);
+
   return (
-    <WorkspaceShell>
-      {(workspace) => <Boards workspaceId={workspace.id} role={workspace.myRole} />}
-    </WorkspaceShell>
+    <>
+      <WorkspaceShell
+        action={
+          canCreate ? (
+            <Button onClick={() => setCreating(true)}>
+              <PlusIcon />
+              {t('workspace.boards.create')}
+            </Button>
+          ) : null
+        }
+      >
+        {(workspace) => <Boards workspaceId={workspace.id} canCreate={canCreate} />}
+      </WorkspaceShell>
+      {dialog.mounted ? (
+        <CreateBoardDialog
+          open={creating}
+          workspaceId={workspaceId}
+          onClose={() => setCreating(false)}
+          onCreated={(boardId) => void navigate(`/b/${boardId}`)}
+        />
+      ) : null}
+    </>
   );
 }
 
-function Boards({ workspaceId, role }: { workspaceId: string; role: Role }) {
+function Boards({ workspaceId, canCreate }: { workspaceId: string; canCreate: boolean }) {
   const t = useT();
   const format = useFormat();
-  const navigate = useNavigate();
   const boards = useWorkspaceBoards(workspaceId);
-  const [creating, setCreating] = useState(false);
-  const canCreate = can(role, 'board:create');
-
-  const createButton = canCreate ? (
-    <Button onClick={() => setCreating(true)}>
-      <PlusIcon />
-      {t('workspace.boards.create')}
-    </Button>
-  ) : null;
 
   let content;
   if (boards.isPending) {
@@ -54,26 +71,21 @@ function Boards({ workspaceId, role }: { workspaceId: string; role: Role }) {
         description={t(
           canCreate ? 'workspace.boards.empty.description' : 'workspace.boards.empty.readOnly',
         )}
-        action={createButton}
       />
     );
   } else {
     content = (
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className={TILE_GRID}>
         {boards.data.map((board) => (
-          <li key={board.id}>
+          <li key={board.id} data-tone={board.color}>
             <Link
               to={`/b/${board.id}`}
-              className="group flex h-full min-h-24 flex-col justify-between gap-4 rounded-lg border border-line bg-raised shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="flex h-full min-h-32 flex-col overflow-hidden rounded-xl bg-tone-soft transition-colors hover:bg-tone-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
-              <span
-                className={`h-2 rounded-t-lg ${BOARD_COLOR_CLASSES[board.color]}`}
-                aria-hidden="true"
-              />
-              <span className="px-4 text-base font-semibold break-words text-ink">
-                {board.title}
+              <span className="flex flex-1 items-end bg-tone px-4 pt-8 pb-3 text-[19px] leading-snug font-bold text-white">
+                <span className="min-w-0 break-words">{board.title}</span>
               </span>
-              <span className="px-4 pb-3 text-xs text-muted">
+              <span className="px-4 py-3 text-sm text-muted">
                 {t('workspace.boards.createdAt', { date: format.date(board.createdAt) })}
               </span>
             </Link>
@@ -84,21 +96,11 @@ function Boards({ workspaceId, role }: { workspaceId: string; role: Role }) {
   }
 
   return (
-    <section aria-labelledby="boards-heading" className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="boards-heading" className="text-lg font-semibold text-ink">
-          {t('workspace.boards.title')}
-        </h2>
-        {boards.data && boards.data.length > 0 ? createButton : null}
-      </div>
+    <section aria-labelledby="boards-heading">
+      <h2 id="boards-heading" className="sr-only">
+        {t('workspace.boards.title')}
+      </h2>
       {content}
-      {creating ? (
-        <CreateBoardDialog
-          workspaceId={workspaceId}
-          onClose={() => setCreating(false)}
-          onCreated={(boardId) => void navigate(`/b/${boardId}`)}
-        />
-      ) : null}
     </section>
   );
 }

@@ -1,16 +1,20 @@
+import { LIST_COLOR_CYCLE } from '@taskflow/shared';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PlusIcon } from '../../components/ui/icons';
+import { Page, PageTitle, SectionTitle } from '../../components/ui/Page';
 import { ErrorState } from '../../components/ui/QueryStates';
-import { CardGridSkeleton } from '../../components/ui/Skeleton';
+import { CardGridSkeleton, TILE_GRID } from '../../components/ui/Skeleton';
 import { usePlural, useT } from '../../i18n/I18nProvider';
+import { useDocumentTitle } from '../../lib/use-document-title';
+import { usePresence } from '../../lib/use-presence';
 import { MyInvitationsList } from '../invitations/MyInvitationsList';
 import { useMyInvitations } from '../invitations/queries';
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog';
 import { useWorkspaces } from './queries';
-import { RoleBadge } from './RoleBadge';
+import { RoleLabel } from './RoleLabel';
 
 /** `/w`: my workspaces (newest first) and the invitations waiting for me (US-WS-01, US-WS-02). */
 export function WorkspaceListPage() {
@@ -20,13 +24,8 @@ export function WorkspaceListPage() {
   const workspaces = useWorkspaces();
   const invitations = useMyInvitations();
   const [creating, setCreating] = useState(false);
-
-  const createButton = (
-    <Button onClick={() => setCreating(true)}>
-      <PlusIcon />
-      {t('workspace.list.create')}
-    </Button>
-  );
+  const dialog = usePresence(creating);
+  useDocumentTitle(t('workspace.list.title'));
 
   let content;
   if (workspaces.isPending) {
@@ -44,34 +43,38 @@ export function WorkspaceListPage() {
       <EmptyState
         title={t('workspace.list.empty.title')}
         description={t('workspace.list.empty.description')}
-        action={createButton}
       />
     );
   } else {
     content = (
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {workspaces.data.map((workspace) => (
-          <li key={workspace.id}>
+      <ul className={TILE_GRID}>
+        {workspaces.data.map((workspace, index, all) => (
+          // Counted from the oldest, so a new workspace never recolors the others.
+          <li
+            key={workspace.id}
+            data-tone={LIST_COLOR_CYCLE[(all.length - 1 - index) % LIST_COLOR_CYCLE.length]}
+          >
             <Link
               to={`/w/${workspace.id}`}
-              className="flex h-full flex-col gap-2 rounded-lg border border-line bg-raised p-4 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="flex h-full min-h-32 flex-col rounded-xl bg-tone-soft p-5 transition-colors hover:bg-tone-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
-              <span className="flex items-start justify-between gap-2">
-                <span className="min-w-0 break-words text-base font-semibold text-ink">
-                  {workspace.name}
-                </span>
-                <RoleBadge role={workspace.myRole} />
+              <span aria-hidden="true" className="mb-3 h-1.5 w-10 rounded-full bg-tone" />
+              <span className="text-lg leading-snug font-semibold break-words text-ink">
+                {workspace.name}
               </span>
               {workspace.description ? (
-                <span className="line-clamp-2 break-words text-sm text-ink">
+                <span className="mt-1 line-clamp-2 text-[15px] leading-relaxed break-words text-muted">
                   {workspace.description}
                 </span>
               ) : null}
-              <span className="mt-auto pt-2 text-xs text-muted">
-                {plural(workspace.memberCount, {
-                  one: 'workspace.list.memberCount.one',
-                  other: 'workspace.list.memberCount.other',
-                })}
+              <span className="mt-auto flex justify-between gap-3 pt-4 text-sm text-muted">
+                <span>
+                  {plural(workspace.memberCount, {
+                    one: 'workspace.list.memberCount.one',
+                    other: 'workspace.list.memberCount.other',
+                  })}
+                </span>
+                <RoleLabel role={workspace.myRole} />
               </span>
             </Link>
           </li>
@@ -82,30 +85,28 @@ export function WorkspaceListPage() {
 
   const pending = invitations.data ?? [];
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 sm:px-6">
+    <Page>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <PageTitle>{t('workspace.list.title')}</PageTitle>
+        <Button onClick={() => setCreating(true)}>
+          <PlusIcon />
+          {t('workspace.list.create')}
+        </Button>
+      </div>
       {pending.length > 0 ? (
-        <section aria-labelledby="pending-invitations" className="flex flex-col gap-3">
-          <h2 id="pending-invitations" className="text-lg font-semibold text-ink">
-            {t('invitation.mine.title')}
-          </h2>
+        <section aria-labelledby="pending-invitations" className="flex flex-col gap-4">
+          <SectionTitle id="pending-invitations">{t('invitation.mine.title')}</SectionTitle>
           <MyInvitationsList invitations={pending} />
         </section>
       ) : null}
-      <section aria-labelledby="workspaces-heading" className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <h1 id="workspaces-heading" className="text-2xl font-semibold text-ink">
-            {t('workspace.list.title')}
-          </h1>
-          {workspaces.data && workspaces.data.length > 0 ? createButton : null}
-        </div>
-        {content}
-      </section>
-      {creating ? (
+      {content}
+      {dialog.mounted ? (
         <CreateWorkspaceDialog
+          open={creating}
           onClose={() => setCreating(false)}
           onCreated={(workspaceId) => void navigate(`/w/${workspaceId}`)}
         />
       ) : null}
-    </div>
+    </Page>
   );
 }

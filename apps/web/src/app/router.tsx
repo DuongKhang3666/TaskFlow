@@ -12,7 +12,8 @@ import { RouteErrorPage } from './RouteErrorPage';
  * pages off the first screen are lazy-loaded to keep the initial bundle small (spec 10.2).
  *
  * - guest-only: /login, /register
- * - protected (`RequireAuth` + `AppLayout` header): everything under /w, /b, /invite, /invitations
+ * - protected (`RequireAuth` + `AppLayout` header): everything under /w, /b, /invite, /invitations,
+ *   /account
  */
 export const router = createBrowserRouter([
   {
@@ -93,6 +94,12 @@ export const router = createBrowserRouter([
                         }),
                       },
                     ],
+                  },
+                  {
+                    path: '/account',
+                    lazy: async () => ({
+                      Component: (await import('../features/auth/AccountPage')).AccountPage,
+                    }),
                   },
                   {
                     path: '/invite/:token',
