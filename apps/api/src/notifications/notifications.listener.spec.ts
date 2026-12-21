@@ -196,6 +196,82 @@ describe('NotificationsListener: comment.created -> COMMENT_ADDED', () => {
   });
 });
 
+describe('NotificationsListener: mentions -> MENTIONED (US-CARD-07 AC3)', () => {
+  const user = (id: string) => ({ id, name: 'User', avatarUrl: null });
+  const comment: CommentDto = {
+    id: IDS.comment,
+    cardId: IDS.card,
+    author: user(IDS.actor),
+    body: '@Binh please check',
+    mentions: [],
+    createdAt: AT,
+    updatedAt: AT,
+  };
+  const cardRef = {
+    id: IDS.card,
+    title: 'Login page',
+    listId: IDS.list,
+    createdById: IDS.creator,
+    assigneeIds: [IDS.assignee],
+  };
+  const summary = (rows: NewNotification[] | undefined) =>
+    rows?.map((row) => [row.type, row.userId]);
+
+  it('comment.created: the mentioned assignee gets MENTIONED only, the others COMMENT_ADDED', async () => {
+    const { listener, created } = setup();
+    await listener.onCommentCreated({
+      ...base(),
+      comment: { ...comment, mentions: [user(IDS.assignee), user(IDS.actor), user(IDS.former)] },
+      card: cardRef,
+      board,
+    });
+    expect(created).toHaveLength(1);
+    expect(summary(created[0])).toEqual([
+      ['MENTIONED', IDS.assignee],
+      ['COMMENT_ADDED', IDS.creator],
+    ]);
+    expect(created[0]?.[0]).toEqual({
+      userId: IDS.assignee,
+      type: 'MENTIONED',
+      actorId: IDS.actor,
+      workspaceId: IDS.workspace,
+      boardId: IDS.board,
+      cardId: IDS.card,
+      data: {
+        cardTitle: 'Login page',
+        boardTitle: 'Sprint 12',
+        commentId: IDS.comment,
+        commentExcerpt: '@Binh please check',
+      },
+    });
+  });
+
+  it('comment.updated: only newly mentioned members, nobody gets COMMENT_ADDED', async () => {
+    const { listener, created } = setup();
+    await listener.onCommentUpdated({
+      ...base(),
+      comment: { ...comment, mentions: [user(IDS.assignee), user(IDS.creator)] },
+      card: cardRef,
+      board,
+      addedMentionIds: [IDS.creator, IDS.actor],
+    });
+    expect(created.map(summary)).toEqual([[['MENTIONED', IDS.creator]]]);
+  });
+
+  it('comment.updated without a new mention does not touch the database', async () => {
+    const { listener, service } = setup();
+    await listener.onCommentUpdated({
+      ...base(),
+      comment: { ...comment, mentions: [user(IDS.assignee)] },
+      card: cardRef,
+      board,
+      addedMentionIds: [],
+    });
+    expect(service.currentMemberIds).not.toHaveBeenCalled();
+    expect(service.createMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('NotificationsListener: invitations -> WORKSPACE_INVITED', () => {
   const invitation: InvitationDto = {
     id: IDS.invitation,

@@ -3,7 +3,7 @@
  * of the workspace and passes them in as `memberIds`.
  */
 
-/** Longest `commentExcerpt` stored in a COMMENT_ADDED snapshot (spec 5.7). */
+/** Longest `commentExcerpt` stored in a COMMENT_ADDED / MENTIONED snapshot (spec 5.7). */
 export const COMMENT_EXCERPT_MAX = 140;
 
 export interface RecipientFilter {
@@ -35,12 +35,27 @@ export function cardAssignedRecipients(assigneeId: string, filter: RecipientFilt
   return computeRecipients([assigneeId], filter);
 }
 
-/** COMMENT_ADDED: assignees + card creator, minus the comment author, current members only. */
-export function commentAddedRecipients(
-  card: { assigneeIds: readonly string[]; createdById: string | null },
+/** MENTIONED: the mentioned members, never the author (US-CARD-07 AC3). */
+export function mentionedRecipients(
+  mentionedIds: readonly string[],
   filter: RecipientFilter,
 ): string[] {
-  return computeRecipients([...card.assigneeIds, card.createdById], filter);
+  return computeRecipients(mentionedIds, filter);
+}
+
+/**
+ * COMMENT_ADDED: assignees + card creator, minus the comment author and minus everybody mentioned
+ * in the comment (they get MENTIONED instead), current members only.
+ */
+export function commentAddedRecipients(
+  card: { assigneeIds: readonly string[]; createdById: string | null },
+  mentionedIds: readonly string[],
+  filter: RecipientFilter,
+): string[] {
+  const mentioned = new Set(mentionedIds);
+  return computeRecipients([...card.assigneeIds, card.createdById], filter).filter(
+    (userId) => !mentioned.has(userId),
+  );
 }
 
 /**
