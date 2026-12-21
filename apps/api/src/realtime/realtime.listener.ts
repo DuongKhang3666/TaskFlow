@@ -159,6 +159,19 @@ export class RealtimeListener {
     });
   }
 
+  /** Whole checklist (ADR-27); no activity, no notification (US-CARD-06 AC3). */
+  @OnEvent(DOMAIN_EVENTS.CHECKLIST_CHANGED, LISTENER)
+  onChecklistChanged(event: DomainEventPayloads['checklist.changed']): void {
+    this.run(DOMAIN_EVENTS.CHECKLIST_CHANGED, event, () => {
+      const boardId = requireBoardId(event);
+      this.broadcaster.toBoard(
+        boardId,
+        SOCKET_EVENTS.CHECKLIST_CHANGED,
+        toEnvelope(event, { cardId: event.cardId, items: event.items }, boardId),
+      );
+    });
+  }
+
   /** Assignee / label links change the card summary: clients replace the card (spec 9.4). */
   @OnEvent(DOMAIN_EVENTS.CARD_ASSIGNEE_ADDED, LISTENER)
   onCardAssigneeAdded(event: DomainEventPayloads['card.assignee_added']): void {
