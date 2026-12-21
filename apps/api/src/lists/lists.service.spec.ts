@@ -101,6 +101,8 @@ describe('ListsService.create', () => {
       });
       const data = prisma.list.create.mock.calls[0]![0].data;
       expect(data.boardId).toBe(BOARD);
+      // The next colour after the one of the last list.
+      expect(data.color).toBe('ORANGE');
       expect(comparePositions(data.position, 'a1')).toBeGreaterThan(0);
       expect(data).not.toHaveProperty('id');
       expect(events.emit).toHaveBeenCalledWith(
@@ -126,8 +128,30 @@ describe('ListsService.create', () => {
       id: LIST,
       boardId: BOARD,
       title: 'First',
+      color: 'BLUE',
       position: 'a0',
     });
+  });
+
+  it.each([
+    ['BLUE', 'PURPLE'],
+    ['GREEN', 'BLUE'],
+    ['GRAY', 'BLUE'],
+  ])('gives a list appended after a %s one the color %s', async (previous, expected) => {
+    const { service, prisma } = setup('MEMBER');
+    prisma.list.findFirst.mockResolvedValue({ position: 'a1', color: previous });
+    prisma.list.create.mockResolvedValue(listRow());
+    await service.create(CTX, BOARD, { title: 'x' });
+    expect(prisma.list.create.mock.calls[0]![0].data.color).toBe(expected);
+  });
+
+  it('keeps an explicit color', async () => {
+    const { service, prisma } = setup('MEMBER');
+    prisma.list.findFirst.mockResolvedValue({ position: 'a1', color: 'BLUE' });
+    prisma.list.create.mockResolvedValue(listRow({ color: 'TEAL' }));
+    const list = await service.create(CTX, BOARD, { title: 'x', color: 'TEAL' });
+    expect(prisma.list.create.mock.calls[0]![0].data.color).toBe('TEAL');
+    expect(list.color).toBe('TEAL');
   });
 
   it('does not emit when the client id already exists (P2002 is mapped to 409 by the filter)', async () => {
@@ -170,10 +194,29 @@ describe('ListsService.update', () => {
     expect(order).toEqual(['tx:start', 'tx:end', 'emit:list.updated']);
   });
 
-  it('is a no-op (no write, no event) when the title is unchanged', async () => {
+  it('recolors without touching the title and reports the color change', async () => {
     const { service, prisma, events } = setup('MEMBER');
     prisma.list.findUnique.mockResolvedValue(listRow());
-    await service.update(CTX, LIST, { title: 'To do' });
+    prisma.list.update.mockResolvedValue(listRow({ color: 'PINK' }));
+    const list = await service.update(CTX, LIST, { color: 'PINK' });
+
+    expect(prisma.list.update.mock.calls[0]![0].data).toEqual({ color: 'PINK' });
+    expect(events.emit).toHaveBeenCalledWith(
+      'list.updated',
+      expect.objectContaining({
+        list,
+        changes: [{ field: 'color', from: 'BLUE', to: 'PINK' }],
+      }),
+    );
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['the same title and color', { title: 'To do', color: 'BLUE' as const }],
+  ])('is a no-op (no write, no event) for %s', async (_label, input) => {
+    const { service, prisma, events } = setup('MEMBER');
+    prisma.list.findUnique.mockResolvedValue(listRow());
+    await service.update(CTX, LIST, input);
     expect(prisma.list.update).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
   });

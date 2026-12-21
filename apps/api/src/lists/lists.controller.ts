@@ -40,7 +40,7 @@ export class ListsController {
   @Patch('lists/:listId')
   @ApiOk(R.list)
   @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
-  @ApiOperation({ summary: 'Rename a list (list:write)' })
+  @ApiOperation({ summary: 'Rename or recolor a list (list:write)' })
   update(
     @Mutation() ctx: MutationContext,
     @ZodParam(listIdParamSchema) { listId }: ListIdParam,
