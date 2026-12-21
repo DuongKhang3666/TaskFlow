@@ -22,12 +22,7 @@ export interface ConfirmDialogProps {
 }
 
 /** Confirmation for destructive actions; with `confirmText` it asks to type the name first. */
-export function ConfirmDialog(props: ConfirmDialogProps) {
-  // Mounting the body only while open resets the typed text and busy state on every open.
-  return props.open ? <ConfirmDialogBody {...props} /> : null;
-}
-
-function ConfirmDialogBody({
+export function ConfirmDialog({
   open,
   onClose,
   onConfirm,
@@ -41,7 +36,16 @@ function ConfirmDialogBody({
   const t = useT();
   const [typed, setTyped] = useState('');
   const [pending, setPending] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  if (open !== wasOpen) {
+    // Every opening starts clean; while closing the last content stays for the exit animation.
+    setWasOpen(open);
+    if (open) {
+      setTyped('');
+      setPending(false);
+    }
+  }
 
   const matches =
     confirmText === undefined || typed.normalize('NFC') === confirmText.normalize('NFC');

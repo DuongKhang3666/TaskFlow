@@ -80,21 +80,37 @@ export function InfoIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** TaskFlow logo mark: three kanban columns. */
+/** TaskFlow logo mark: three list bars, same drawing as `public/favicon.svg`. */
 export function LogoMark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
+      viewBox="0 0 32 32"
       aria-hidden="true"
       focusable="false"
-      width={24}
-      height={24}
+      width={30}
+      height={30}
       {...props}
     >
-      <rect x="2" y="3" width="6" height="18" rx="1.5" fill="currentColor" />
-      <rect x="9" y="3" width="6" height="11" rx="1.5" fill="currentColor" opacity="0.7" />
-      <rect x="16" y="3" width="6" height="14" rx="1.5" fill="currentColor" opacity="0.45" />
+      <rect data-tone="BLUE" className="fill-tone" x="1" y="1" width="8.6" height="30" rx="2.5" />
+      <rect
+        data-tone="ORANGE"
+        className="fill-tone"
+        x="11.7"
+        y="1"
+        width="8.6"
+        height="20"
+        rx="2.5"
+      />
+      <rect
+        data-tone="GREEN"
+        className="fill-tone"
+        x="22.4"
+        y="1"
+        width="8.6"
+        height="12"
+        rx="2.5"
+      />
     </svg>
   );
 }
@@ -103,6 +119,40 @@ export function PlusIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Icon {...props}>
       <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
+export function CheckIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon strokeWidth={2.5} {...props}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </Icon>
+  );
+}
+
+export function ClockIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </Icon>
+  );
+}
+
+export function SunIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </Icon>
+  );
+}
+
+export function MoonIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z" />
     </Icon>
   );
 }
