@@ -25,6 +25,10 @@
 pinned in `setup-env.ts` (JWT secret, `http://localhost:5173` origin, `NODE_ENV=test`, very high
 rate limits, Google/Cloudinary off), so `apps/api/.env` and your shell cannot change the result.
 
+Optional: `REDIS_URL_TEST=redis://localhost:6379` (`docker compose --profile redis up -d redis`) also
+runs the groups of `redis.e2e-spec.ts` that need a real Redis; without it they are reported as
+skipped. `mail.e2e-spec.ts` needs nothing: it brings its own SMTP server (`helpers/smtp.ts`).
+
 ## How it works
 
 - `global-setup.ts` runs once: it **refuses to start unless the database name contains `test`**,
