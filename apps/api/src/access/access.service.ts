@@ -8,6 +8,7 @@ import type {
   AttachmentAccess,
   BoardAccess,
   CardAccess,
+  ChecklistItemAccess,
   CommentAccess,
   LabelAccess,
   ListAccess,
@@ -116,6 +117,29 @@ export class AccessService {
       cardId,
       listId: row.listId,
       createdById: row.createdById,
+    };
+  }
+
+  async forChecklistItem(userId: string, itemId: string): Promise<ChecklistItemAccess> {
+    const row = await this.queryOne<MembershipRow & { itemId: string; cardId: string }>(
+      userId,
+      itemId,
+      Prisma.sql`
+        SELECT b.workspace_id AS "workspaceId", b.id AS "boardId", ci.id AS "itemId",
+               ci.card_id AS "cardId", wm.role::text AS "role"
+        FROM checklist_items ci
+        JOIN cards c ON c.id = ci.card_id
+        JOIN boards b ON b.id = c.board_id
+        JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}::uuid
+        WHERE ci.id = ${itemId}::uuid`,
+    );
+    return {
+      userId,
+      workspaceId: row.workspaceId,
+      role: toRole(row.role),
+      boardId: row.boardId,
+      itemId: row.itemId,
+      cardId: row.cardId,
     };
   }
 
