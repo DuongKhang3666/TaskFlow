@@ -16,14 +16,16 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
 import { PlusIcon } from '../../components/ui/icons';
+import { SettingsSection } from '../../components/ui/Page';
 import { ErrorState } from '../../components/ui/QueryStates';
 import { Select } from '../../components/ui/Select';
 import { RowsSkeleton } from '../../components/ui/Skeleton';
 import { useToast } from '../../components/ui/Toaster';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { applyApiErrorOrToast, zodFormResolver } from '../../lib/form';
+import { usePresence } from '../../lib/use-presence';
 import { useCreateInvitation, useRevokeInvitation, useWorkspaceInvitations } from './queries';
-import { RoleBadge, ROLE_LABEL_KEYS } from './RoleBadge';
+import { RoleLabel, ROLE_LABEL_KEYS } from './RoleLabel';
 
 const FIELDS = ['email', 'role'] as const;
 
@@ -35,6 +37,7 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
   const invitations = useWorkspaceInvitations(workspace.id);
   const revoke = useRevokeInvitation(workspace.id);
   const [inviting, setInviting] = useState(false);
+  const inviteDialog = usePresence(inviting);
   const [revoking, setRevoking] = useState<InvitationDto | null>(null);
 
   const confirmRevoke = async () => {
@@ -65,36 +68,33 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
     );
   } else if (invitations.data.length === 0) {
     content = (
-      <div className="rounded-md border border-dashed border-line-strong p-6 text-center">
-        <p className="font-medium text-ink">{t('invitation.panel.empty.title')}</p>
-        <p className="text-sm text-ink">{t('invitation.panel.empty.description')}</p>
+      <div>
+        <p className="text-[15px] font-semibold text-ink">{t('invitation.panel.empty.title')}</p>
+        <p className="mt-0.5 text-[15px] text-muted">{t('invitation.panel.empty.description')}</p>
       </div>
     );
   } else {
     content = (
-      <ul className="divide-y divide-line">
+      <ul className="flex flex-col gap-5">
         {invitations.data.map((invitation) => (
-          <li
-            key={invitation.id}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0"
-          >
-            <div className="min-w-0 flex-1 basis-48">
-              <p className="break-all text-sm font-medium text-ink">{invitation.email}</p>
-              <p className="text-xs text-muted">
-                {t('invitation.expiresOn', { date: format.date(invitation.expiresAt) })}
+          <li key={invitation.id} className="flex items-center gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold break-all text-ink">{invitation.email}</p>
+              <p className="flex flex-wrap gap-x-4 text-sm text-muted">
+                <RoleLabel role={invitation.role} />
+                <span>
+                  {t('invitation.expiresOn', { date: format.date(invitation.expiresAt) })}
+                </span>
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <RoleBadge role={invitation.role} />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setRevoking(invitation)}
-                aria-label={t('invitation.panel.revokeLabel', { email: invitation.email })}
-              >
-                {t('invitation.panel.revoke')}
-              </Button>
-            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setRevoking(invitation)}
+              aria-label={t('invitation.panel.revokeLabel', { email: invitation.email })}
+            >
+              {t('invitation.panel.revoke')}
+            </Button>
           </li>
         ))}
       </ul>
@@ -102,23 +102,23 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
   }
 
   return (
-    <section
-      aria-labelledby="invitations-heading"
-      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4 shadow-sm sm:p-6"
+    <SettingsSection
+      id="invitations-heading"
+      title={t('invitation.panel.title')}
+      description={t('invitation.panel.hint')}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="invitations-heading" className="text-lg font-semibold text-ink">
-          {t('invitation.panel.title')}
-        </h2>
+      <div className="flex flex-col items-start gap-6">
+        <div className="w-full">{content}</div>
         {can(workspace.myRole, 'invitation:create_member') ? (
-          <Button size="sm" onClick={() => setInviting(true)}>
+          <Button onClick={() => setInviting(true)}>
             <PlusIcon />
             {t('invitation.panel.invite')}
           </Button>
         ) : null}
       </div>
-      {content}
-      {inviting ? <InviteDialog workspace={workspace} onClose={() => setInviting(false)} /> : null}
+      {inviteDialog.mounted ? (
+        <InviteDialog open={inviting} workspace={workspace} onClose={() => setInviting(false)} />
+      ) : null}
       <ConfirmDialog
         open={revoking !== null}
         onClose={() => setRevoking(null)}
@@ -127,11 +127,19 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
         message={t('invitation.panel.revokeConfirmMessage', { email: revoking?.email ?? '' })}
         confirmLabel={t('invitation.panel.revoke')}
       />
-    </section>
+    </SettingsSection>
   );
 }
 
-function InviteDialog({ workspace, onClose }: { workspace: WorkspaceDto; onClose: () => void }) {
+function InviteDialog({
+  open,
+  workspace,
+  onClose,
+}: {
+  open: boolean;
+  workspace: WorkspaceDto;
+  onClose: () => void;
+}) {
   const t = useT();
   const toast = useToast();
   const formId = useId();
@@ -176,16 +184,22 @@ function InviteDialog({ workspace, onClose }: { workspace: WorkspaceDto; onClose
     }
   };
 
-  if (created) {
-    return (
-      <Modal
-        open
-        onClose={onClose}
-        title={t('invitation.invite.resultTitle')}
-        description={t('invitation.invite.resultDescription', { email: created.invitation.email })}
-        footer={
+  // One dialog with two steps, so the result replaces the form in place.
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={created ? t('invitation.invite.resultTitle') : t('invitation.invite.title')}
+      description={
+        created
+          ? t('invitation.invite.resultDescription', { email: created.invitation.email })
+          : undefined
+      }
+      footer={
+        created ? (
           <>
             <Button
+              key="another"
               variant="secondary"
               onClick={() => {
                 reset();
@@ -194,16 +208,31 @@ function InviteDialog({ workspace, onClose }: { workspace: WorkspaceDto; onClose
             >
               {t('invitation.invite.another')}
             </Button>
-            <Button onClick={onClose}>{t('common.close')}</Button>
+            <Button key="done" onClick={onClose}>
+              {t('common.close')}
+            </Button>
           </>
-        }
-      >
+        ) : (
+          <>
+            <Button key="cancel" variant="secondary" onClick={onClose} disabled={isSubmitting}>
+              {t('common.cancel')}
+            </Button>
+            <Button key="submit" type="submit" form={formId} loading={isSubmitting}>
+              {t('invitation.invite.submit')}
+            </Button>
+          </>
+        )
+      }
+    >
+      {created ? (
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
             <Input
+              key="link"
               label={t('invitation.invite.link')}
               value={created.inviteUrl}
               readOnly
+              autoFocus
               onFocus={(event) => event.currentTarget.select()}
             />
           </div>
@@ -211,49 +240,33 @@ function InviteDialog({ workspace, onClose }: { workspace: WorkspaceDto; onClose
             {t('invitation.invite.copy')}
           </Button>
         </div>
-      </Modal>
-    );
-  }
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={t('invitation.invite.title')}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
-            {t('common.cancel')}
-          </Button>
-          <Button type="submit" form={formId} loading={isSubmitting}>
-            {t('invitation.invite.submit')}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id={formId}
-        onSubmit={(event) => void onSubmit(event)}
-        noValidate
-        className="flex flex-col gap-4"
-      >
-        <Input
-          label={t('invitation.invite.email')}
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          maxLength={LIMITS.email}
-          error={errors.email}
-          {...register('email')}
-        />
-        <Select label={t('invitation.invite.role')} error={errors.role} {...register('role')}>
-          {roles.map((role) => (
-            <option key={role} value={role}>
-              {t(ROLE_LABEL_KEYS[role])}
-            </option>
-          ))}
-        </Select>
-      </form>
+      ) : (
+        <form
+          id={formId}
+          onSubmit={(event) => void onSubmit(event)}
+          noValidate
+          className="flex flex-col gap-5"
+        >
+          <Input
+            key="email"
+            label={t('invitation.invite.email')}
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            autoFocus
+            maxLength={LIMITS.email}
+            error={errors.email}
+            {...register('email')}
+          />
+          <Select label={t('invitation.invite.role')} error={errors.role} {...register('role')}>
+            {roles.map((role) => (
+              <option key={role} value={role}>
+                {t(ROLE_LABEL_KEYS[role])}
+              </option>
+            ))}
+          </Select>
+        </form>
+      )}
     </Modal>
   );
 }

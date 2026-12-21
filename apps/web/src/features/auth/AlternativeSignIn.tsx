@@ -69,30 +69,24 @@ export function AlternativeSignIn({
   };
 
   return (
-    <>
-      <div className="flex items-center gap-3 text-xs uppercase text-muted" role="separator">
-        <span className="h-px flex-1 bg-sunken" />
-        <span>{t('common.or')}</span>
-        <span className="h-px flex-1 bg-sunken" />
-      </div>
-      <div className="flex flex-col gap-2">
-        {config.googleOAuthEnabled ? (
-          <Button variant="secondary" fullWidth onClick={() => startGoogleLogin(next)}>
-            <GoogleMark />
-            {t('auth.google')}
-          </Button>
-        ) : null}
-        {config.demoMode ? (
-          <Button
-            variant="secondary"
-            fullWidth
-            loading={demoPending}
-            onClick={() => void handleDemo()}
-          >
-            {t('auth.demoLogin')}
-          </Button>
-        ) : null}
-      </div>
-    </>
+    <div className="flex flex-col gap-2.5">
+      {config.googleOAuthEnabled ? (
+        <Button variant="secondary" size="lg" fullWidth onClick={() => startGoogleLogin(next)}>
+          <GoogleMark />
+          {t('auth.google')}
+        </Button>
+      ) : null}
+      {config.demoMode ? (
+        <Button
+          variant="secondary"
+          size="lg"
+          fullWidth
+          loading={demoPending}
+          onClick={() => void handleDemo()}
+        >
+          {t('auth.demoLogin')}
+        </Button>
+      ) : null}
+    </div>
   );
 }

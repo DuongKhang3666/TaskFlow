@@ -29,7 +29,7 @@ export interface FieldChromeProps {
 }
 
 export const CONTROL_CLASS =
-  'block w-full rounded-md border bg-raised px-3 text-sm text-ink placeholder:text-muted ' +
+  'block w-full rounded-[10px] border bg-raised px-4 text-ink placeholder:text-muted ' +
   'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand ' +
   'disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted';
 
@@ -50,17 +50,17 @@ export function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className={cn('text-sm font-medium text-ink', hideLabel && 'sr-only')}>
+      <label htmlFor={id} className={cn('text-sm font-semibold text-ink', hideLabel && 'sr-only')}>
         {label}
       </label>
       {children}
       {hint && !errorText ? (
-        <p id={`${id}-hint`} className="text-xs text-muted">
+        <p id={`${id}-hint`} className="text-[13px] text-muted">
           {hint}
         </p>
       ) : null}
       {errorText ? (
-        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-danger-ink">
+        <p id={`${id}-error`} role="alert" className="text-[13px] font-medium text-danger-ink">
           {errorText}
         </p>
       ) : null}
@@ -75,8 +75,10 @@ export function describedBy(id: string, hint: string | undefined, errorText: str
   return hint ? `${id}-hint` : undefined;
 }
 
-export type InputProps = ComponentPropsWithRef<'input'> &
+export type InputProps = Omit<ComponentPropsWithRef<'input'>, 'size'> &
   FieldChromeProps & {
+    /** `lg` for short stand-alone forms such as sign-in. */
+    size?: 'md' | 'lg';
     /** Content rendered inside the right edge of the control (e.g. a reveal button). */
     trailing?: ReactNode;
   };
@@ -88,6 +90,7 @@ export function Input({
   hint,
   hideLabel,
   trailing,
+  size = 'md',
   id,
   className,
   ...rest
@@ -104,15 +107,15 @@ export function Input({
           aria-describedby={describedBy(inputId, hint, errorText)}
           className={cn(
             CONTROL_CLASS,
-            'h-10',
-            trailing ? 'pr-10' : undefined,
+            size === 'lg' ? 'h-[50px] text-base' : 'h-11 text-[15px]',
+            trailing ? 'pr-12' : undefined,
             errorText ? 'border-danger' : 'border-line-strong',
             className,
           )}
           {...rest}
         />
         {trailing ? (
-          <div className="absolute inset-y-0 right-0 flex items-center pr-1">{trailing}</div>
+          <div className="absolute inset-y-0 right-0 flex items-center pr-1.5">{trailing}</div>
         ) : null}
       </div>
     </Field>
@@ -135,7 +138,7 @@ export function PasswordInput(props: Omit<InputProps, 'type' | 'trailing'>) {
           aria-label={toggleLabel}
           aria-pressed={visible}
           title={toggleLabel}
-          className="inline-flex size-8 items-center justify-center rounded text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
+          className="inline-flex size-9 items-center justify-center rounded-lg text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
         >
           {visible ? <EyeOffIcon /> : <EyeIcon />}
         </button>
@@ -168,7 +171,7 @@ export function TextArea({
         aria-describedby={describedBy(inputId, hint, errorText)}
         className={cn(
           CONTROL_CLASS,
-          'py-2',
+          'py-2.5 text-[15px] leading-relaxed',
           errorText ? 'border-danger' : 'border-line-strong',
           className,
         )}

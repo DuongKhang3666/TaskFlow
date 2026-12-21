@@ -1,8 +1,12 @@
 import { Link } from 'react-router';
+import { buttonClass } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { InvitationIllustration } from '../../components/ui/illustrations';
+import { Page, PageTitle } from '../../components/ui/Page';
 import { ErrorState } from '../../components/ui/QueryStates';
 import { RowsSkeleton } from '../../components/ui/Skeleton';
 import { useT } from '../../i18n/I18nProvider';
+import { useDocumentTitle } from '../../lib/use-document-title';
 import { MyInvitationsList } from './MyInvitationsList';
 import { useMyInvitations } from './queries';
 
@@ -10,6 +14,7 @@ import { useMyInvitations } from './queries';
 export function MyInvitationsPage() {
   const t = useT();
   const query = useMyInvitations();
+  useDocumentTitle(t('invitation.mine.title'));
 
   let content;
   if (query.isPending) {
@@ -25,13 +30,11 @@ export function MyInvitationsPage() {
   } else if (query.data.length === 0) {
     content = (
       <EmptyState
+        icon={<InvitationIllustration />}
         title={t('invitation.mine.empty.title')}
         description={t('invitation.mine.empty.description')}
         action={
-          <Link
-            to="/w"
-            className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong"
-          >
+          <Link to="/w" className={buttonClass({ variant: 'secondary' })}>
             {t('workspace.nav.allWorkspaces')}
           </Link>
         }
@@ -42,9 +45,9 @@ export function MyInvitationsPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6">
-      <h1 className="text-2xl font-semibold text-ink">{t('invitation.mine.title')}</h1>
+    <Page>
+      <PageTitle>{t('invitation.mine.title')}</PageTitle>
       {content}
-    </div>
+    </Page>
   );
 }

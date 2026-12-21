@@ -32,7 +32,7 @@ export function Select({
         aria-describedby={describedBy(selectId, hint, errorText)}
         className={cn(
           CONTROL_CLASS,
-          dense ? 'h-8 py-0' : 'h-10',
+          dense ? 'h-9 text-sm' : 'h-11 text-[15px]',
           errorText ? 'border-danger' : 'border-line-strong',
           className,
         )}

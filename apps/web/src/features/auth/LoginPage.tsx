@@ -54,7 +54,7 @@ export function LoginPage() {
           {t('auth.login.noAccount')}{' '}
           <Link
             to={next ? `/register?next=${encodeURIComponent(next)}` : '/register'}
-            className="font-medium text-brand-ink underline-offset-2 hover:underline"
+            className="font-semibold text-brand-ink underline underline-offset-2 hover:no-underline"
           >
             {t('auth.login.registerLink')}
           </Link>
@@ -62,8 +62,13 @@ export function LoginPage() {
       }
     >
       <MessageAlert message={formError ?? oauthError} />
-      <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-4">
+      <form
+        onSubmit={(event) => void onSubmit(event)}
+        noValidate
+        className="flex flex-col gap-[18px]"
+      >
         <Input
+          size="lg"
           label={t('auth.fields.email')}
           type="email"
           autoComplete="email"
@@ -73,13 +78,14 @@ export function LoginPage() {
           {...register('email')}
         />
         <PasswordInput
+          size="lg"
           label={t('auth.fields.password')}
           autoComplete="current-password"
           maxLength={LIMITS.passwordMax}
           error={errors.password}
           {...register('password')}
         />
-        <Button type="submit" fullWidth loading={isSubmitting}>
+        <Button type="submit" size="lg" fullWidth loading={isSubmitting}>
           {t('auth.login.submit')}
         </Button>
       </form>
