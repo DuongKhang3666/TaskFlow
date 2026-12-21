@@ -9,6 +9,8 @@ export interface FeatureFlags {
   /** All three CLOUDINARY_* credentials are set. */
   attachmentsEnabled: boolean;
   demoMode: boolean;
+  /** `MAIL_ENABLED=true`. */
+  mailEnabled: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export class AppConfig {
         env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET,
       ),
       demoMode: env.DEMO_MODE,
+      mailEnabled: env.MAIL_ENABLED,
     };
   }
 
@@ -43,6 +46,7 @@ export class AppConfig {
       googleOAuthEnabled: this.features.googleOAuthEnabled,
       attachmentsEnabled: this.features.attachmentsEnabled,
       demoMode: this.features.demoMode,
+      mailEnabled: this.features.mailEnabled,
       uploadMaxBytes: this.env.UPLOAD_MAX_BYTES,
       allowedMimeTypes: [...ALLOWED_MIME_TYPES],
       locales: [...LOCALES],

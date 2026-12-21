@@ -62,7 +62,7 @@ export function CardDiscussionTabs(props: CardModalSlotProps) {
       hidden={selected !== tab}
       // WAI-ARIA tabs: every panel is a tab stop (the activity feed may have no focusable content).
       tabIndex={0}
-      className="outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
+      className="outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
     >
       {content}
     </div>
@@ -74,7 +74,7 @@ export function CardDiscussionTabs(props: CardModalSlotProps) {
         role="tablist"
         aria-label={t('card.modal.tabsLabel')}
         onKeyDown={onKeyDown}
-        className="flex gap-1 border-b border-slate-200"
+        className="flex gap-1 border-b border-line"
       >
         {TABS.map((tab) => (
           <button
@@ -90,10 +90,10 @@ export function CardDiscussionTabs(props: CardModalSlotProps) {
             tabIndex={selected === tab ? 0 : -1}
             onClick={() => select(tab)}
             className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-600',
+              '-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand',
               selected === tab
-                ? 'border-blue-600 text-blue-700'
-                : 'border-transparent text-slate-600 hover:text-slate-900',
+                ? 'border-brand text-brand-ink'
+                : 'border-transparent text-muted hover:text-ink',
             )}
           >
             {labels[tab]}

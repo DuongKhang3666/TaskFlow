@@ -54,13 +54,13 @@ export function ActivityFeed({ query, empty, emptyHint, cardLinkOf }: ActivityFe
   }
   if (query.isError && activities.length === 0) {
     return (
-      <div role="alert" className="flex flex-col items-start gap-1 text-sm text-red-700">
+      <div role="alert" className="flex flex-col items-start gap-1 text-sm text-danger-ink">
         <span className="font-medium">{t('activity.loadError')}</span>
         <span>{translateApiError(t, query.error)}</span>
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="font-medium underline focus-visible:outline-2 focus-visible:outline-blue-600"
+          className="font-medium underline focus-visible:outline-2 focus-visible:outline-brand"
         >
           {t('common.retry')}
         </button>
@@ -69,12 +69,12 @@ export function ActivityFeed({ query, empty, emptyHint, cardLinkOf }: ActivityFe
   }
   if (activities.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-300 px-4 py-8 text-center">
-        <span className="text-slate-500">
+      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-8 text-center">
+        <span className="text-muted">
           <ActivityIcon width={24} height={24} />
         </span>
-        <p className="text-sm font-medium text-slate-800">{empty}</p>
-        {emptyHint ? <p className="text-xs text-slate-600">{emptyHint}</p> : null}
+        <p className="text-sm font-medium text-ink">{empty}</p>
+        {emptyHint ? <p className="text-xs text-muted">{emptyHint}</p> : null}
       </div>
     );
   }

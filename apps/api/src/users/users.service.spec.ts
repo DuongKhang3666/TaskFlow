@@ -15,6 +15,7 @@ function makeUser(overrides: Partial<UserWithAccounts> = {}): UserWithAccounts {
     avatarUrl: null,
     locale: 'en',
     emailVerifiedAt: null,
+    emailNotifications: true,
     createdAt: NOW,
     updatedAt: NOW,
     oauthAccounts: [],
@@ -33,6 +34,7 @@ describe('toUserDto', () => {
       locale: 'en',
       hasPassword: true,
       googleLinked: false,
+      emailNotifications: true,
       createdAt: '2026-12-12T08:00:00.000Z',
     });
     expect(JSON.stringify(dto)).not.toContain('scrypt');

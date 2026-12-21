@@ -23,13 +23,13 @@ function realtimeStatus(
 }
 
 const STYLES: Record<RealtimeStatus, { box: string; dot: string }> = {
-  connected: { box: 'text-slate-600', dot: 'bg-green-600' },
-  connecting: { box: 'bg-slate-100 text-slate-700', dot: 'bg-slate-500 motion-safe:animate-pulse' },
+  connected: { box: 'text-muted', dot: 'bg-success' },
+  connecting: { box: 'bg-sunken text-ink', dot: 'bg-tone motion-safe:animate-pulse' },
   reconnecting: {
-    box: 'bg-amber-50 text-amber-900 ring-1 ring-amber-200',
-    dot: 'bg-amber-500 motion-safe:animate-pulse',
+    box: 'bg-warning-soft text-warning-ink ring-1 ring-warning',
+    dot: 'bg-warning motion-safe:animate-pulse',
   },
-  offline: { box: 'bg-red-50 text-red-800 ring-1 ring-red-200', dot: 'bg-red-600' },
+  offline: { box: 'bg-danger-soft text-danger-ink ring-1 ring-danger', dot: 'bg-danger' },
 };
 
 /** Offline still reads "Reconnecting…" (US-RT-03 AC2, §11.4 R6); only the style and hint differ. */

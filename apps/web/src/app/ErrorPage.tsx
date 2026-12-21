@@ -21,12 +21,12 @@ export function ErrorPage({
       className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center gap-4 px-6 py-12 text-center"
     >
       {code ? (
-        <p aria-hidden="true" className="text-5xl font-bold text-blue-700">
+        <p aria-hidden="true" className="text-5xl font-bold text-brand-ink">
           {code}
         </p>
       ) : null}
-      <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-      <p className="text-slate-700">{description}</p>
+      <h1 className="text-2xl font-semibold text-ink">{title}</h1>
+      <p className="text-ink">{description}</p>
       <div className="flex flex-wrap justify-center gap-2">{actions}</div>
     </main>
   );
@@ -37,7 +37,7 @@ export function HomeLink() {
   return (
     <Link
       to="/w"
-      className="inline-flex h-10 items-center rounded-md bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+      className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-sm font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       {t('common.backHome')}
     </Link>

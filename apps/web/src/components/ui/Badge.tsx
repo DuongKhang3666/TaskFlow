@@ -2,12 +2,12 @@ import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
 const TONES = {
-  neutral: 'bg-slate-100 text-slate-800',
-  blue: 'bg-blue-100 text-blue-800',
-  green: 'bg-green-100 text-green-800',
-  amber: 'bg-amber-100 text-amber-900',
-  red: 'bg-red-100 text-red-800',
-  purple: 'bg-purple-100 text-purple-800',
+  neutral: 'bg-sunken text-ink',
+  blue: 'bg-brand-soft text-brand-ink',
+  green: 'bg-success-soft text-success-ink',
+  amber: 'bg-warning-soft text-warning-ink',
+  red: 'bg-danger-soft text-danger-ink',
+  purple: 'bg-brand-soft text-brand-ink',
 } as const;
 
 export type BadgeTone = keyof typeof TONES;

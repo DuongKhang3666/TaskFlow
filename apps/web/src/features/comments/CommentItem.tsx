@@ -46,21 +46,21 @@ export const CommentItem = memo(function CommentItem({
       <Avatar name={name} src={comment.author.avatarUrl} size="sm" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium text-slate-900">{name}</span>
+          <span className="font-medium text-ink">{name}</span>
           <time
             dateTime={comment.createdAt}
             title={format.dateTime(comment.createdAt)}
-            className="text-xs text-slate-600"
+            className="text-xs text-muted"
           >
             {format.relativeTime(comment.createdAt, now || undefined)}
           </time>
           {isEdited(comment) ? (
-            <span className="text-xs text-slate-600" title={format.dateTime(comment.updatedAt)}>
+            <span className="text-xs text-muted" title={format.dateTime(comment.updatedAt)}>
               {t('comment.edited')}
             </span>
           ) : null}
           {pending ? (
-            <span role="status" className="text-xs text-slate-600">
+            <span role="status" className="text-xs text-muted">
               {t('comment.sending')}
             </span>
           ) : null}
@@ -77,7 +77,7 @@ export const CommentItem = memo(function CommentItem({
             onCancel={() => setEditing(false)}
           />
         ) : (
-          <p className="rounded-md bg-slate-50 px-3 py-2 text-sm break-words whitespace-pre-wrap text-slate-900">
+          <p className="rounded-md bg-sunken px-3 py-2 text-sm break-words whitespace-pre-wrap text-ink">
             {comment.body}
           </p>
         )}
@@ -88,7 +88,7 @@ export const CommentItem = memo(function CommentItem({
                 type="button"
                 onClick={() => setEditing(true)}
                 aria-label={t('comment.editAria')}
-                className="font-medium text-slate-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600"
+                className="font-medium text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand"
               >
                 {t('common.edit')}
               </button>
@@ -98,7 +98,7 @@ export const CommentItem = memo(function CommentItem({
                 type="button"
                 onClick={() => onDelete(comment)}
                 aria-label={t('comment.deleteAria', { name })}
-                className="font-medium text-red-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-red-600"
+                className="font-medium text-danger-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-danger"
               >
                 {t('common.delete')}
               </button>

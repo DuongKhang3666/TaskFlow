@@ -1,18 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  CommentDto,
-  CreateCommentInput,
-  Paginated,
-  PaginationQuery,
-  UpdateCommentInput,
+import {
+  type CommentDto,
+  type CreateCommentInput,
+  ErrorCode,
+  type Paginated,
+  type PaginationQuery,
+  type UpdateCommentInput,
 } from '@taskflow/shared';
 import { AccessService } from '../access/access.service';
 import { toBoardRef } from '../boards/board.mappers';
 import type { MutationContext } from '../common/decorators/mutation-context';
 import { AppError } from '../common/errors/app-error';
 import { decodeCursor, toPage } from '../common/pagination/cursor';
-import { DOMAIN_EVENTS } from '../events/domain-events';
+import { type BoardRef, type CardRef, DOMAIN_EVENTS } from '../events/domain-events';
 import { baseEvent, DomainEvents } from '../events/domain-events.service';
+import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { COMMENT_SELECT, toCommentDto } from './comment.mappers';
 
@@ -65,32 +67,15 @@ export class CommentsService {
     this.access.assert(access, 'comment:write');
 
     const { row, card, board } = await this.prisma.$transaction(async (tx) => {
-      const card = await tx.card.findUnique({
-        where: { id: cardId },
-        select: {
-          id: true,
-          title: true,
-          listId: true,
-          createdById: true,
-          assignees: {
-            select: { userId: true },
-            orderBy: [{ assignedAt: 'asc' }, { userId: 'asc' }],
-          },
-        },
-      });
-      const board = await tx.board.findUnique({
-        where: { id: access.boardId },
-        select: { id: true, title: true },
-      });
-      if (!card || !board) {
-        throw AppError.notFound();
-      }
+      const { card, board } = await loadCommentContext(tx, cardId, access.boardId);
+      const mentionIds = await this.checkMentions(tx, access.workspaceId, input.mentionedUserIds);
       const row = await tx.comment.create({
         data: {
           ...(input.id !== undefined && { id: input.id }),
           cardId,
           authorId: ctx.actorId,
           body: input.body,
+          mentions: { create: mentionIds.map((userId) => ({ userId })) },
         },
         select: COMMENT_SELECT,
       });
@@ -101,19 +86,17 @@ export class CommentsService {
     this.events.emit(DOMAIN_EVENTS.COMMENT_CREATED, {
       ...baseEvent(ctx, access),
       comment,
-      card: {
-        id: card.id,
-        title: card.title,
-        listId: card.listId,
-        createdById: card.createdById,
-        assigneeIds: card.assignees.map((assignee) => assignee.userId),
-      },
-      board: toBoardRef(board),
+      card,
+      board,
     });
     return comment;
   }
 
-  /** Author only, whatever the role (spec 3.2 row 25). An unchanged body writes nothing. */
+  /**
+   * Author only, whatever the role (spec 3.2 row 25). An unchanged comment writes nothing.
+   * Without `mentionedUserIds` the current mentions stay. Only members mentioned for the first
+   * time are reported in `addedMentionIds`, so an edit never notifies someone twice.
+   */
   async update(
     ctx: MutationContext,
     commentId: string,
@@ -124,7 +107,7 @@ export class CommentsService {
       throw AppError.forbidden();
     }
 
-    const { row, changed } = await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const current = await tx.comment.findUnique({
         where: { id: commentId },
         select: COMMENT_SELECT,
@@ -132,20 +115,37 @@ export class CommentsService {
       if (!current) {
         throw AppError.notFound();
       }
-      if (current.body === input.body) {
-        return { row: current, changed: false };
+      const before = new Set(current.mentions.map(({ user }) => user.id));
+      const next =
+        input.mentionedUserIds === undefined
+          ? [...before]
+          : await this.checkMentions(tx, access.workspaceId, input.mentionedUserIds);
+      const addedMentionIds = next.filter((id) => !before.has(id));
+      const mentionsChanged = addedMentionIds.length > 0 || next.length !== before.size;
+      if (current.body === input.body && !mentionsChanged) {
+        return { row: current, event: null };
       }
-      const updated = await tx.comment.update({
+      const row = await tx.comment.update({
         where: { id: commentId },
-        data: { body: input.body },
+        data: {
+          body: input.body,
+          ...(mentionsChanged && {
+            mentions: { deleteMany: {}, create: next.map((userId) => ({ userId })) },
+          }),
+        },
         select: COMMENT_SELECT,
       });
-      return { row: updated, changed: true };
+      const context = await loadCommentContext(tx, access.cardId, access.boardId);
+      return { row, event: { ...context, addedMentionIds } };
     });
 
-    const comment = toCommentDto(row);
-    if (changed) {
-      this.events.emit(DOMAIN_EVENTS.COMMENT_UPDATED, { ...baseEvent(ctx, access), comment });
+    const comment = toCommentDto(result.row);
+    if (result.event) {
+      this.events.emit(DOMAIN_EVENTS.COMMENT_UPDATED, {
+        ...baseEvent(ctx, access),
+        comment,
+        ...result.event,
+      });
     }
     return comment;
   }
@@ -163,4 +163,61 @@ export class CommentsService {
       cardId: access.cardId,
     });
   }
+
+  /** Distinct mentioned ids; `422 TARGET_NOT_MEMBER` when one is not a workspace member. */
+  private async checkMentions(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+    userIds: readonly string[] | undefined,
+  ): Promise<string[]> {
+    const ids = [...new Set(userIds)];
+    if (ids.length === 0) {
+      return ids;
+    }
+    const members = await tx.workspaceMember.count({
+      where: { workspaceId, userId: { in: ids } },
+    });
+    if (members !== ids.length) {
+      throw new AppError(ErrorCode.TARGET_NOT_MEMBER, 'A mentioned user is not a member');
+    }
+    return ids;
+  }
+}
+
+/** Card and board snapshot the notification listener needs (assignees, creator). */
+async function loadCommentContext(
+  tx: Prisma.TransactionClient,
+  cardId: string,
+  boardId: string,
+): Promise<{ card: CardRef; board: BoardRef }> {
+  const card = await tx.card.findUnique({
+    where: { id: cardId },
+    select: {
+      id: true,
+      title: true,
+      listId: true,
+      createdById: true,
+      assignees: {
+        select: { userId: true },
+        orderBy: [{ assignedAt: 'asc' }, { userId: 'asc' }],
+      },
+    },
+  });
+  const board = await tx.board.findUnique({
+    where: { id: boardId },
+    select: { id: true, title: true },
+  });
+  if (!card || !board) {
+    throw AppError.notFound();
+  }
+  return {
+    card: {
+      id: card.id,
+      title: card.title,
+      listId: card.listId,
+      createdById: card.createdById,
+      assigneeIds: card.assignees.map((assignee) => assignee.userId),
+    },
+    board: toBoardRef(board),
+  };
 }

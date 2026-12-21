@@ -15,10 +15,8 @@ function TabLink({ to, end, children }: { to: string; end?: boolean; children: R
       end={end}
       className={({ isActive }) =>
         cn(
-          'border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-600',
-          isActive
-            ? 'border-blue-600 text-blue-700'
-            : 'border-transparent text-slate-700 hover:text-slate-900',
+          'border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand',
+          isActive ? 'border-brand text-brand-ink' : 'border-transparent text-ink hover:text-ink',
         )
       }
     >
@@ -44,7 +42,7 @@ export function WorkspaceShell({ children }: { children: (workspace: WorkspaceDt
       return (
         <NotFoundState
           action={
-            <Link to="/w" className="text-sm font-medium text-blue-700 hover:underline">
+            <Link to="/w" className="text-sm font-medium text-brand-ink hover:underline">
               {t('workspace.nav.allWorkspaces')}
             </Link>
           }
@@ -66,24 +64,22 @@ export function WorkspaceShell({ children }: { children: (workspace: WorkspaceDt
       <header className="flex flex-col gap-3">
         <Link
           to="/w"
-          className="w-fit text-sm text-slate-700 hover:text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600"
+          className="w-fit text-sm text-ink hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
         >
           {t('workspace.nav.allWorkspaces')}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="min-w-0 break-words text-2xl font-semibold text-slate-900">
-            {workspace.name}
-          </h1>
+          <h1 className="min-w-0 break-words text-2xl font-semibold text-ink">{workspace.name}</h1>
           <RoleBadge role={workspace.myRole} />
         </div>
         {workspace.description ? (
-          <p className="max-w-2xl whitespace-pre-line break-words text-sm text-slate-700">
+          <p className="max-w-2xl whitespace-pre-line break-words text-sm text-ink">
             {workspace.description}
           </p>
         ) : null}
         <nav
           aria-label={t('workspace.nav.label')}
-          className="-mb-px flex gap-1 border-b border-slate-200"
+          className="-mb-px flex gap-1 border-b border-line"
         >
           <TabLink to={`/w/${workspace.id}`} end>
             {t('workspace.nav.boards')}

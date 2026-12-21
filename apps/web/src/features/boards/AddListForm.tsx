@@ -1,4 +1,4 @@
-import { LIMITS, updateListSchema } from '@taskflow/shared';
+import { LIMITS, listTitleSchema } from '@taskflow/shared';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button, IconButton } from '../../components/ui/Button';
@@ -21,7 +21,7 @@ export function AddListForm({ onCreate }: { onCreate: (title: string) => void })
     unknown,
     AddListValues
   >({
-    resolver: zodFormResolver(updateListSchema),
+    resolver: zodFormResolver(listTitleSchema),
     defaultValues: { title: '' },
   });
 
@@ -49,7 +49,7 @@ export function AddListForm({ onCreate }: { onCreate: (title: string) => void })
               close();
             }
           }}
-          className="flex flex-col gap-2 rounded-xl bg-slate-100 p-2 shadow-sm"
+          className="flex flex-col gap-2 rounded-xl bg-sunken p-2 shadow-sm"
         >
           <Input
             label={t('list.titleLabel')}
@@ -74,7 +74,7 @@ export function AddListForm({ onCreate }: { onCreate: (title: string) => void })
         <Button
           variant="secondary"
           fullWidth
-          className="justify-start bg-white/80"
+          className="justify-start bg-raised/80"
           onClick={() => setOpen(true)}
         >
           <PlusIcon />

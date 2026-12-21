@@ -64,16 +64,16 @@ function Boards({ workspaceId, role }: { workspaceId: string; role: Role }) {
           <li key={board.id}>
             <Link
               to={`/b/${board.id}`}
-              className="group flex h-full min-h-24 flex-col justify-between gap-4 rounded-lg border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              className="group flex h-full min-h-24 flex-col justify-between gap-4 rounded-lg border border-line bg-raised shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               <span
                 className={`h-2 rounded-t-lg ${BOARD_COLOR_CLASSES[board.color]}`}
                 aria-hidden="true"
               />
-              <span className="px-4 text-base font-semibold break-words text-slate-900">
+              <span className="px-4 text-base font-semibold break-words text-ink">
                 {board.title}
               </span>
-              <span className="px-4 pb-3 text-xs text-slate-600">
+              <span className="px-4 pb-3 text-xs text-muted">
                 {t('workspace.boards.createdAt', { date: format.date(board.createdAt) })}
               </span>
             </Link>
@@ -86,7 +86,7 @@ function Boards({ workspaceId, role }: { workspaceId: string; role: Role }) {
   return (
     <section aria-labelledby="boards-heading" className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="boards-heading" className="text-lg font-semibold text-slate-900">
+        <h2 id="boards-heading" className="text-lg font-semibold text-ink">
           {t('workspace.boards.title')}
         </h2>
         {boards.data && boards.data.length > 0 ? createButton : null}

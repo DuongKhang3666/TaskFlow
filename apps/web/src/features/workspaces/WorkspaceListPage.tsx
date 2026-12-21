@@ -54,20 +54,20 @@ export function WorkspaceListPage() {
           <li key={workspace.id}>
             <Link
               to={`/w/${workspace.id}`}
-              className="flex h-full flex-col gap-2 rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              className="flex h-full flex-col gap-2 rounded-lg border border-line bg-raised p-4 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               <span className="flex items-start justify-between gap-2">
-                <span className="min-w-0 break-words text-base font-semibold text-slate-900">
+                <span className="min-w-0 break-words text-base font-semibold text-ink">
                   {workspace.name}
                 </span>
                 <RoleBadge role={workspace.myRole} />
               </span>
               {workspace.description ? (
-                <span className="line-clamp-2 break-words text-sm text-slate-700">
+                <span className="line-clamp-2 break-words text-sm text-ink">
                   {workspace.description}
                 </span>
               ) : null}
-              <span className="mt-auto pt-2 text-xs text-slate-600">
+              <span className="mt-auto pt-2 text-xs text-muted">
                 {plural(workspace.memberCount, {
                   one: 'workspace.list.memberCount.one',
                   other: 'workspace.list.memberCount.other',
@@ -85,7 +85,7 @@ export function WorkspaceListPage() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 sm:px-6">
       {pending.length > 0 ? (
         <section aria-labelledby="pending-invitations" className="flex flex-col gap-3">
-          <h2 id="pending-invitations" className="text-lg font-semibold text-slate-900">
+          <h2 id="pending-invitations" className="text-lg font-semibold text-ink">
             {t('invitation.mine.title')}
           </h2>
           <MyInvitationsList invitations={pending} />
@@ -93,7 +93,7 @@ export function WorkspaceListPage() {
       ) : null}
       <section aria-labelledby="workspaces-heading" className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
-          <h1 id="workspaces-heading" className="text-2xl font-semibold text-slate-900">
+          <h1 id="workspaces-heading" className="text-2xl font-semibold text-ink">
             {t('workspace.list.title')}
           </h1>
           {workspaces.data && workspaces.data.length > 0 ? createButton : null}

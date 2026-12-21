@@ -29,6 +29,8 @@ function row(n: number, overrides: Record<string, unknown> = {}) {
     labelIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
     commentCount: 0,
     attachmentCount: 0,
+    checklistTotal: 0,
+    checklistDone: 0,
     boardTitle: 'Sprint',
     listTitle: 'Todo',
     ...overrides,

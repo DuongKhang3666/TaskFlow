@@ -86,15 +86,15 @@ function SearchResult({ result }: { result: SearchCardResultDto }) {
     <li>
       <Link
         to={`/b/${board.id}/c/${card.id}`}
-        className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-3 shadow-sm hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-blue-600"
+        className="flex flex-col gap-1.5 rounded-lg border border-line bg-raised p-3 shadow-sm hover:border-line-strong focus-visible:outline-2 focus-visible:outline-brand"
       >
-        <span className="text-sm font-medium break-words whitespace-pre-wrap text-slate-900">
+        <span className="text-sm font-medium break-words whitespace-pre-wrap text-ink">
           {card.title}
         </span>
-        <span className="text-xs break-words text-slate-600">
+        <span className="text-xs break-words text-muted">
           {t('search.location', { board: board.title, list: list.title })}
         </span>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           {card.dueAt !== null ? (
             <DueBadge dueAt={card.dueAt} completedAt={card.completedAt} />
           ) : card.completedAt !== null ? (
@@ -163,10 +163,10 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
   return (
     <section aria-labelledby={`${resultsId}-title`} className="flex flex-col gap-4">
       <div>
-        <h2 id={`${resultsId}-title`} className="text-lg font-semibold text-slate-900">
+        <h2 id={`${resultsId}-title`} className="text-lg font-semibold text-ink">
           {t('search.title')}
         </h2>
-        <p className="text-sm text-slate-600">{t('search.description')}</p>
+        <p className="text-sm text-muted">{t('search.description')}</p>
       </div>
       <form
         role="search"
@@ -287,9 +287,9 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
 
       <section id={resultsId} aria-label={t('search.results')} aria-busy={query.isFetching}>
         {readiness === 'idle' ? (
-          <p className="text-sm text-slate-600">{t('search.prompt')}</p>
+          <p className="text-sm text-muted">{t('search.prompt')}</p>
         ) : readiness === 'too-short' ? (
-          <p role="status" className="text-sm text-slate-600">
+          <p role="status" className="text-sm text-muted">
             {t('search.minChars', { min: LIMITS.searchQueryMin })}
           </p>
         ) : query.isPending ? (

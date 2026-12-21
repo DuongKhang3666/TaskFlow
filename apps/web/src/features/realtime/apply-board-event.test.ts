@@ -36,6 +36,7 @@ function list(id: string, overrides: Partial<ListDto> = {}): ListDto {
     id,
     boardId: BOARD,
     title: `List ${id.slice(-2)}`,
+    color: 'BLUE',
     position: 'a0',
     createdAt: OLD,
     updatedAt: NOW,
@@ -56,6 +57,8 @@ function card(id: string, overrides: Partial<CardSummaryDto> = {}): CardSummaryD
     labelIds: [],
     commentCount: 0,
     attachmentCount: 0,
+    checklistTotal: 0,
+    checklistDone: 0,
     hasDescription: false,
     createdById: U1,
     createdAt: OLD,
@@ -91,6 +94,7 @@ function comment(cardId: string): CommentDto {
     cardId,
     author: { id: U1, name: 'An', avatarUrl: null },
     body: 'hi',
+    mentions: [],
     createdAt: NEW,
     updatedAt: NEW,
   };
@@ -380,6 +384,7 @@ describe('applyCardDetailEvent', () => {
       ...card(C1, { hasDescription: true }),
       description: 'Text',
       attachments: [],
+      checklist: [],
       ...overrides,
     };
   }

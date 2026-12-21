@@ -1,7 +1,7 @@
 # TaskFlow — Project Specification
 
-> Phiên bản: 1.2 (đã chốt toàn bộ câu hỏi mở — xem mục 15.2)
-> Ngày: 2026-12-12
+> Phiên bản: 1.3 (thêm Giai đoạn 4 / v1.1 — xem mục 2.5)
+> Ngày: 2026-12-22
 > Vai trò người viết: Product Owner kiêm Software Architect
 > Đối tượng đọc: chủ dự án, các agent/dev sẽ code theo tài liệu này, nhà tuyển dụng muốn hiểu thiết kế.
 
@@ -9,6 +9,7 @@ Tài liệu này là **nguồn sự thật duy nhất** về phạm vi, hợp đ
 
 **Lịch sử thay đổi**
 
+- **1.3 (2026-12-22)** — Giai đoạn 4 (v1.1), chủ dự án duyệt làm trọn: giao diện mới (mẫu "M2", mục 6.5), màu cho từng list, animation, dark mode, "ai đang xem", checklist trong card, `@mention`, đổi tên hiển thị + tuỳ chọn email, MailModule, Redis (adapter + cache), Playwright, quét bảo mật trong CI. Checklist và mention rời mục 2.4. Thêm ADR-25…ADR-32.
 - **1.2 (2026-12-12)** — Chốt Q3b (nhóm = workspace, không có team con), Q13 (không demo công khai sau v1.0), Q14 (chưa có tài khoản Google Cloud/Cloudinary → thêm WP 1.10, 2.9 cho chủ dự án). Không còn câu hỏi mở.
 - **1.1 (2026-12-12)** — Chốt 12 câu hỏi mở: liên kết Google vào tài khoản có email chưa xác minh sẽ **vô hiệu mật khẩu cũ**; giao diện **song ngữ vi/en** đổi qua lại; **activity log** thành Điểm cộng; chưa có VPS/domain nên **deploy ảo bằng Docker** (container fake VPS nhận deploy qua SSH); dùng thư viện `fractional-indexing`; thêm `GET /config` (cờ tính năng runtime) và `POST /auth/demo-login`; không làm email ở V1; bỏ ước lượng thời gian.
 - **1.0 (2026-12-12)** — Bản nháp đầu.
@@ -148,16 +149,32 @@ Bảng này cũng là checklist cho README: mỗi dòng phải trỏ được t�
 - Di chuyển card sang board khác; sao chép board/card; template.
 - Archive (lưu trữ) — mọi thao tác xoá là xoá cứng có hộp thoại xác nhận.
 - Undo; activity log cấp workspace/toàn hệ thống (activity log chỉ có ở cấp board/card — Điểm cộng).
-- Checklist, sub-task, custom field, cover ảnh, sao (star) board.
+- Nhiều checklist trong một card, giao việc/hạn chót cho từng mục checklist, custom field, cover ảnh, sao (star) board.
 - Render Markdown / rich text trong mô tả và comment (hiển thị plain text, giữ xuống dòng).
-- Mention `@user`, reaction, chỉnh sửa đồng thời từng ký tự (collaborative text editing).
+- Mention trong mô tả card, `@all`, reaction, chỉnh sửa đồng thời từng ký tự (collaborative text editing).
 - Xác minh email khi đăng ký bằng mật khẩu, quên mật khẩu, đặt/đổi mật khẩu sau khi đăng ký, đổi email, 2FA, xoá tài khoản.
 - Upload avatar (avatar lấy từ Google hoặc chữ cái đầu).
 - App mobile, PWA offline, ngôn ngữ ngoài vi/en, dịch nội dung do người dùng nhập.
 - Video đính kèm.
 - Thuê VPS/domain thật và demo công khai trên Internet (pipeline đã sẵn sàng — chỉ cần cấu hình, mục 12.9).
-- Chạy nhiều instance API (scale ngang) — chỉ chuẩn bị qua Redis adapter nếu còn thời gian.
+- Chạy nhiều instance API trên production (code đã sẵn sàng qua Redis adapter, compose vẫn chạy một instance).
 - File riêng tư (signed URL) — file trên Cloudinary là public URL khó đoán.
+
+### 2.5. v1.1 (Giai đoạn 4)
+
+| ID | Tính năng | Chi tiết |
+|---|---|---|
+| F-UI-1 | Giao diện mới: nền trắng, mỗi list một màu, font Be Vietnam Pro tự host | 6.5 |
+| F-UI-2 | Màu list: tự gán lần lượt khi tạo, thành viên đổi được | US-LIST-02 |
+| F-UI-3 | Animation theo thao tác và theo thay đổi của người khác | US-UI-01 |
+| F-UI-4 | Dark mode: sáng / tối / theo hệ thống | US-UI-02 |
+| F-UI-5 | Tiêu đề tab theo trang, đổi tên hiển thị, bảng phím tắt | US-UI-03 |
+| F-RT-5 | Ai đang xem board | US-RT-05 |
+| F-CARD-6 | Checklist trong card | US-CARD-06 |
+| F-CARD-7 | `@mention` trong comment | US-CARD-07 |
+| F-MAIL-1 | Email lời mời và thông báo (tuỳ chọn, Mailpit) | US-MAIL-01 |
+| F-OPS-1 | Redis: Socket.IO adapter + cache board detail (tuỳ chọn) | ADR-30, ADR-31 |
+| F-QA-1 | Playwright E2E gồm kịch bản hai người dùng; quét bảo mật trong CI; đo p95; script sao lưu DB | 11.5, 12.7, 12.9 |
 
 ---
 
@@ -484,6 +501,35 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 - AC4: Danh sách phân trang cursor 20/trang, mới nhất trước. Card bị xoá thì lịch sử board vẫn giữ dòng (snapshot tên trong `data`), `cardId = null`.
 - AC5: Câu chữ được dựng ở client từ `type` + `data` theo ngôn ngữ hiện tại.
 
+### 4.12. v1.1 (Giai đoạn 4)
+
+**US-LIST-02 — Màu của list.**
+- AC1: Given tôi tạo list không chọn màu, Then list nhận màu kế tiếp màu của list cuối theo vòng `BLUE → PURPLE → ORANGE → PINK → GREEN` (`nextListColor` trong shared, client dùng cùng hàm để hiển thị ngay).
+- AC2: Given tôi có `list:write`, When chọn màu trong menu của list, Then đổi ngay (optimistic) và mọi người đang mở board thấy qua `list:updated`. Đổi màu **không** ghi activity.
+- AC3: Mọi card trong list, avatar và viền kéo thả theo màu của list đó; kéo card sang list khác thì card đổi màu theo.
+
+**US-CARD-06 — Checklist.**
+- AC1: Thành viên thêm, đổi tên, đánh dấu xong, sắp xếp, xoá mục; tối đa 100 mục/card (`409 CHECKLIST_FULL`), tiêu đề 1–200 ký tự.
+- AC2: Modal hiện tiến độ ("3/5") và thanh tiến độ; mặt card hiện `3/5` khi có ít nhất 1 mục, màu thành công khi đủ.
+- AC3: Người khác thấy thay đổi qua `checklist:changed`. Checklist **không** ghi activity, **không** tạo thông báo, **không** đổi `cards.updated_at`.
+- AC4: Optimistic + rollback như mọi mutation; nhập nhiều mục liên tiếp bằng Enter.
+
+**US-CARD-07 — Mention trong comment.**
+- AC1: Gõ `@` trong ô bình luận mở danh sách thành viên board, lọc theo tên (không phân biệt dấu/hoa thường), chọn bằng phím hoặc chuột; chèn `@<tên>` dạng chữ thường.
+- AC2: Comment gửi kèm `mentionedUserIds` (≤ 20, chỉ những tên còn trong nội dung); người không thuộc workspace → `422 TARGET_NOT_MEMBER`.
+- AC3: Người được nhắc (≠ tác giả) nhận `MENTIONED`, **không** nhận thêm `COMMENT_ADDED` cho cùng comment. Sửa comment chỉ báo người mới được nhắc.
+- AC4: `@<tên>` của người trong `mentions` được tô nổi trong nội dung; vẫn là plain text, không dùng HTML.
+
+**US-RT-05 — Ai đang xem.** Given nhiều người mở cùng board, Then header hiện avatar những người đang mở (mình đứng cuối, tối đa 5 + số dư), cập nhật khi có người vào, rời, mất kết nối hoặc bị xoá khỏi workspace. Một người mở nhiều tab chỉ tính một.
+
+**US-UI-01 — Chuyển động.** Card người khác chuyển trượt tới chỗ mới kèm nhãn "‹tên› vừa chuyển tới" vài giây; card/list hiện ra và thu lại khi thêm/xoá; dialog, menu, toast mở và đóng mượt; card đang kéo nghiêng nhẹ; chuông rung khi có thông báo mới; dấu tích chạy khi hoàn thành. Tự viết bằng CSS/Web Animations API, không thêm thư viện, chỉ dùng `transform`/`opacity`, 120–280 ms, tắt khi `prefers-reduced-motion: reduce`.
+
+**US-UI-02 — Dark mode.** Sáng / Tối / Theo hệ thống trong menu người dùng và trang đăng nhập; lưu `localStorage['tf_theme']`; đổi ngay, không nháy khi tải trang (script tĩnh `/theme.js` vì CSP cấm inline script).
+
+**US-UI-03 — Tiện ích.** `document.title` theo trang ("Sprint 12 · TaskFlow", có số thông báo chưa đọc ở đầu); trang `/account` đổi tên hiển thị, giao diện, ngôn ngữ, tuỳ chọn email (chỉ hiện khi `mailEnabled`); phím tắt `/` tìm, `n` thêm card, `?` mở bảng phím tắt.
+
+**US-MAIL-01 — Email (tuỳ chọn, `MAIL_ENABLED=true`).** Lời mời luôn gửi email chứa `inviteUrl`; `CARD_ASSIGNED`, `MENTIONED`, `CARD_DUE_SOON` gửi khi người nhận bật `emailNotifications` (mặc định bật), theo `users.locale`. Người bị xoá khỏi workspace không nhận. Lỗi SMTP chỉ log (không log địa chỉ, token), không ảnh hưởng request.
+
 ---
 
 ## 5. Các luồng chính
@@ -742,7 +788,8 @@ Bảng quy tắc người nhận:
 | Type | Domain event nguồn | Người nhận | Trường `data` (snapshot) |
 |---|---|---|---|
 | `CARD_ASSIGNED` | `card.assignee_added` | Người được gán (nếu ≠ actor) | `cardTitle`, `boardTitle` |
-| `COMMENT_ADDED` | `comment.created` | Assignees ∪ {người tạo card} − {actor}, còn là thành viên | `cardTitle`, `boardTitle`, `commentId`, `commentExcerpt` (≤ 140 ký tự) |
+| `MENTIONED` | `comment.created`, `comment.updated` (`addedMentionIds`) | Người được nhắc − {actor}, còn là thành viên | `cardTitle`, `boardTitle`, `commentId`, `commentExcerpt` (≤ 140 ký tự) |
+| `COMMENT_ADDED` | `comment.created` | Assignees ∪ {người tạo card} − {actor} − {người được nhắc}, còn là thành viên | `cardTitle`, `boardTitle`, `commentId`, `commentExcerpt` (≤ 140 ký tự) |
 | `WORKSPACE_INVITED` | `invitation.created`, `user.registered` | User có email trùng invitation | `workspaceName`, `invitationId`, `role`, `inviterName` |
 | `CARD_DUE_SOON` | scheduler `card.due_soon` | Assignees (nếu rỗng: người tạo card nếu còn là thành viên) | `cardTitle`, `boardTitle`, `dueAt` |
 
@@ -939,15 +986,17 @@ Tên package: `@taskflow/web`, `@taskflow/api`, `@taskflow/shared`. Filter pnpm 
 | `BoardsModule` | Board CRUD, `GET /boards/:boardId` (board detail đầy đủ) | `board.created`, `board.updated`, `board.deleted` | — |
 | `ListsModule` | List CRUD + move | `list.created`, `list.updated`, `list.moved`, `list.deleted` | — |
 | `CardsModule` | Card CRUD + move, assignees, card-labels, search | `card.created`, `card.updated`, `card.moved`, `card.deleted`, `card.assignee_added`, `card.assignee_removed`, `card.label_added`, `card.label_removed` | — |
+| `ChecklistModule` *(v1.1)* | Checklist của card | `checklist.changed` | — |
 | `LabelsModule` | Label CRUD | `label.created`, `label.updated`, `label.deleted` | — |
 | `CommentsModule` | Comment CRUD, phân trang | `comment.created`, `comment.updated`, `comment.deleted` | — |
 | `AttachmentsModule` | Upload/xoá qua `CloudinaryService`; dọn file khi xoá cha | `attachment.created`, `attachment.deleted` | `card.deleted`, `list.deleted`, `board.deleted`, `workspace.deleted` |
 | `NotificationsModule` | Tạo notification từ event, API đọc/đánh dấu, `DueSoonScheduler` | `notification.created`, `card.due_soon` | `card.assignee_added`, `comment.created`, `invitation.created`, `user.registered`, `card.due_soon` |
-| `RealtimeModule` | Gateway, xác thực handshake, join/leave room, broadcast | — | mọi event ở mục 9.4 |
+| `RealtimeModule` | Gateway, xác thực handshake, join/leave room, broadcast, presence, Redis adapter khi có `REDIS_URL` | — | mọi event ở mục 9.4 |
 | `HealthModule` | `GET /health` (ping DB `SELECT 1`) | — | — |
 | `AppConfigModule` | `GET /config`: cờ tính năng runtime để **một image web dùng cho mọi môi trường** | — | — |
 | `ActivitiesModule` *(Điểm cộng)* | Ghi lịch sử hoạt động từ domain event; API đọc lịch sử | `activity.created` | `card.created`, `card.updated`, `card.moved`, `card.deleted`, `card.assignee_added`, `card.assignee_removed`, `card.label_added`, `card.label_removed`, `list.created`, `list.updated`, `list.deleted`, `board.updated`, `comment.created`, `attachment.created` |
-| `MailModule` *(tuỳ chọn)* | Gửi email lời mời/thông báo khi `MAIL_ENABLED=true` | — | `invitation.created` |
+| `MailModule` *(tuỳ chọn, v1.1)* | Gửi email lời mời/thông báo khi `MAIL_ENABLED=true` | — | `invitation.created`, `notification.created` |
+| `CacheModule` *(tuỳ chọn, v1.1)* | Cache board detail khi có `REDIS_URL` (ADR-31) | — | mọi event có `boardId`, `workspace.member_*` |
 
 **Contract `AccessService`** (mọi service Core gọi đầu tiên):
 
@@ -1096,6 +1145,14 @@ apps/web/src/
 
 ---
 
+### 6.5. Hệ thống giao diện (v1.1)
+
+- **Token màu** ở `apps/web/src/styles/index.css`: `surface`, `raised`, `sunken`, `ink`, `muted`, `line`, `line-strong`, `brand|danger|success|warning` (+ `-ink`, `-soft`, `-strong`). Component **không** dùng màu thô của Tailwind (`slate-*`, `blue-*`, …) để sáng/tối luôn khớp.
+- **Tone**: phần tử có `data-tone="<ListColor|BoardColor|LabelColor>"` đặt màu cho mọi con: `bg-tone` (thanh đầu list, chữ trắng ≥ 19px đậm), `bg-tone-soft` (thẻ), `bg-tone-hover`, `bg-tone-deep` (avatar, chữ trắng nhỏ), `border-tone`.
+- **Bố cục**: nền trang trắng, không khung quanh list; đầu list là thanh màu bo 10px, thẻ bo 10px cùng tone nhạt, không viền xám. Nhãn = chấm màu + tên. Màu đỏ chỉ dành cho gấp/trễ hạn/xoá/lỗi. Mỗi vùng tối đa một nút chính.
+- **Chữ**: Be Vietnam Pro 400/500/600/700; không viết hoa toàn bộ, không chữ xám nhạt dưới chuẩn AA.
+- Tương phản AA ở cả hai chế độ sáng/tối; tiêu điểm bàn phím luôn thấy.
+
 ## 7. Mô hình dữ liệu
 
 PostgreSQL 16, Prisma. Kiểu ghi theo PostgreSQL; `timestamptz` = `DateTime @db.Timestamptz(3)`; `uuid` = `String @db.Uuid`. Mọi bảng có `created_at` mặc định `now()`; bảng có `updated_at` dùng `@updatedAt`.
@@ -1108,8 +1165,9 @@ PostgreSQL 16, Prisma. Kiểu ghi theo PostgreSQL; `timestamptz` = `DateTime @db
 | `InvitationStatus` | `PENDING`, `ACCEPTED`, `DECLINED`, `REVOKED`, `EXPIRED` |
 | `OAuthProvider` | `GOOGLE` |
 | `BoardColor` | `BLUE`, `GREEN`, `ORANGE`, `RED`, `PURPLE`, `PINK`, `TEAL`, `GRAY` |
+| `ListColor` *(v1.1)* | `BLUE`, `PURPLE`, `ORANGE`, `PINK`, `GREEN`, `TEAL`, `GRAY` (không có đỏ: đỏ nghĩa là gấp/trễ) |
 | `LabelColor` | `GREEN`, `YELLOW`, `ORANGE`, `RED`, `PURPLE`, `BLUE`, `SKY`, `GRAY` |
-| `NotificationType` | `CARD_ASSIGNED`, `COMMENT_ADDED`, `WORKSPACE_INVITED`, `CARD_DUE_SOON` |
+| `NotificationType` | `CARD_ASSIGNED`, `COMMENT_ADDED`, `WORKSPACE_INVITED`, `CARD_DUE_SOON`, `MENTIONED` |
 | `ActivityType` *(Điểm cộng)* | `CARD_CREATED`, `CARD_RENAMED`, `CARD_MOVED`, `CARD_DELETED`, `CARD_DUE_CHANGED`, `CARD_COMPLETED`, `CARD_REOPENED`, `CARD_ASSIGNEE_ADDED`, `CARD_ASSIGNEE_REMOVED`, `CARD_LABEL_ADDED`, `CARD_LABEL_REMOVED`, `COMMENT_ADDED`, `ATTACHMENT_ADDED`, `LIST_CREATED`, `LIST_RENAMED`, `LIST_DELETED`, `BOARD_RENAMED` |
 
 ### 7.2. Bảng
@@ -1124,6 +1182,7 @@ PostgreSQL 16, Prisma. Kiểu ghi theo PostgreSQL; `timestamptz` = `DateTime @db
 | `name` | varchar(50) | — | | |
 | `avatar_url` | text | ✔ | | Từ Google |
 | `locale` | varchar(5) | — | `'vi'` | `'vi'` \| `'en'` (zod enum `LOCALES` trong `constants.ts`) |
+| `email_notifications` | boolean | — | | *(v1.1)* Mặc định `true`; tắt email thông báo (lời mời vẫn gửi) |
 | `email_verified_at` | timestamptz | ✔ | | Set khi đăng nhập Google với email đã xác minh |
 | `created_at`, `updated_at` | timestamptz | — | `now()` | |
 
@@ -1216,6 +1275,7 @@ Index: `INDEX(workspace_id, created_at)`.
 | `id` | uuid | — | PK (client có thể cung cấp) |
 | `board_id` | uuid | — | FK → `boards.id`, **Cascade** |
 | `title` | varchar(60) | — | |
+| `color` | `ListColor` | — | Mặc định theo vòng màu (US-LIST-02); list cũ được migration gán lần lượt |
 | `position` | text `COLLATE "C"` | — | Fractional key |
 | `created_at`, `updated_at` | timestamptz | — | |
 
@@ -1331,6 +1391,23 @@ Index: `INDEX(user_id, created_at DESC, id DESC)`, `INDEX(user_id, read_at)`.
 | `created_at` | timestamptz | — | |
 
 Index: `INDEX(board_id, created_at DESC, id DESC)`, `INDEX(card_id, created_at DESC, id DESC)`.
+
+#### `checklist_items` *(v1.1)*
+
+| Cột | Kiểu | Null | Ghi chú |
+|---|---|---|---|
+| `id` | uuid | — | PK (client có thể cung cấp) |
+| `card_id` | uuid | — | FK → `cards.id`, **Cascade** |
+| `title` | varchar(200) | — | |
+| `done` | boolean | — | Mặc định `false` |
+| `position` | text `COLLATE "C"` | — | Fractional key |
+| `created_at`, `updated_at` | timestamptz | — | |
+
+Index: `INDEX(card_id, position)`.
+
+#### `comment_mentions` *(v1.1)*
+
+`comment_id` uuid FK → `comments.id` **Cascade**, `user_id` uuid FK → `users.id` **Cascade**; PK `(comment_id, user_id)`, `INDEX(user_id)`.
 
 ### 7.3. ERD
 
@@ -1530,7 +1607,7 @@ type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
 type ISODate = string;
 
 type Locale = 'vi' | 'en';
-interface UserDto { id: string; email: string; name: string; avatarUrl: string | null; locale: Locale; hasPassword: boolean; googleLinked: boolean; createdAt: ISODate }
+interface UserDto { id: string; email: string; name: string; avatarUrl: string | null; locale: Locale; hasPassword: boolean; googleLinked: boolean; emailNotifications: boolean; createdAt: ISODate }
 interface UserSummary { id: string; name: string; avatarUrl: string | null }
 interface AuthResponse { accessToken: string; user: UserDto }
 
@@ -1543,23 +1620,24 @@ interface InvitationPreviewDto { id: string; workspace: { id: string; name: stri
 interface BoardDto { id: string; workspaceId: string; title: string; color: BoardColor; createdById: string | null; createdAt: ISODate; updatedAt: ISODate }
 interface BoardMemberDto { userId: string; name: string; avatarUrl: string | null; role: Role }
 interface BoardDetailDto { board: BoardDto; myRole: Role; lists: ListDto[]; cards: CardSummaryDto[]; labels: LabelDto[]; members: BoardMemberDto[] }
-interface ListDto { id: string; boardId: string; title: string; position: string; createdAt: ISODate; updatedAt: ISODate }
+interface ListDto { id: string; boardId: string; title: string; color: ListColor; position: string; createdAt: ISODate; updatedAt: ISODate }
 
 interface CardSummaryDto {
   id: string; boardId: string; listId: string; title: string; position: string;
   dueAt: ISODate | null; completedAt: ISODate | null;
   assigneeIds: string[]; labelIds: string[];
-  commentCount: number; attachmentCount: number; hasDescription: boolean;
+  commentCount: number; attachmentCount: number; checklistTotal: number; checklistDone: number; hasDescription: boolean;
   createdById: string | null; createdAt: ISODate; updatedAt: ISODate;
 }
-interface CardDetailDto extends CardSummaryDto { description: string | null; attachments: AttachmentDto[] }
+interface CardDetailDto extends CardSummaryDto { description: string | null; attachments: AttachmentDto[]; checklist: ChecklistItemDto[] }
+interface ChecklistItemDto { id: string; cardId: string; title: string; done: boolean; position: string; createdAt: ISODate; updatedAt: ISODate }
 interface LabelDto { id: string; boardId: string; name: string; color: LabelColor }
-interface CommentDto { id: string; cardId: string; author: UserSummary; body: string; createdAt: ISODate; updatedAt: ISODate }
+interface CommentDto { id: string; cardId: string; author: UserSummary; body: string; mentions: UserSummary[]; createdAt: ISODate; updatedAt: ISODate }
 interface AttachmentDto { id: string; cardId: string; fileName: string; mimeType: string; sizeBytes: number; url: string; thumbnailUrl: string | null; resourceType: 'image' | 'video' | 'raw'; uploadedBy: UserSummary | null; createdAt: ISODate }
 interface NotificationDto { id: string; type: NotificationType; actor: UserSummary | null; workspaceId: string | null; boardId: string | null; cardId: string | null; data: Record<string, unknown>; readAt: ISODate | null; createdAt: ISODate }
 interface SearchCardResultDto { card: CardSummaryDto; board: { id: string; title: string }; list: { id: string; title: string } }
 interface ActivityDto { id: string; type: ActivityType; actor: UserSummary | null; boardId: string; cardId: string | null; data: Record<string, unknown>; createdAt: ISODate }
-interface AppConfigDto { googleOAuthEnabled: boolean; attachmentsEnabled: boolean; demoMode: boolean; uploadMaxBytes: number; allowedMimeTypes: string[]; locales: Locale[] }
+interface AppConfigDto { googleOAuthEnabled: boolean; attachmentsEnabled: boolean; demoMode: boolean; mailEnabled: boolean; uploadMaxBytes: number; allowedMimeTypes: string[]; locales: Locale[] }
 interface Paginated<T> { items: T[]; nextCursor: string | null }
 ```
 
@@ -1577,7 +1655,7 @@ interface Paginated<T> { items: T[]; nextCursor: string | null }
 | GET | `/auth/google` | Public | — | `302` → Google; `302` → `${WEB_URL}/login?error=OAUTH_DISABLED` khi chưa cấu hình Google | — |
 | GET | `/auth/google/callback` | Public | `code`, `state` (query) | `302` → `${WEB_URL}/auth/callback` hoặc `${WEB_URL}/login?error=OAUTH_FAILED\|OAUTH_EMAIL_UNVERIFIED\|OAUTH_DISABLED` | (qua redirect) |
 | GET | `/users/me` | User | — | `200 UserDto` | — |
-| PATCH | `/users/me` | User | `updateMeSchema` `{ name?, locale? }` | `200 UserDto` | — |
+| PATCH | `/users/me` | User | `updateMeSchema` `{ name?, locale?, emailNotifications? }` | `200 UserDto` | — |
 
 ### 8.4. Workspaces, Members, Invitations
 
@@ -1609,8 +1687,8 @@ interface Paginated<T> { items: T[]; nextCursor: string | null }
 | GET | `/boards/:boardId` | `board:read` | — | `200 BoardDetailDto` (lists, cards đã sắp xếp) | — |
 | PATCH | `/boards/:boardId` | `board:update` (🟡 creator với MEMBER) | `updateBoardSchema` `{ title?, color? }` | `200 BoardDto` | `403` |
 | DELETE | `/boards/:boardId` | `board:delete` | — | `204` | `403` |
-| POST | `/boards/:boardId/lists` | `list:write` | `createListSchema` `{ id?: uuid, title }` (luôn thêm cuối) | `201 ListDto` | `409 ID_ALREADY_EXISTS` |
-| PATCH | `/lists/:listId` | `list:write` | `updateListSchema` `{ title }` | `200 ListDto` | — |
+| POST | `/boards/:boardId/lists` | `list:write` | `createListSchema` `{ id?: uuid, title, color? }` (luôn thêm cuối) | `201 ListDto` | `409 ID_ALREADY_EXISTS` |
+| PATCH | `/lists/:listId` | `list:write` | `updateListSchema` `{ title?, color? }` | `200 ListDto` | — |
 | POST | `/lists/:listId/move` | `list:write` | `moveListSchema` `{ afterListId: uuid \| null }` | `200 ListDto` | `409 POSITION_CONFLICT` (afterList không thuộc board / không tồn tại) |
 | DELETE | `/lists/:listId` | `list:delete` | — | `204` | `403` |
 
@@ -1627,6 +1705,10 @@ interface Paginated<T> { items: T[]; nextCursor: string | null }
 | DELETE | `/cards/:cardId/assignees/:userId` | `card:write` | — | `204` (idempotent) | — |
 | PUT | `/cards/:cardId/labels/:labelId` | `card:write` | — | `204` (idempotent) | `422 LABEL_BOARD_MISMATCH` |
 | DELETE | `/cards/:cardId/labels/:labelId` | `card:write` | — | `204` (idempotent) | — |
+| POST | `/cards/:cardId/checklist` | `card:write` | `createChecklistItemSchema` `{ id?: uuid, title }` (luôn thêm cuối) | `201 ChecklistItemDto` | `409 CHECKLIST_FULL`, `409 ID_ALREADY_EXISTS` |
+| PATCH | `/checklist-items/:itemId` | `card:write` | `updateChecklistItemSchema` `{ title?, done? }` | `200 ChecklistItemDto` | — |
+| POST | `/checklist-items/:itemId/move` | `card:write` | `moveChecklistItemSchema` `{ afterItemId: uuid \| null }` | `200 ChecklistItemDto` | `409 POSITION_CONFLICT` |
+| DELETE | `/checklist-items/:itemId` | `card:write` | — | `204` | — |
 | POST | `/boards/:boardId/labels` | `label:write` | `createLabelSchema` `{ name, color }` | `201 LabelDto` | — |
 | PATCH | `/labels/:labelId` | `label:write` | `updateLabelSchema` `{ name?, color? }` | `200 LabelDto` | — |
 | DELETE | `/labels/:labelId` | `label:delete` | — | `204` | `403` |
@@ -1638,8 +1720,8 @@ Ghi chú `PATCH /cards/:cardId`: `completed: true` set `completedAt = now()` (n�
 | Method | Path | Quyền | Schema / Request | Response | Lỗi riêng |
 |---|---|---|---|---|---|
 | GET | `/cards/:cardId/comments` | `board:read` | `paginationQuerySchema` `?cursor&limit` | `200 Paginated<CommentDto>` (mới nhất trước) | — |
-| POST | `/cards/:cardId/comments` | `comment:write` | `createCommentSchema` `{ id?: uuid, body }` | `201 CommentDto` | `409 ID_ALREADY_EXISTS` |
-| PATCH | `/comments/:commentId` | Tác giả | `updateCommentSchema` `{ body }` | `200 CommentDto` | `403` |
+| POST | `/cards/:cardId/comments` | `comment:write` | `createCommentSchema` `{ id?: uuid, body, mentionedUserIds? }` | `201 CommentDto` | `409 ID_ALREADY_EXISTS`, `422 TARGET_NOT_MEMBER` |
+| PATCH | `/comments/:commentId` | Tác giả | `updateCommentSchema` `{ body, mentionedUserIds? }` (thiếu = giữ nguyên) | `200 CommentDto` | `403`, `422 TARGET_NOT_MEMBER` |
 | DELETE | `/comments/:commentId` | `comment:delete` (🟡 tác giả với MEMBER) | — | `204` | `403` |
 | POST | `/cards/:cardId/attachments` | `attachment:write` | `multipart/form-data`, field `file` | `201 AttachmentDto` | `503 FEATURE_DISABLED` (chưa cấu hình Cloudinary), `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `502 UPLOAD_FAILED` |
 | DELETE | `/attachments/:attachmentId` | `attachment:delete` (🟡 người upload với MEMBER) | — | `204` | `403` |
@@ -1724,6 +1806,7 @@ interface SocketEnvelope<T> {
 | `card:updated` | `board:{boardId}` | như trên | `{ card: CardSummaryDto; description?: string \| null }` (có `description` khi mô tả thay đổi) | `card.updated`, `card.assignee_added`, `card.assignee_removed`, `card.label_added`, `card.label_removed` |
 | `card:moved` | `board:{boardId}` | như trên | `{ card: CardSummaryDto; fromListId: string }` | `card.moved` |
 | `card:deleted` | `board:{boardId}` | như trên | `{ cardId; listId }` | `card.deleted` |
+| `checklist:changed` *(v1.1)* | `board:{boardId}` | như trên | `{ cardId; items: ChecklistItemDto[] }` (cả checklist sau thay đổi) | `checklist.changed` |
 | `label:created` | `board:{boardId}` | như trên | `{ label: LabelDto }` | `label.created` |
 | `label:updated` | `board:{boardId}` | như trên | `{ label: LabelDto }` | `label.updated` |
 | `label:deleted` | `board:{boardId}` | như trên | `{ labelId }` (client gỡ khỏi `labelIds` mọi card) | `label.deleted` |
@@ -1733,6 +1816,7 @@ interface SocketEnvelope<T> {
 | `attachment:created` | `board:{boardId}` | như trên | `{ attachment: AttachmentDto }` | `attachment.created` |
 | `attachment:deleted` | `board:{boardId}` | như trên | `{ attachmentId; cardId }` | `attachment.deleted` |
 | `activity:created` *(Điểm cộng)* | `board:{boardId}` | như trên | `{ activity: ActivityDto }` | `activity.created` |
+| `presence:updated` *(v1.1)* | `board:{boardId}` | như trên | `{ boardId; userIds: string[] }`, `actorId`/`clientMutationId` = `null` | (không phải domain event: join, leave, ngắt kết nối, bị xoá khỏi workspace) |
 | `notification:created` | `user:{recipientId}` | Mọi tab của người nhận | `{ notification: NotificationDto }` | `notification.created` |
 | `workspace:membership_changed` | `user:{userId}` | Người bị đổi role / được thêm / được chuyển quyền | `{ workspaceId; role: Role }` | `workspace.member_added`, `workspace.member_role_changed`, `workspace.ownership_transferred` (gửi cho cả 2 người) |
 | `workspace:access_revoked` | `user:{userId}` | Người bị xoá / rời / mọi thành viên khi workspace bị xoá | `{ workspaceId; reason: 'REMOVED' \| 'LEFT' \| 'WORKSPACE_DELETED' }` | `workspace.member_removed`, `workspace.deleted` |
@@ -1821,6 +1905,7 @@ Danh sách `ErrorCode` (`packages/shared/src/errors.ts`):
 | `OWNER_CANNOT_LEAVE` | 409 | Owner tự rời |
 | `POSITION_CONFLICT` | 409 | `afterCardId`/`afterListId` không hợp lệ ở thời điểm xử lý |
 | `ID_ALREADY_EXISTS` | 409 | `id` do client gửi đã tồn tại |
+| `CHECKLIST_FULL` | 409 | *(v1.1)* Card đã có 100 mục checklist |
 | `FILE_TOO_LARGE` | 413 | Vượt `UPLOAD_MAX_BYTES` |
 | `UNSUPPORTED_FILE_TYPE` | 415 | MIME/đuôi file không trong whitelist |
 | `ASSIGNEE_NOT_MEMBER` | 422 | Gán người ngoài workspace |
@@ -1934,6 +2019,10 @@ Chuẩn bị: Cửa sổ 1 (Chrome thường) đăng nhập `an@taskflow.test` (
 Kết quả ghi vào checklist trong PR release; quay GIF R2 + R5 cho README.
 
 ---
+
+### 11.5. E2E trên trình duyệt (Playwright, v1.1)
+
+Package `apps/e2e` (`@taskflow/e2e`), chỉ Chromium, chạy với bản build production của web và API thật + Postgres riêng. Kịch bản tối thiểu: đăng ký/đăng nhập/đăng xuất, demo login, tạo workspace + board + list + card, kéo thả (chuột và bàn phím) và tải lại vẫn đúng chỗ, chi tiết card (hạn, nhãn, người được gán, checklist, comment + mention), **hai người dùng hai context** (di chuyển card, presence, thông báo), đổi ngôn ngữ, dark mode, người ngoài nhận 404. Selector theo role/label, không theo class. Script đo p95 REST ở `scripts/bench.mjs`.
 
 ## 12. Hạ tầng
 
@@ -2321,6 +2410,22 @@ Hướng dẫn WP 2.9 (Cloudinary, gói free):
 
 ---
 
+### Giai đoạn 4 — v1.1
+
+| WP | Agent | Nội dung |
+|---|---|---|
+| 4.0 | Lead | Hợp đồng v1.1 (shared, schema, migration, event), token giao diện, codemod màu |
+| 4.1 | backend-core | ChecklistModule, test mention + màu list, e2e, seed |
+| 4.2 | realtime-notifications | Presence, `checklist:changed`, `MENTIONED`, MailModule, Redis adapter + cache |
+| 4.3 | frontend-shell | UI kit mới + chuyển động, auth, workspace, `/account`, dark mode, tiêu đề tab, trang lỗi |
+| 4.4 | frontend-board | Board, card, modal, checklist, mention, presence, notifications, search, animation |
+| 4.5 | files-devops | Quét bảo mật CI, Dependabot npm, vá `effect`, sao lưu DB, compose Redis/Mailpit |
+| 4.6 | qa-docs | Playwright, đo p95, README + ảnh/GIF mới |
+
+**DoD Giai đoạn 4 (= v1.1):** các US ở 4.12 đạt; gate + e2e + Playwright xanh trên CI; không còn cảnh báo bảo mật mức high trong dependency production; README có ảnh giao diện mới.
+
+---
+
 ## 14. Quyết định kỹ thuật (ADR)
 
 | # | Quyết định | Thay vì | Lý do | Đánh đổi |
@@ -2349,6 +2454,14 @@ Hướng dẫn WP 2.9 (Cloudinary, gói free):
 | ADR-22 | Cờ tính năng runtime qua `GET /config` | Biến `VITE_*` build-time | Một image web build một lần dùng cho local-prod, fake VPS, VPS thật; thiếu Cloudinary/Google vẫn chạy được (tính năng tự ẩn) | Thêm một request khi khởi động app (cache vĩnh viễn) |
 | ADR-23 | Deploy ảo: container "fake VPS" (`docker:dind` + OpenSSH) nhận deploy qua SSH bằng cùng `scripts/deploy.sh` với VPS thật; CD diễn tập end-to-end trên GitHub runner | Thuê VPS ngay / chỉ chạy `docker compose up` trên runner | Chưa có VPS/domain nhưng vẫn chứng minh được toàn bộ đường CD (SSH, pull image, migrate, health check, rollback); khi có VPS chỉ đổi secrets | Không có demo công khai trên Internet; HTTPS dùng CA nội bộ của Caddy (trình duyệt cảnh báo); DinD cần `--privileged` |
 | ADR-24 | Activity log ghi bởi listener domain event, dữ liệu snapshot trong `jsonb`, câu chữ dựng ở client | Ghi trong service Core / lưu câu đã dựng sẵn | Core không biết đến activity; chỉ ghi khi đã commit; đổi ngôn ngữ không cần dịch lại dữ liệu | Nếu process chết sau commit có thể thiếu một dòng lịch sử (chấp nhận, như ADR-09) |
+| ADR-25 | Token màu ngữ nghĩa + `data-tone` bằng biến CSS | Class Tailwind thô + `dark:` ở từng chỗ | Một nơi đổi cả sáng/tối; màu list truyền xuống con không cần prop | Phải nhớ không dùng màu thô |
+| ADR-26 | Animation tự viết (CSS + WAAPI, kỹ thuật FLIP) | Framer Motion / auto-animate | Không thêm thư viện vào bundle, đúng stack đã khoá | Tự lo trạng thái thoát (unmount) |
+| ADR-27 | `checklist:changed` gửi cả checklist (≤ 100 mục) | Event riêng cho từng thao tác | Idempotent, client không phải ghép thứ tự; dữ liệu nhỏ | Tốn băng thông hơn một chút |
+| ADR-28 | Mention lưu ở bảng nối, nội dung vẫn là plain text `@tên` | Cú pháp đặc biệt trong nội dung | Không cần parser, comment cũ vẫn đúng | Đổi tên hiển thị thì mention cũ không còn được tô nổi |
+| ADR-29 | Presence tính từ socket đang ở trong room (`fetchSockets`) | Bảng/khoá Redis riêng | Không có trạng thái phải dọn; chạy đúng qua Redis adapter | Mỗi lần vào/rời phải đếm lại room |
+| ADR-30 | Redis là tuỳ chọn (`REDIS_URL`): Socket.IO adapter + cache | Bắt buộc Redis | Chạy thử vẫn một lệnh, không thêm container | Hai cấu hình phải test |
+| ADR-31 | Cache phần chung của board detail với số phiên bản trong khoá, tăng phiên bản sau commit, TTL ngắn; quyền và `myRole` **không** cache | Xoá khoá khi có thay đổi | Người đọc chậm không ghi đè dữ liệu cũ lên dữ liệu mới | Redis lỗi → đọc thẳng DB, chỉ log |
+| ADR-32 | Playwright cho luồng chính (Chromium) | Chỉ kịch bản thủ công 11.4 | Bắt được lỗi chỉ thấy trên trình duyệt thật, gồm real-time hai người | CI lâu hơn vài phút |
 
 ---
 
@@ -2358,7 +2471,7 @@ Hướng dẫn WP 2.9 (Cloudinary, gói free):
 
 | # | Giả định | Ảnh hưởng tới |
 |---|---|---|
-| A1 | Các thư viện nhỏ sau **không** bị coi là "công nghệ lớn" và được dùng: `@nestjs/passport`, `passport-jwt`, `passport-google-oauth20`, `@nestjs/jwt`, `@nestjs/throttler` (rate limit), `helmet`, `cookie-parser`, `multer` (có sẵn trong `@nestjs/platform-express`), `cloudinary` SDK, `fractional-indexing`, `ts-jest`, ESLint, Prettier. Chỉ khi làm email (Điểm cộng): `nodemailer` + container Mailpit. Fake VPS dùng image chính thức `docker:27-dind` + OpenSSH. | 6.2, 10, 11, 12 |
+| A1 | Các thư viện nhỏ sau **không** bị coi là "công nghệ lớn" và được dùng: `@nestjs/passport`, `passport-jwt`, `passport-google-oauth20`, `@nestjs/jwt`, `@nestjs/throttler` (rate limit), `helmet`, `cookie-parser`, `multer` (có sẵn trong `@nestjs/platform-express`), `cloudinary` SDK, `fractional-indexing`, `ts-jest`, ESLint, Prettier. Từ v1.1: `nodemailer` + container Mailpit, `ioredis` + `@socket.io/redis-adapter`, `@fontsource/be-vietnam-pro`, Playwright (dev). Fake VPS dùng image chính thức `docker:27-dind` + OpenSSH. | 6.2, 10, 11, 12 |
 | A2 | Node.js 24 LTS, PostgreSQL 16, zod 4 (cần `z.toJSONSchema`), Prisma bản stable mới nhất tại Giai đoạn 0; phiên bản cụ thể chốt trong `package.json`. | Toàn bộ |
 | A3 | Web và API chạy cùng một origin sau Caddy; một máy chủ (hiện là fake VPS), một instance API. | 6.1, 12 |
 | A4 | Mọi thành viên workspace thấy mọi board; không có board riêng tư. | 3, 8 |
@@ -2370,7 +2483,7 @@ Hướng dẫn WP 2.9 (Cloudinary, gói free):
 | A10 | Tạo board mới **không** broadcast real-time (không có room workspace); danh sách board refetch khi focus/điều hướng. | 9.4 |
 | A11 | File đính kèm là URL public khó đoán trên Cloudinary (không signed URL). | 10.1 S12 |
 | A12 | UI song ngữ vi/en, mặc định theo ngôn ngữ trình duyệt, lưu theo tài khoản; code, API, log tiếng Anh. | 4.10, 6.4, 10.6 |
-| A13 | Frontend không có test tự động (stack chỉ có Jest + Supertest cho API); chất lượng FE đảm bảo bằng typecheck (gồm khoá i18n), lint, kịch bản thủ công. | 11 |
+| A13 | Frontend có test Vitest cho logic thuần và, từ v1.1, Playwright cho luồng chính; phần còn lại đảm bảo bằng typecheck (gồm khoá i18n), lint, kịch bản thủ công. | 11 |
 | A14 | Seed dùng email miền `taskflow.test` (không gửi mail thật được), mật khẩu từ `SEED_DEMO_PASSWORD`. | 4.9, 12 |
 | A15 | Lọc trên board làm ở client (dữ liệu board đã tải đủ); tìm kiếm workspace làm ở server bằng `ILIKE`. | 4.6, 8.8 |
 | A16 | Khi đang bật bộ lọc trên board, kéo thả bị tắt. | US-SEARCH-01 |

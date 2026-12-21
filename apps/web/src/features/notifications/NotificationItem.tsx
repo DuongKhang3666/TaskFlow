@@ -33,27 +33,27 @@ export const NotificationItem = memo(function NotificationItem({
         type="button"
         onClick={() => onOpen(notification)}
         className={cn(
-          'flex w-full gap-3 rounded-md px-3 py-2 text-left hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600',
-          unread && 'bg-blue-50/60',
+          'flex w-full gap-3 rounded-md px-3 py-2 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand',
+          unread && 'bg-brand-soft/60',
         )}
       >
         {notification.actor ? (
           <Avatar name={notification.actor.name} src={notification.actor.avatarUrl} size="sm" />
         ) : (
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sunken text-muted">
             <BellIcon />
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={cn('text-sm break-words text-slate-900', unread && 'font-medium')}>
+          <span className={cn('text-sm break-words text-ink', unread && 'font-medium')}>
             {message}
           </span>
           {detail !== null ? (
-            <span className="line-clamp-2 text-xs break-words whitespace-pre-wrap text-slate-600">
+            <span className="line-clamp-2 text-xs break-words whitespace-pre-wrap text-muted">
               {detail}
             </span>
           ) : null}
-          <span className="flex flex-wrap gap-x-2 text-xs text-slate-600">
+          <span className="flex flex-wrap gap-x-2 text-xs text-muted">
             <time dateTime={notification.createdAt} title={format.dateTime(notification.createdAt)}>
               {format.relativeTime(notification.createdAt)}
             </time>
@@ -61,7 +61,7 @@ export const NotificationItem = memo(function NotificationItem({
           </span>
         </span>
         {unread ? (
-          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-blue-600">
+          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand">
             <span className="sr-only">{t('notification.unread')}</span>
           </span>
         ) : null}

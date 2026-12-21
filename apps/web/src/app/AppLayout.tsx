@@ -28,8 +28,8 @@ function UserMenu() {
       items={items}
       header={
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-slate-900">{user.name}</p>
-          <p className="truncate text-xs text-slate-600">{user.email}</p>
+          <p className="truncate text-sm font-medium text-ink">{user.name}</p>
+          <p className="truncate text-xs text-muted">{user.email}</p>
         </div>
       }
       trigger={
@@ -64,15 +64,15 @@ export function AppLayout() {
     <div className="flex min-h-full flex-col">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:shadow"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-raised focus:px-3 focus:py-2 focus:text-sm focus:shadow"
       >
         {t('layout.skipToContent')}
       </a>
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-6">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-raised px-3 sm:px-6">
         <Link
           to="/w"
           aria-label={t('layout.homeLink')}
-          className="flex items-center gap-2 rounded-md text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          className="flex items-center gap-2 rounded-md text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <LogoMark />
           <span className="hidden text-lg font-semibold sm:inline">{t('common.appName')}</span>

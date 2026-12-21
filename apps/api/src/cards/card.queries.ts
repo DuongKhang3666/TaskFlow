@@ -23,7 +23,10 @@ export const CARD_SUMMARY_COLUMNS = Prisma.raw(`c.id,
            (SELECT array_agg(cl.label_id ORDER BY cl.label_id)
               FROM card_labels cl WHERE cl.card_id = c.id) AS "labelIds",
            (SELECT count(*)::int FROM comments cm WHERE cm.card_id = c.id) AS "commentCount",
-           (SELECT count(*)::int FROM attachments a WHERE a.card_id = c.id) AS "attachmentCount"`);
+           (SELECT count(*)::int FROM attachments a WHERE a.card_id = c.id) AS "attachmentCount",
+           (SELECT count(*)::int FROM checklist_items ci WHERE ci.card_id = c.id) AS "checklistTotal",
+           (SELECT count(*)::int FROM checklist_items ci
+             WHERE ci.card_id = c.id AND ci.done) AS "checklistDone"`);
 
 export interface CardSummaryRawRow extends Omit<CardSummaryParts, 'assigneeIds' | 'labelIds'> {
   assigneeIds: string[] | null;

@@ -88,12 +88,12 @@ function AttachmentsSection({
 
   return (
     <section aria-labelledby={`attachments-${cardId}`} className="space-y-3">
-      <h3 id={`attachments-${cardId}`} className="text-sm font-semibold text-slate-800">
+      <h3 id={`attachments-${cardId}`} className="text-sm font-semibold text-ink">
         {t('attachment.title')}
         {attachments.length > 0 ? ` (${attachments.length})` : ''}
       </h3>
       {attachments.length === 0 && !canWrite ? (
-        <p className="text-sm text-slate-500">{t('attachment.empty')}</p>
+        <p className="text-sm text-muted">{t('attachment.empty')}</p>
       ) : null}
       <AttachmentList attachments={attachments} canDelete={canDelete} onDelete={setDeleting} />
       {canWrite ? (

@@ -105,14 +105,16 @@ export class InvitationsService {
     }
 
     const invitation = toInvitationDto(created);
+    const inviteUrl = buildInviteUrl(this.config.env.WEB_URL, token);
     this.events.emit(DOMAIN_EVENTS.INVITATION_CREATED, {
       ...baseEvent(ctx, access),
       invitation,
       workspaceName: created.workspace.name,
       inviterName: created.invitedBy?.name ?? null,
       role: invitation.role,
+      inviteUrl,
     });
-    return { invitation, inviteUrl: buildInviteUrl(this.config.env.WEB_URL, token) };
+    return { invitation, inviteUrl };
   }
 
   /** Pending invitations of the workspace, newest first (US-WS-04 management view). */

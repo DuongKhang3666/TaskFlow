@@ -56,6 +56,7 @@ describe('auth and users (e2e)', () => {
         locale: 'en',
         hasPassword: true,
         googleLinked: false,
+        emailNotifications: true,
         avatarUrl: null,
       });
       expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|scrypt/);

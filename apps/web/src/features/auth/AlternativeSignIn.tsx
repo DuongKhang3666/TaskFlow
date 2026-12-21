@@ -70,10 +70,10 @@ export function AlternativeSignIn({
 
   return (
     <>
-      <div className="flex items-center gap-3 text-xs uppercase text-slate-600" role="separator">
-        <span className="h-px flex-1 bg-slate-200" />
+      <div className="flex items-center gap-3 text-xs uppercase text-muted" role="separator">
+        <span className="h-px flex-1 bg-sunken" />
         <span>{t('common.or')}</span>
-        <span className="h-px flex-1 bg-slate-200" />
+        <span className="h-px flex-1 bg-sunken" />
       </div>
       <div className="flex flex-col gap-2">
         {config.googleOAuthEnabled ? (

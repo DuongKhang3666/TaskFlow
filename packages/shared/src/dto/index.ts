@@ -10,6 +10,7 @@ import {
   INVITABLE_ROLES,
   INVITATION_STATUSES,
   LABEL_COLORS,
+  LIST_COLORS,
   LOCALES,
   NOTIFICATION_TYPES,
   ROLES,
@@ -37,6 +38,8 @@ export const userDtoSchema = z.object({
   locale: z.enum(LOCALES),
   hasPassword: z.boolean(),
   googleLinked: z.boolean(),
+  /** Opt-out of notification e-mails (invitations are always sent). */
+  emailNotifications: z.boolean(),
   createdAt: isoDate,
 });
 export type UserDto = z.infer<typeof userDtoSchema>;
@@ -120,6 +123,7 @@ export const listDtoSchema = z.object({
   id,
   boardId: id,
   title: z.string(),
+  color: z.enum(LIST_COLORS),
   position: z.string(),
   createdAt: isoDate,
   updatedAt: isoDate,
@@ -138,6 +142,8 @@ export const cardSummaryDtoSchema = z.object({
   labelIds: z.array(id),
   commentCount: z.number().int(),
   attachmentCount: z.number().int(),
+  checklistTotal: z.number().int(),
+  checklistDone: z.number().int(),
   hasDescription: z.boolean(),
   createdById: id.nullable(),
   createdAt: isoDate,
@@ -168,9 +174,22 @@ export const attachmentDtoSchema = z.object({
 });
 export type AttachmentDto = z.infer<typeof attachmentDtoSchema>;
 
+export const checklistItemDtoSchema = z.object({
+  id,
+  cardId: id,
+  title: z.string(),
+  done: z.boolean(),
+  position: z.string(),
+  createdAt: isoDate,
+  updatedAt: isoDate,
+});
+export type ChecklistItemDto = z.infer<typeof checklistItemDtoSchema>;
+
 export const cardDetailDtoSchema = cardSummaryDtoSchema.extend({
   description: z.string().nullable(),
   attachments: z.array(attachmentDtoSchema),
+  /** Ordered by `position`, then `id`. */
+  checklist: z.array(checklistItemDtoSchema),
 });
 export type CardDetailDto = z.infer<typeof cardDetailDtoSchema>;
 
@@ -189,6 +208,8 @@ export const commentDtoSchema = z.object({
   cardId: id,
   author: userSummarySchema,
   body: z.string(),
+  /** Mentioned members; the body holds `@<name>` as plain text. */
+  mentions: z.array(userSummarySchema),
   createdAt: isoDate,
   updatedAt: isoDate,
 });
@@ -210,6 +231,12 @@ export interface NotificationDataByType {
     inviterName: string | null;
   };
   CARD_DUE_SOON: { cardTitle: string; boardTitle: string; dueAt: string };
+  MENTIONED: {
+    cardTitle: string;
+    boardTitle: string;
+    commentId: string;
+    commentExcerpt: string;
+  };
 }
 
 export const notificationDtoSchema = z.object({
@@ -299,6 +326,7 @@ export const appConfigDtoSchema = z.object({
   googleOAuthEnabled: z.boolean(),
   attachmentsEnabled: z.boolean(),
   demoMode: z.boolean(),
+  mailEnabled: z.boolean(),
   uploadMaxBytes: z.number().int(),
   allowedMimeTypes: z.array(z.string()),
   locales: z.array(z.enum(LOCALES)),

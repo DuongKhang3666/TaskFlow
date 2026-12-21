@@ -35,6 +35,8 @@ function card(overrides: Partial<CardSummaryDto> = {}): CardSummaryDto {
     labelIds: [],
     commentCount: 0,
     attachmentCount: 0,
+    checklistTotal: 0,
+    checklistDone: 0,
     hasDescription: false,
     createdById: null,
     createdAt: iso(NOW),

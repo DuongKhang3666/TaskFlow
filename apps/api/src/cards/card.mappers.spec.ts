@@ -17,6 +17,8 @@ function parts(overrides: Partial<CardSummaryParts> = {}): CardSummaryParts {
     labelIds: [],
     commentCount: 0,
     attachmentCount: 0,
+    checklistTotal: 0,
+    checklistDone: 0,
     hasDescription: false,
     createdById: null,
     createdAt: T0,

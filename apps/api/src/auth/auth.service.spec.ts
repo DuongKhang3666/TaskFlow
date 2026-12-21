@@ -32,6 +32,7 @@ function makeUser(overrides: Partial<UserWithAccounts> = {}): UserWithAccounts {
     avatarUrl: null,
     locale: 'vi',
     emailVerifiedAt: null,
+    emailNotifications: true,
     createdAt: NOW,
     updatedAt: NOW,
     oauthAccounts: [],

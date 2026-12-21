@@ -21,12 +21,15 @@ export class UsersService {
   }
 
   async updateMe(userId: string, input: UpdateMeInput): Promise<UserDto> {
-    const data: { name?: string; locale?: string } = {};
+    const data: { name?: string; locale?: string; emailNotifications?: boolean } = {};
     if (input.name !== undefined) {
       data.name = input.name;
     }
     if (input.locale !== undefined) {
       data.locale = input.locale;
+    }
+    if (input.emailNotifications !== undefined) {
+      data.emailNotifications = input.emailNotifications;
     }
     if (Object.keys(data).length === 0) {
       return this.getMe(userId);

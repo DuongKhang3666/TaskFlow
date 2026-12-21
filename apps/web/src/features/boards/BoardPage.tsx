@@ -75,7 +75,7 @@ function BoardNotFound() {
         action={
           <Link
             to="/w"
-            className="inline-flex h-10 items-center rounded-md bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-sm font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             {t('board.notFound.action')}
           </Link>
@@ -169,12 +169,12 @@ function BoardCanvas({
         aria-label={t('board.canvasLabel')}
         data-board-canvas=""
         tabIndex={-1}
-        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
       >
         {view.lists.length === 0 ? (
-          <div className="flex w-64 shrink-0 flex-col gap-1 rounded-xl border border-dashed border-slate-400/60 bg-white/70 p-4">
-            <p className="text-sm font-semibold text-slate-900">{t('board.empty')}</p>
-            <p className="text-sm text-slate-700">
+          <div className="flex w-64 shrink-0 flex-col gap-1 rounded-xl border border-dashed border-line-strong/60 bg-raised/70 p-4">
+            <p className="text-sm font-semibold text-ink">{t('board.empty')}</p>
+            <p className="text-sm text-ink">
               {permissions.canWriteList ? t('board.emptyHintWriter') : t('board.emptyHintReader')}
             </p>
           </div>

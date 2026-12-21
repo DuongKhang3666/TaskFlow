@@ -87,7 +87,7 @@ export function CreateBoardDialog({
           {...register('title')}
         />
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-sm font-medium text-slate-800">
+          <legend className="text-sm font-medium text-ink">
             {t('workspace.boards.fieldColor')}
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -106,8 +106,8 @@ export function CreateBoardDialog({
                 />
                 <span
                   className={cn(
-                    'block size-9 rounded-md ring-offset-2 peer-checked:ring-2 peer-checked:ring-slate-900',
-                    'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600',
+                    'block size-9 rounded-md ring-offset-2 peer-checked:ring-2 peer-checked:ring-ink',
+                    'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand',
                     BOARD_COLOR_CLASSES[color],
                   )}
                 />

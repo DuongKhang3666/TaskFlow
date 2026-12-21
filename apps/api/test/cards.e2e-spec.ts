@@ -102,6 +102,8 @@ describe('cards (e2e)', () => {
         labelIds: [],
         commentCount: 0,
         attachmentCount: 0,
+        checklistTotal: 0,
+        checklistDone: 0,
         hasDescription: false,
         dueAt: null,
         completedAt: null,
@@ -185,6 +187,8 @@ describe('cards (e2e)', () => {
           description: 'Some text',
           hasDescription: true,
           attachmentCount: 1,
+          checklistTotal: 0,
+          checklistDone: 0,
         });
         expect(dto.attachments).toHaveLength(1);
         expect(dto.attachments[0]).toMatchObject({ fileName: 'abc.png', cardId: card.id });
@@ -754,6 +758,8 @@ describe('cards (e2e)', () => {
         labelIds: [],
         commentCount: 0,
         attachmentCount: 0,
+        checklistTotal: 0,
+        checklistDone: 0,
         hasDescription: false,
       });
       expect(byId.get(emptyDesc!.id)!.hasDescription).toBe(false);
@@ -761,6 +767,8 @@ describe('cards (e2e)', () => {
         labelIds: [labels[2]!.id],
         commentCount: 1,
         attachmentCount: 0,
+        checklistTotal: 0,
+        checklistDone: 0,
         listId: listB,
       });
       expect(detail.labels.map((label) => label.name)).toEqual(['Bug', 'Feature', 'Docs']);

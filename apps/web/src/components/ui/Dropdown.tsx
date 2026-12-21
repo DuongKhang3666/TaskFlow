@@ -105,10 +105,10 @@ export function Dropdown({
 
   const itemClass = (item: DropdownItem) =>
     cn(
-      'flex w-full items-center rounded px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:bg-slate-100',
+      'flex w-full items-center rounded px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:bg-sunken',
       item.tone === 'danger'
-        ? 'text-red-700 hover:bg-red-50 focus-visible:bg-red-50'
-        : 'text-slate-800 hover:bg-slate-100',
+        ? 'text-danger-ink hover:bg-danger-soft focus-visible:bg-danger-soft'
+        : 'text-ink hover:bg-sunken',
       item.disabled && 'cursor-not-allowed opacity-50',
     );
 
@@ -129,7 +129,7 @@ export function Dropdown({
             setOpen(true);
           }
         }}
-        className="inline-flex items-center gap-1.5 rounded-md p-1 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+        className="inline-flex items-center gap-1.5 rounded-md p-1 text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
       >
         {trigger}
         {showChevron ? <ChevronDownIcon aria-hidden="true" /> : null}
@@ -137,17 +137,17 @@ export function Dropdown({
       {open ? (
         <div
           className={cn(
-            'absolute z-40 mt-2 min-w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg',
+            'absolute z-40 mt-2 min-w-56 rounded-lg border border-line bg-raised p-1 shadow-lg',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >
-          {header ? <div className="border-b border-slate-200 px-3 py-2">{header}</div> : null}
+          {header ? <div className="border-b border-line px-3 py-2">{header}</div> : null}
           <div ref={menuRef} id={menuId} role="menu" aria-label={label} onKeyDown={onMenuKeyDown}>
             {items.map((item) => (
               <div
                 key={item.key}
                 role="none"
-                className={cn(item.separatorBefore && 'mt-1 border-t border-slate-200 pt-1')}
+                className={cn(item.separatorBefore && 'mt-1 border-t border-line pt-1')}
               >
                 {item.to && !item.disabled ? (
                   <Link

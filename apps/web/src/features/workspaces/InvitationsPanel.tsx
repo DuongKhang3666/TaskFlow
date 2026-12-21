@@ -65,22 +65,22 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
     );
   } else if (invitations.data.length === 0) {
     content = (
-      <div className="rounded-md border border-dashed border-slate-300 p-6 text-center">
-        <p className="font-medium text-slate-900">{t('invitation.panel.empty.title')}</p>
-        <p className="text-sm text-slate-700">{t('invitation.panel.empty.description')}</p>
+      <div className="rounded-md border border-dashed border-line-strong p-6 text-center">
+        <p className="font-medium text-ink">{t('invitation.panel.empty.title')}</p>
+        <p className="text-sm text-ink">{t('invitation.panel.empty.description')}</p>
       </div>
     );
   } else {
     content = (
-      <ul className="divide-y divide-slate-200">
+      <ul className="divide-y divide-line">
         {invitations.data.map((invitation) => (
           <li
             key={invitation.id}
             className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0"
           >
             <div className="min-w-0 flex-1 basis-48">
-              <p className="break-all text-sm font-medium text-slate-900">{invitation.email}</p>
-              <p className="text-xs text-slate-600">
+              <p className="break-all text-sm font-medium text-ink">{invitation.email}</p>
+              <p className="text-xs text-muted">
                 {t('invitation.expiresOn', { date: format.date(invitation.expiresAt) })}
               </p>
             </div>
@@ -104,10 +104,10 @@ export function InvitationsPanel({ workspace }: { workspace: WorkspaceDto }) {
   return (
     <section
       aria-labelledby="invitations-heading"
-      className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4 shadow-sm sm:p-6"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 id="invitations-heading" className="text-lg font-semibold text-slate-900">
+        <h2 id="invitations-heading" className="text-lg font-semibold text-ink">
           {t('invitation.panel.title')}
         </h2>
         {can(workspace.myRole, 'invitation:create_member') ? (

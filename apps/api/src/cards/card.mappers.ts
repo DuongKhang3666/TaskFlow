@@ -1,4 +1,10 @@
-import type { AttachmentDto, CardDetailDto, CardSummaryDto, UserSummary } from '@taskflow/shared';
+import type {
+  AttachmentDto,
+  CardDetailDto,
+  CardSummaryDto,
+  ChecklistItemDto,
+  UserSummary,
+} from '@taskflow/shared';
 import { ATTACHMENT_RESOURCE_TYPES } from '@taskflow/shared';
 import type { Prisma } from '../generated/prisma/client';
 
@@ -15,6 +21,8 @@ export interface CardSummaryParts {
   labelIds: string[];
   commentCount: number;
   attachmentCount: number;
+  checklistTotal: number;
+  checklistDone: number;
   hasDescription: boolean;
   createdById: string | null;
   createdAt: Date;
@@ -39,6 +47,7 @@ export const CARD_SELECT = {
     orderBy: [{ assignedAt: 'asc' }, { userId: 'asc' }],
   },
   labels: { select: { labelId: true }, orderBy: { labelId: 'asc' } },
+  checklist: { select: { done: true } },
   _count: { select: { comments: true, attachments: true } },
 } satisfies Prisma.CardSelect;
 
@@ -58,12 +67,30 @@ export const ATTACHMENT_SELECT = {
 
 export type AttachmentRow = Prisma.AttachmentGetPayload<{ select: typeof ATTACHMENT_SELECT }>;
 
+export const CHECKLIST_ITEM_SELECT = {
+  id: true,
+  cardId: true,
+  title: true,
+  done: true,
+  position: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.ChecklistItemSelect;
+
+export type ChecklistItemRow = Prisma.ChecklistItemGetPayload<{
+  select: typeof CHECKLIST_ITEM_SELECT;
+}>;
+
 /** `GET /cards/:cardId` and `PATCH`: the summary fields plus description and attachments. */
 export const CARD_DETAIL_SELECT = {
   ...CARD_SELECT,
   attachments: {
     select: ATTACHMENT_SELECT,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  },
+  checklist: {
+    select: CHECKLIST_ITEM_SELECT,
+    orderBy: [{ position: 'asc' }, { id: 'asc' }],
   },
 } satisfies Prisma.CardSelect;
 
@@ -82,6 +109,8 @@ export function toCardSummaryParts(row: CardRow): CardSummaryParts {
     labelIds: row.labels.map((label) => label.labelId),
     commentCount: row._count.comments,
     attachmentCount: row._count.attachments,
+    checklistTotal: row.checklist.length,
+    checklistDone: row.checklist.filter((item) => item.done).length,
     hasDescription: hasText(row.description),
     createdById: row.createdById,
     createdAt: row.createdAt,
@@ -106,6 +135,8 @@ export function toCardSummaryDto(parts: CardSummaryParts): CardSummaryDto {
     labelIds: parts.labelIds,
     commentCount: parts.commentCount,
     attachmentCount: parts.attachmentCount,
+    checklistTotal: parts.checklistTotal,
+    checklistDone: parts.checklistDone,
     hasDescription: parts.hasDescription,
     createdById: parts.createdById,
     createdAt: parts.createdAt.toISOString(),
@@ -145,10 +176,23 @@ export function toAttachmentDto(row: AttachmentRow): AttachmentDto {
   };
 }
 
+export function toChecklistItemDto(row: ChecklistItemRow): ChecklistItemDto {
+  return {
+    id: row.id,
+    cardId: row.cardId,
+    title: row.title,
+    done: row.done,
+    position: row.position,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
 export function toCardDetailDto(row: CardDetailRow): CardDetailDto {
   return {
     ...toCardSummary(row),
     description: row.description,
     attachments: row.attachments.map(toAttachmentDto),
+    checklist: row.checklist.map(toChecklistItemDto),
   };
 }

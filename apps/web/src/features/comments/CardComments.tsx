@@ -72,28 +72,25 @@ export function CardComments({
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <h3
-        id={headingId}
-        className={hideHeading ? 'sr-only' : 'text-sm font-semibold text-slate-800'}
-      >
+      <h3 id={headingId} className={hideHeading ? 'sr-only' : 'text-sm font-semibold text-ink'}>
         {t('comment.title')}
       </h3>
       {canWrite ? <CommentForm onCreate={onCreate} /> : null}
       {query.isPending ? (
         <CommentsSkeleton />
       ) : query.isError && comments.length === 0 ? (
-        <p role="alert" className="flex flex-wrap gap-x-2 text-sm text-red-700">
+        <p role="alert" className="flex flex-wrap gap-x-2 text-sm text-danger-ink">
           <span>{translateApiError(t, query.error)}</span>
           <button
             type="button"
             onClick={() => void query.refetch()}
-            className="font-medium underline focus-visible:outline-2 focus-visible:outline-blue-600"
+            className="font-medium underline focus-visible:outline-2 focus-visible:outline-brand"
           >
             {t('common.retry')}
           </button>
         </p>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-slate-600">{t('comment.empty')}</p>
+        <p className="text-sm text-muted">{t('comment.empty')}</p>
       ) : (
         <ul aria-label={t('comment.listLabel')} className="flex flex-col gap-4">
           {comments.map((comment) => {

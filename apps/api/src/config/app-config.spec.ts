@@ -23,6 +23,7 @@ describe('loadAppConfig', () => {
       googleOAuthEnabled: false,
       attachmentsEnabled: false,
       demoMode: false,
+      mailEnabled: false,
     });
     const config = loadAppConfig({
       ...base,
@@ -38,6 +39,7 @@ describe('loadAppConfig', () => {
       googleOAuthEnabled: true,
       attachmentsEnabled: false,
       demoMode: true,
+      mailEnabled: false,
     });
   });
 

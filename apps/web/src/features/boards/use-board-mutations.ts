@@ -4,6 +4,7 @@ import { createMutationId } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import { boardApi } from './api';
 import {
+  appendColor,
   appendPosition,
   findList,
   moveList,
@@ -88,6 +89,7 @@ export function useCreateList(boardId: string) {
         id,
         boardId,
         title,
+        color: appendColor(board.lists),
         position: appendPosition(board.lists),
         createdAt: OPTIMISTIC_TIMESTAMP,
         updatedAt: OPTIMISTIC_TIMESTAMP,

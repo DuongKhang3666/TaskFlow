@@ -45,6 +45,8 @@ const card: CardSummaryDto = {
   labelIds: [],
   commentCount: 0,
   attachmentCount: 0,
+  checklistTotal: 0,
+  checklistDone: 0,
   hasDescription: false,
   createdById: IDS.creator,
   createdAt: AT,
@@ -131,6 +133,7 @@ describe('NotificationsListener: comment.created -> COMMENT_ADDED', () => {
     cardId: IDS.card,
     author: { id: IDS.actor, name: 'An', avatarUrl: null },
     body: `Please check\n${'x'.repeat(300)}`,
+    mentions: [],
     createdAt: AT,
     updatedAt: AT,
   };
@@ -216,6 +219,7 @@ describe('NotificationsListener: invitations -> WORKSPACE_INVITED', () => {
       workspaceName: 'Acme',
       inviterName: 'An',
       role: 'MEMBER',
+      inviteUrl: 'http://localhost:5173/invite/token',
     });
 
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
@@ -253,6 +257,7 @@ describe('NotificationsListener: invitations -> WORKSPACE_INVITED', () => {
       workspaceName: 'Acme',
       inviterName: 'An',
       role: 'MEMBER',
+      inviteUrl: 'http://localhost:5173/invite/token',
     });
 
     expect(service.createMany).not.toHaveBeenCalled();
@@ -270,6 +275,7 @@ describe('NotificationsListener: invitations -> WORKSPACE_INVITED', () => {
       workspaceName: 'Acme',
       inviterName: 'An',
       role: 'MEMBER',
+      inviteUrl: 'http://localhost:5173/invite/token',
     });
 
     expect(service.createMany).not.toHaveBeenCalled();

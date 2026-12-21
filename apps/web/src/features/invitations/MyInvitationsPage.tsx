@@ -30,7 +30,7 @@ export function MyInvitationsPage() {
         action={
           <Link
             to="/w"
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong"
           >
             {t('workspace.nav.allWorkspaces')}
           </Link>
@@ -43,7 +43,7 @@ export function MyInvitationsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6">
-      <h1 className="text-2xl font-semibold text-slate-900">{t('invitation.mine.title')}</h1>
+      <h1 className="text-2xl font-semibold text-ink">{t('invitation.mine.title')}</h1>
       {content}
     </div>
   );

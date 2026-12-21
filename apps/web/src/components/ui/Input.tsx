@@ -29,9 +29,9 @@ export interface FieldChromeProps {
 }
 
 export const CONTROL_CLASS =
-  'block w-full rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-500 ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-blue-600 ' +
-  'disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500';
+  'block w-full rounded-md border bg-raised px-3 text-sm text-ink placeholder:text-muted ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand ' +
+  'disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted';
 
 export function Field({
   id,
@@ -50,20 +50,17 @@ export function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label
-        htmlFor={id}
-        className={cn('text-sm font-medium text-slate-800', hideLabel && 'sr-only')}
-      >
+      <label htmlFor={id} className={cn('text-sm font-medium text-ink', hideLabel && 'sr-only')}>
         {label}
       </label>
       {children}
       {hint && !errorText ? (
-        <p id={`${id}-hint`} className="text-xs text-slate-600">
+        <p id={`${id}-hint`} className="text-xs text-muted">
           {hint}
         </p>
       ) : null}
       {errorText ? (
-        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-red-700">
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-danger-ink">
           {errorText}
         </p>
       ) : null}
@@ -109,7 +106,7 @@ export function Input({
             CONTROL_CLASS,
             'h-10',
             trailing ? 'pr-10' : undefined,
-            errorText ? 'border-red-600' : 'border-slate-300',
+            errorText ? 'border-danger' : 'border-line-strong',
             className,
           )}
           {...rest}
@@ -138,7 +135,7 @@ export function PasswordInput(props: Omit<InputProps, 'type' | 'trailing'>) {
           aria-label={toggleLabel}
           aria-pressed={visible}
           title={toggleLabel}
-          className="inline-flex size-8 items-center justify-center rounded text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+          className="inline-flex size-8 items-center justify-center rounded text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
         >
           {visible ? <EyeOffIcon /> : <EyeIcon />}
         </button>
@@ -172,7 +169,7 @@ export function TextArea({
         className={cn(
           CONTROL_CLASS,
           'py-2',
-          errorText ? 'border-red-600' : 'border-slate-300',
+          errorText ? 'border-danger' : 'border-line-strong',
           className,
         )}
         {...rest}

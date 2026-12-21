@@ -65,6 +65,7 @@ const list: ListDto = {
   id: IDS.list,
   boardId: IDS.board,
   title: 'Todo',
+  color: 'BLUE',
   position: 'a0',
   createdAt: AT,
   updatedAt: AT,
@@ -82,6 +83,8 @@ const card: CardSummaryDto = {
   labelIds: [],
   commentCount: 0,
   attachmentCount: 0,
+  checklistTotal: 0,
+  checklistDone: 0,
   hasDescription: false,
   createdById: IDS.actor,
   createdAt: AT,
@@ -95,6 +98,7 @@ const comment: CommentDto = {
   cardId: IDS.card,
   author: { id: IDS.actor, name: 'An', avatarUrl: null },
   body: 'Looks good',
+  mentions: [],
   createdAt: AT,
   updatedAt: AT,
 };
@@ -411,7 +415,13 @@ describe('RealtimeListener: card details, labels, comments, attachments (spec 9.
     const { broadcaster, listener } = setup();
 
     listener.onCommentCreated({ ...base(), comment, card: cardRef, board: boardRef });
-    listener.onCommentUpdated({ ...base(), comment });
+    listener.onCommentUpdated({
+      ...base(),
+      comment,
+      card: cardRef,
+      board: boardRef,
+      addedMentionIds: [],
+    });
 
     expect(broadcaster.calls).toEqual(
       (['comment:created', 'comment:updated'] as const).map((event) => ({

@@ -327,6 +327,8 @@ describe('BoardsService.get', () => {
         labelIds: ['l1'],
         commentCount: 2,
         attachmentCount: 0,
+        checklistTotal: 0,
+        checklistDone: 0,
       },
     ]);
     prisma.workspaceMember.findMany.mockResolvedValue([

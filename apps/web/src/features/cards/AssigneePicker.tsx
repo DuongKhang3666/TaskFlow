@@ -58,7 +58,7 @@ export function AssigneePicker({
         />
       ) : null}
       {visible.length === 0 ? (
-        <p className="text-sm text-slate-600">{t('card.assigneePicker.empty')}</p>
+        <p className="text-sm text-muted">{t('card.assigneePicker.empty')}</p>
       ) : (
         <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
           {visible.map((member) => {
@@ -69,13 +69,13 @@ export function AssigneePicker({
                 : member.name;
             return (
               <li key={member.userId}>
-                <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-slate-800 hover:bg-slate-100 has-[:disabled]:cursor-not-allowed has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-600">
+                <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-ink hover:bg-sunken has-[:disabled]:cursor-not-allowed has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
                   <input
                     type="checkbox"
                     checked={assigned}
                     disabled={!canWrite}
                     onChange={(event) => onToggle(member.userId, event.target.checked)}
-                    className="size-4 accent-blue-600"
+                    className="size-4 accent-brand"
                   />
                   <Avatar name={member.name} src={member.avatarUrl} size="xs" />
                   <span className="min-w-0 flex-1 truncate">{name}</span>

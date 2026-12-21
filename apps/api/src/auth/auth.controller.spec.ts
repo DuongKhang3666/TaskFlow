@@ -43,6 +43,7 @@ const session: IssuedSession = {
       locale: 'vi',
       hasPassword: true,
       googleLinked: false,
+      emailNotifications: true,
       createdAt: '2026-12-12T08:00:00.000Z',
     },
   },

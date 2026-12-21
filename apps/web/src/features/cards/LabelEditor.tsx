@@ -57,10 +57,10 @@ export function LabelEditor({
       onSubmit={(event) => void handleSubmit((values) => onSubmit(values))(event)}
       className="flex flex-col gap-3"
     >
-      <p className="text-sm font-semibold text-slate-900">
+      <p className="text-sm font-semibold text-ink">
         {label ? t('label.editTitle') : t('label.createTitle')}
       </p>
-      <div className="flex min-h-9 items-center justify-center rounded-md bg-slate-50 p-2">
+      <div className="flex min-h-9 items-center justify-center rounded-md bg-sunken p-2">
         <LabelChip label={{ name: name.trim(), color }} size="md" />
       </div>
       <Input
@@ -74,7 +74,7 @@ export function LabelEditor({
         {...register('name')}
       />
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-medium text-slate-800">{t('label.color')}</legend>
+        <legend className="mb-1.5 text-sm font-medium text-ink">{t('label.color')}</legend>
         <div className="grid grid-cols-4 gap-2">
           {LABEL_COLORS.map((option) => (
             <label key={option} className="relative cursor-pointer">
@@ -82,7 +82,7 @@ export function LabelEditor({
               <span
                 aria-hidden="true"
                 className={cn(
-                  'block h-8 rounded-md border border-black/10 peer-checked:ring-2 peer-checked:ring-blue-600 peer-checked:ring-offset-1 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600',
+                  'block h-8 rounded-md border border-line peer-checked:ring-2 peer-checked:ring-brand peer-checked:ring-offset-1 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand',
                   LABEL_COLOR_CLASSES[option],
                 )}
               />
@@ -104,7 +104,7 @@ export function LabelEditor({
             size="sm"
             onClick={onDelete}
             disabled={busy}
-            className="ml-auto text-red-700 hover:bg-red-50"
+            className="ml-auto text-danger-ink hover:bg-danger-soft"
           >
             {t('common.delete')}
           </Button>

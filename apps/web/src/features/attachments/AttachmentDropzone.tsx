@@ -62,7 +62,7 @@ export function AttachmentDropzone({
         }}
         className={cn(
           'flex flex-col items-center gap-1 rounded-md border-2 border-dashed px-4 py-4 text-center text-sm',
-          dragging ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-300 text-slate-600',
+          dragging ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line-strong text-muted',
         )}
       >
         <UploadIcon width={20} height={20} />
@@ -75,7 +75,7 @@ export function AttachmentDropzone({
               <Button
                 variant="ghost"
                 size="sm"
-                className="align-baseline text-blue-700 underline"
+                className="align-baseline text-brand-ink underline"
                 onClick={() => inputRef.current?.click()}
               >
                 {t('attachment.choose')}
@@ -83,7 +83,7 @@ export function AttachmentDropzone({
             </>
           )}
         </p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted">
           {t('attachment.limits', { size: format.fileSize(maxBytes) })}
         </p>
         <input
@@ -107,8 +107,8 @@ export function AttachmentDropzone({
               className={cn(
                 'rounded-md border px-3 py-2 text-sm',
                 item.status === 'failed'
-                  ? 'border-red-200 bg-red-50 text-red-800'
-                  : 'border-slate-200 bg-white text-slate-700',
+                  ? 'border-danger bg-danger-soft text-danger-ink'
+                  : 'border-line bg-raised text-ink',
               )}
             >
               <div className="flex items-center justify-between gap-2">
@@ -120,7 +120,7 @@ export function AttachmentDropzone({
                 <button
                   type="button"
                   onClick={() => onCancel(item.id)}
-                  className="shrink-0 rounded p-1 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600"
+                  className="shrink-0 rounded p-1 hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
                   aria-label={
                     item.status === 'failed'
                       ? t('attachment.dismiss')
@@ -139,10 +139,10 @@ export function AttachmentDropzone({
                   aria-valuemax={100}
                   aria-valuenow={Math.round(item.ratio * 100)}
                   aria-label={t('attachment.uploading', { name: item.name })}
-                  className="mt-1 h-1.5 overflow-hidden rounded bg-slate-200"
+                  className="mt-1 h-1.5 overflow-hidden rounded bg-sunken"
                 >
                   <div
-                    className="h-full bg-blue-600 transition-[width]"
+                    className="h-full bg-brand transition-[width]"
                     style={{ width: `${Math.round(item.ratio * 100)}%` }}
                   />
                 </div>

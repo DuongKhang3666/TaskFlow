@@ -38,13 +38,13 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
       return value;
     }
     if (name === 'actor') {
-      return <span className="font-semibold text-slate-900">{value}</span>;
+      return <span className="font-semibold text-ink">{value}</span>;
     }
     if (name === 'card' && cardLink !== null) {
       return (
         <Link
           to={cardLink}
-          className="font-medium break-words text-slate-900 underline decoration-slate-400 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+          className="font-medium break-words text-ink underline decoration-muted underline-offset-2 hover:decoration-ink focus-visible:outline-2 focus-visible:outline-brand"
         >
           {value}
         </Link>
@@ -60,7 +60,7 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
         />
       );
     }
-    return <em className="font-medium break-words text-slate-900 not-italic">{value}</em>;
+    return <em className="font-medium break-words text-ink not-italic">{value}</em>;
   };
 
   return (
@@ -68,12 +68,12 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
       {activity.actor ? (
         <Avatar name={activity.actor.name} src={activity.actor.avatarUrl} size="sm" />
       ) : (
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sunken text-muted">
           <ActivityIcon />
         </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-sm break-words text-slate-700">
+        <p className="text-sm break-words text-ink">
           {splitTemplate(t(description.key)).map((part, index) => (
             <Fragment key={index}>
               {part.kind === 'text'
@@ -87,7 +87,7 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
         <time
           dateTime={activity.createdAt}
           title={format.dateTime(activity.createdAt)}
-          className="text-xs text-slate-600"
+          className="text-xs text-muted"
         >
           {format.relativeTime(activity.createdAt, now)}
         </time>

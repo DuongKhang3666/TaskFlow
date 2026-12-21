@@ -112,13 +112,13 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className="relative inline-flex size-9 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+        className="relative inline-flex size-9 items-center justify-center rounded-md text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
       >
         <BellIcon />
         {count > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] leading-none font-semibold text-white"
+            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-none font-semibold text-white"
           >
             {count > BADGE_MAX ? `${format.number(BADGE_MAX)}+` : format.number(count)}
           </span>
@@ -132,7 +132,7 @@ export function NotificationBell() {
           aria-label={t('notification.title')}
           tabIndex={-1}
           onKeyDown={onPanelKeyDown}
-          className="fixed inset-x-2 top-14 z-40 flex max-h-[min(36rem,calc(100vh-4.5rem))] flex-col rounded-lg border border-slate-200 bg-white shadow-lg outline-none sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
+          className="fixed inset-x-2 top-14 z-40 flex max-h-[min(36rem,calc(100vh-4.5rem))] flex-col rounded-lg border border-line bg-raised shadow-lg outline-none sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
         >
           <NotificationPanel unreadCount={count} onNavigate={closeForNavigation} />
         </div>
@@ -181,14 +181,14 @@ function NotificationPanel({
 
   const tabClass = (value: Tab) =>
     cn(
-      'rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-600',
-      tab === value ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100',
+      'rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand',
+      tab === value ? 'bg-ink text-surface' : 'text-ink hover:bg-sunken',
     );
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
-        <h2 className="text-sm font-semibold text-slate-900">{t('notification.title')}</h2>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
+        <h2 className="text-sm font-semibold text-ink">{t('notification.title')}</h2>
         <Button
           variant="ghost"
           size="sm"
@@ -202,7 +202,7 @@ function NotificationPanel({
       <div
         role="group"
         aria-label={t('notification.tabs')}
-        className="flex gap-1 border-b border-slate-200 px-3 py-2"
+        className="flex gap-1 border-b border-line px-3 py-2"
       >
         {(['all', 'unread'] as const).map((value) => (
           <button
@@ -222,18 +222,18 @@ function NotificationPanel({
             <Spinner label={t('notification.loading')} />
           </div>
         ) : query.isError && items.length === 0 ? (
-          <p role="alert" className="flex flex-wrap gap-x-2 px-3 py-4 text-sm text-red-700">
+          <p role="alert" className="flex flex-wrap gap-x-2 px-3 py-4 text-sm text-danger-ink">
             <span>{translateApiError(t, query.error)}</span>
             <button
               type="button"
               onClick={() => void query.refetch()}
-              className="font-medium underline focus-visible:outline-2 focus-visible:outline-blue-600"
+              className="font-medium underline focus-visible:outline-2 focus-visible:outline-brand"
             >
               {t('common.retry')}
             </button>
           </p>
         ) : items.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-slate-600">
+          <p className="px-3 py-6 text-center text-sm text-muted">
             {tab === 'unread' ? t('notification.emptyUnread') : t('notification.empty')}
           </p>
         ) : (

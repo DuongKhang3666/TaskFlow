@@ -111,20 +111,20 @@ export function LabelPicker({
   return (
     <div className="flex flex-col gap-2">
       {labels.length === 0 ? (
-        <p className="text-sm text-slate-600">{t('label.emptyBoard')}</p>
+        <p className="text-sm text-muted">{t('label.emptyBoard')}</p>
       ) : (
         <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
           {labels.map((label) => {
             const name = label.name === '' ? t(`label.colors.${label.color}`) : label.name;
             return (
               <li key={label.id} className="flex items-center gap-1">
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-slate-100 has-[:disabled]:cursor-not-allowed">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-sunken has-[:disabled]:cursor-not-allowed">
                   <input
                     type="checkbox"
                     checked={labelIds.includes(label.id)}
                     disabled={!permissions.canWriteCard}
                     onChange={(event) => onToggle(label.id, event.target.checked)}
-                    className="size-4 shrink-0 accent-blue-600"
+                    className="size-4 shrink-0 accent-brand"
                   />
                   <LabelChip label={label} size="md" className="flex-1" />
                 </label>
@@ -134,7 +134,7 @@ export function LabelPicker({
                     onClick={() => setView({ kind: 'edit', labelId: label.id })}
                     aria-label={t('label.edit', { name })}
                     title={t('label.edit', { name })}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded text-slate-600 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
                   >
                     <PencilIcon width={14} height={14} />
                   </button>

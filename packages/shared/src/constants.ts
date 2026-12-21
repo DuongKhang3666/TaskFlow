@@ -38,6 +38,25 @@ export const BOARD_COLORS = [
 export type BoardColor = (typeof BOARD_COLORS)[number];
 export const DEFAULT_BOARD_COLOR: BoardColor = 'BLUE';
 
+/** One color per list (v1.1). RED is left out on purpose: red means urgent / overdue / delete. */
+export const LIST_COLORS = ['BLUE', 'PURPLE', 'ORANGE', 'PINK', 'GREEN', 'TEAL', 'GRAY'] as const;
+export type ListColor = (typeof LIST_COLORS)[number];
+
+/** Colors handed out in turn to new lists; the others are only picked by hand. */
+export const LIST_COLOR_CYCLE = [
+  'BLUE',
+  'PURPLE',
+  'ORANGE',
+  'PINK',
+  'GREEN',
+] as const satisfies readonly ListColor[];
+
+/** Default color of a list appended after a list colored `previous` (`null` = first list). */
+export function nextListColor(previous: ListColor | null): ListColor {
+  const index = (LIST_COLOR_CYCLE as readonly ListColor[]).indexOf(previous ?? 'GREEN');
+  return LIST_COLOR_CYCLE[(index + 1) % LIST_COLOR_CYCLE.length] ?? LIST_COLOR_CYCLE[0];
+}
+
 export const LABEL_COLORS = [
   'GREEN',
   'YELLOW',
@@ -55,6 +74,7 @@ export const NOTIFICATION_TYPES = [
   'COMMENT_ADDED',
   'WORKSPACE_INVITED',
   'CARD_DUE_SOON',
+  'MENTIONED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -106,6 +126,10 @@ export const LIMITS = {
   labelName: 30,
   commentBody: 5_000,
   commentExcerpt: 140,
+  /** Distinct members one comment may mention. */
+  commentMentions: 20,
+  checklistItemTitle: 200,
+  checklistItems: 100,
   searchQueryMin: 2,
   searchQueryMax: 100,
   fileName: 255,

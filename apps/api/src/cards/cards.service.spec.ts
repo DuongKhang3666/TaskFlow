@@ -37,6 +37,7 @@ function cardRow(overrides: Record<string, unknown> = {}) {
     updatedAt: T0,
     assignees: [],
     labels: [],
+    checklist: [],
     _count: { comments: 0, attachments: 0 },
     attachments: [],
     ...overrides,

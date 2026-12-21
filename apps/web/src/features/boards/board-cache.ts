@@ -6,7 +6,9 @@ import {
   compareByPosition,
   generateKeyAfter,
   type LabelDto,
+  type ListColor,
   type ListDto,
+  nextListColor,
   positionAfter,
 } from '@taskflow/shared';
 
@@ -56,6 +58,11 @@ export function appendPosition<T extends Positioned>(siblings: readonly T[]): st
   return positionAfter(siblings, last?.id ?? null) ?? generateKeyAfter(last?.position ?? null);
 }
 
+/** Color the server will give a list appended after `lists` (same rule on both sides). */
+export function appendColor(lists: readonly ListDto[]): ListColor {
+  return nextListColor(lastItem(lists)?.color ?? null);
+}
+
 export function findCard(board: BoardDetailDto, cardId: string): CardSummaryDto | undefined {
   return board.cards.find((card) => card.id === cardId);
 }
@@ -82,6 +89,8 @@ export function toCardSummary(card: CardDetailDto | CardSummaryDto): CardSummary
     labelIds: card.labelIds,
     commentCount: card.commentCount,
     attachmentCount: card.attachmentCount,
+    checklistTotal: card.checklistTotal,
+    checklistDone: card.checklistDone,
     hasDescription: card.hasDescription,
     createdById: card.createdById,
     createdAt: card.createdAt,

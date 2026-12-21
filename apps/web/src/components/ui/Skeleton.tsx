@@ -15,7 +15,7 @@ export function Skeleton({
     <div
       aria-hidden="true"
       className={cn(
-        'animate-pulse bg-slate-200 motion-reduce:animate-none',
+        'animate-pulse bg-sunken motion-reduce:animate-none',
         shape === 'circle' ? 'rounded-full' : 'rounded-md',
         className,
       )}

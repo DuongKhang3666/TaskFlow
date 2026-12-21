@@ -59,14 +59,14 @@ export function BoardActivityPanel({
           onClose();
         }
       }}
-      className="absolute inset-y-0 right-0 z-20 flex w-full max-w-sm flex-col border-l border-slate-200 bg-white shadow-xl md:static md:z-auto md:w-80 md:shrink-0 md:shadow-none"
+      className="absolute inset-y-0 right-0 z-20 flex w-full max-w-sm flex-col border-l border-line bg-raised shadow-xl md:static md:z-auto md:w-80 md:shrink-0 md:shadow-none"
     >
-      <header className="flex items-center gap-2 border-b border-slate-200 px-4 py-2">
+      <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <h2
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="flex-1 text-base font-semibold text-slate-900 outline-none"
+          className="flex-1 text-base font-semibold text-ink outline-none"
         >
           {t('activity.panelLabel')}
         </h2>

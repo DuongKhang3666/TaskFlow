@@ -21,14 +21,14 @@ export function AttachmentList({ attachments, canDelete, onDelete }: AttachmentL
         return (
           <li
             key={attachment.id}
-            className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-2"
+            className="flex items-center gap-3 rounded-md border border-line bg-raised p-2"
           >
             <a
               href={downloadUrl(attachment)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('attachment.open', { name: attachment.fileName })}
-              className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded bg-slate-100 text-slate-500 focus-visible:outline-2 focus-visible:outline-blue-600"
+              className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded bg-sunken text-muted focus-visible:outline-2 focus-visible:outline-brand"
             >
               {isImage && attachment.thumbnailUrl ? (
                 <img
@@ -48,11 +48,11 @@ export function AttachmentList({ attachments, canDelete, onDelete }: AttachmentL
                 rel="noopener noreferrer"
                 download={attachment.fileName}
                 title={t('attachment.download', { name: attachment.fileName })}
-                className="block truncate text-sm font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600"
+                className="block truncate text-sm font-medium text-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
               >
                 {attachment.fileName}
               </a>
-              <p className="truncate text-xs text-slate-500">
+              <p className="truncate text-xs text-muted">
                 {t('attachment.meta', {
                   size: format.fileSize(attachment.sizeBytes),
                   uploadedBy: t('attachment.uploadedBy', {
@@ -67,7 +67,7 @@ export function AttachmentList({ attachments, canDelete, onDelete }: AttachmentL
                 type="button"
                 onClick={() => onDelete(attachment)}
                 aria-label={t('attachment.delete', { name: attachment.fileName })}
-                className="shrink-0 rounded p-2 text-slate-500 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-600"
+                className="shrink-0 rounded p-2 text-muted hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-2 focus-visible:outline-danger"
               >
                 <TrashIcon />
               </button>

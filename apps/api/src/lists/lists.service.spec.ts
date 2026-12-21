@@ -24,6 +24,7 @@ function listRow(overrides: Record<string, unknown> = {}) {
     id: LIST,
     boardId: BOARD,
     title: 'To do',
+    color: 'BLUE',
     position: 'a1',
     createdAt: T0,
     updatedAt: T0,
@@ -89,14 +90,14 @@ describe('ListsService.create', () => {
     'lets %s append a list after the last one and emits list.created after commit',
     async (role) => {
       const { service, prisma, events, order } = setup(role);
-      prisma.list.findFirst.mockResolvedValue({ position: 'a1' });
+      prisma.list.findFirst.mockResolvedValue({ position: 'a1', color: 'PURPLE' });
       prisma.list.create.mockResolvedValue(listRow({ position: 'a2', title: 'Doing' }));
       const list = await service.create(CTX, BOARD, { title: 'Doing' });
 
       expect(prisma.list.findFirst).toHaveBeenCalledWith({
         where: { boardId: BOARD },
         orderBy: [{ position: 'desc' }, { id: 'desc' }],
-        select: { position: true },
+        select: { position: true, color: true },
       });
       const data = prisma.list.create.mock.calls[0]![0].data;
       expect(data.boardId).toBe(BOARD);

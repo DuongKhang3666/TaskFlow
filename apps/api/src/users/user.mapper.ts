@@ -20,6 +20,7 @@ export function toUserDto(user: UserWithAccounts): UserDto {
     locale: toLocale(user.locale),
     hasPassword: user.passwordHash !== null,
     googleLinked: user.oauthAccounts.some((account) => account.provider === 'GOOGLE'),
+    emailNotifications: user.emailNotifications,
     createdAt: user.createdAt.toISOString(),
   };
 }

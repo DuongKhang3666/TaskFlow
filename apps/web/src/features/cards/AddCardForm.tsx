@@ -56,7 +56,7 @@ export function AddCardForm({
         size="sm"
         data-add-card=""
         fullWidth
-        className="justify-start text-slate-700"
+        className="justify-start text-ink"
         onClick={() => setOpen(true)}
       >
         <PlusIcon />

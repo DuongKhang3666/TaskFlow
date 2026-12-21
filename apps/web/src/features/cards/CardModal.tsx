@@ -223,12 +223,12 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
               onSave={(description) => save({ description })}
             />
             {query.isError && detail === undefined ? (
-              <p role="alert" className="flex flex-wrap gap-x-2 text-sm text-red-700">
+              <p role="alert" className="flex flex-wrap gap-x-2 text-sm text-danger-ink">
                 <span>{translateApiError(t, query.error)}</span>
                 <button
                   type="button"
                   onClick={() => void query.refetch()}
-                  className="font-medium underline focus-visible:outline-2 focus-visible:outline-blue-600"
+                  className="font-medium underline focus-visible:outline-2 focus-visible:outline-brand"
                 >
                   {t('common.retry')}
                 </button>
@@ -252,7 +252,7 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
               <button
                 type="button"
                 onClick={() => setRenaming(true)}
-                className="inline-flex h-9 w-full items-center gap-2 rounded-md bg-slate-100 px-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-600"
+                className="inline-flex h-9 w-full items-center gap-2 rounded-md bg-sunken px-3 text-left text-sm font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
               >
                 <PencilIcon />
                 {t('card.modal.rename')}
@@ -305,7 +305,7 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
               <button
                 type="button"
                 onClick={() => setConfirmingDelete(true)}
-                className="mt-2 inline-flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600"
+                className="mt-2 inline-flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-danger-ink hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-danger"
               >
                 <TrashIcon />
                 {t('card.deleteConfirm')}
@@ -359,7 +359,7 @@ function CardSummary({
     <div className="flex flex-wrap gap-x-6 gap-y-4">
       {labels.length > 0 ? (
         <div className="flex min-w-0 flex-col gap-1.5">
-          <h3 className="text-xs font-semibold text-slate-600 uppercase">{t('card.labels')}</h3>
+          <h3 className="text-xs font-semibold text-muted uppercase">{t('card.labels')}</h3>
           <ul className="flex flex-wrap gap-1">
             {labels.map((label) => (
               <li key={label.id}>
@@ -371,7 +371,7 @@ function CardSummary({
       ) : null}
       {assignees.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <h3 className="text-xs font-semibold text-slate-600 uppercase">{t('card.assignees')}</h3>
+          <h3 className="text-xs font-semibold text-muted uppercase">{t('card.assignees')}</h3>
           <ul className="flex flex-wrap gap-1">
             {assignees.map((member) => (
               <li key={member.userId}>
@@ -382,25 +382,23 @@ function CardSummary({
         </div>
       ) : null}
       <div className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-semibold text-slate-600 uppercase">
-          {t('card.dueDate.title')}
-        </h3>
+        <h3 className="text-xs font-semibold text-muted uppercase">{t('card.dueDate.title')}</h3>
         <div className="flex flex-wrap items-center gap-3">
           {card.dueAt !== null ? (
             <DueBadge dueAt={card.dueAt} completedAt={card.completedAt} className="h-7 px-2.5" />
           ) : card.completedAt !== null ? (
             <CompletedBadge />
           ) : (
-            <span className="text-sm text-slate-600">{t('card.dueDate.none')}</span>
+            <span className="text-sm text-muted">{t('card.dueDate.none')}</span>
           )}
-          <span className="inline-flex items-center gap-2 text-sm text-slate-800">
+          <span className="inline-flex items-center gap-2 text-sm text-ink">
             <input
               id={completedId}
               type="checkbox"
               checked={card.completedAt !== null}
               disabled={!canWrite}
               onChange={(event) => onToggleCompleted(event.target.checked)}
-              className="size-4 accent-green-600"
+              className="size-4 accent-success"
             />
             <label htmlFor={completedId}>{t('card.completedToggle')}</label>
           </span>

@@ -5,13 +5,17 @@ import { cn } from '../../lib/cn';
 import { AlertCircleIcon, CheckCircleIcon, InfoIcon } from './icons';
 
 const TONES = {
-  error: { box: 'border-red-200 bg-red-50 text-red-800', Icon: AlertCircleIcon, role: 'alert' },
+  error: {
+    box: 'border-danger bg-danger-soft text-danger-ink',
+    Icon: AlertCircleIcon,
+    role: 'alert',
+  },
   success: {
-    box: 'border-green-200 bg-green-50 text-green-900',
+    box: 'border-success bg-success-soft text-success-ink',
     Icon: CheckCircleIcon,
     role: 'status',
   },
-  info: { box: 'border-blue-200 bg-blue-50 text-blue-900', Icon: InfoIcon, role: 'status' },
+  info: { box: 'border-brand bg-brand-soft text-brand-ink', Icon: InfoIcon, role: 'status' },
 } as const;
 
 export type AlertTone = keyof typeof TONES;

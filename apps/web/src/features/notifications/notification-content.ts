@@ -63,6 +63,17 @@ export function notificationText(
         detail: excerpt === '' ? null : excerpt,
       };
     }
+    case 'MENTIONED': {
+      const excerpt = field(notification, 'MENTIONED', 'commentExcerpt');
+      return {
+        message: t('notification.text.MENTIONED', {
+          actor,
+          card: field(notification, 'MENTIONED', 'cardTitle'),
+          board: field(notification, 'MENTIONED', 'boardTitle'),
+        }),
+        detail: excerpt === '' ? null : excerpt,
+      };
+    }
     case 'WORKSPACE_INVITED': {
       const inviter = field(notification, 'WORKSPACE_INVITED', 'inviterName');
       return {

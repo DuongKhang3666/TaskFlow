@@ -89,17 +89,15 @@ export function FilterMenu({
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-600',
+          'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand',
           count > 0
-            ? 'border-blue-600 bg-blue-50 text-blue-800 hover:bg-blue-100'
-            : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
+            ? 'border-brand bg-brand-soft text-brand-ink hover:bg-brand-soft'
+            : 'border-line-strong bg-raised text-ink hover:bg-sunken',
         )}
       >
         {label}
         {count > 0 ? (
-          <span className="rounded-full bg-blue-600 px-1.5 text-xs leading-5 text-white">
-            {count}
-          </span>
+          <span className="rounded-full bg-brand px-1.5 text-xs leading-5 text-white">{count}</span>
         ) : null}
         <ChevronDownIcon aria-hidden="true" />
       </button>
@@ -107,22 +105,22 @@ export function FilterMenu({
         <div
           ref={panelRef}
           id={panelId}
-          className="absolute left-0 z-40 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-lg"
+          className="absolute left-0 z-40 mt-1 w-64 rounded-lg border border-line bg-raised p-2 shadow-lg"
         >
           <fieldset>
             <legend className="sr-only">{label}</legend>
             {options.length === 0 ? (
-              <p className="px-1.5 py-1 text-sm text-slate-600">{empty}</p>
+              <p className="px-1.5 py-1 text-sm text-muted">{empty}</p>
             ) : (
               <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
                 {options.map((option) => (
                   <li key={option.value}>
-                    <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-slate-800 hover:bg-slate-100 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-600">
+                    <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-ink hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
                       <input
                         type="checkbox"
                         checked={selected.includes(option.value)}
                         onChange={(event) => toggle(option.value, event.target.checked)}
-                        className="size-4 shrink-0 accent-blue-600"
+                        className="size-4 shrink-0 accent-brand"
                       />
                       <span className="flex min-w-0 flex-1 items-center gap-2">
                         {option.content}

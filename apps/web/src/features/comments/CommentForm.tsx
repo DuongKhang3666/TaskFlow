@@ -25,7 +25,7 @@ export function CommentCounter({ length }: { length: number }) {
     return null;
   }
   return (
-    <span className="ml-auto text-xs text-slate-600">
+    <span className="ml-auto text-xs text-muted">
       {t('comment.counter', {
         count: format.number(length),
         max: format.number(LIMITS.commentBody),

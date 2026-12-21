@@ -50,6 +50,7 @@ function optimisticComment(vars: CreateCommentVars): CommentDto {
     cardId: vars.cardId,
     author: vars.author,
     body: vars.body,
+    mentions: [],
     createdAt: vars.createdAt,
     updatedAt: OPTIMISTIC_TIMESTAMP,
   };

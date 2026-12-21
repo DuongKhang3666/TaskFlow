@@ -101,7 +101,7 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
     );
   } else {
     content = (
-      <ul className="divide-y divide-slate-200">
+      <ul className="divide-y divide-line">
         {members.data.map((member) => {
           const isMe = member.user.id === me.id;
           const roleEditable =
@@ -113,14 +113,12 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
             >
               <Avatar name={member.user.name} src={member.user.avatarUrl} />
               <div className="min-w-0 flex-1 basis-48">
-                <p className="break-words text-sm font-medium text-slate-900">
+                <p className="break-words text-sm font-medium text-ink">
                   {member.user.name}
-                  {isMe ? (
-                    <span className="font-normal text-slate-600"> {t('member.you')}</span>
-                  ) : null}
+                  {isMe ? <span className="font-normal text-muted"> {t('member.you')}</span> : null}
                 </p>
-                <p className="break-all text-xs text-slate-600">{member.user.email}</p>
-                <p className="text-xs text-slate-600">
+                <p className="break-all text-xs text-muted">{member.user.email}</p>
+                <p className="text-xs text-muted">
                   {t('member.joinedAt', { date: format.date(member.joinedAt) })}
                 </p>
               </div>
@@ -176,12 +174,12 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
   return (
     <section
       aria-labelledby="members-heading"
-      className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4 shadow-sm sm:p-6"
     >
-      <h2 id="members-heading" className="text-lg font-semibold text-slate-900">
+      <h2 id="members-heading" className="text-lg font-semibold text-ink">
         {t('member.title')}
         {members.data ? (
-          <span className="ml-2 text-sm font-normal text-slate-600">{members.data.length}</span>
+          <span className="ml-2 text-sm font-normal text-muted">{members.data.length}</span>
         ) : null}
       </h2>
       {content}

@@ -33,7 +33,7 @@ export function Select({
         className={cn(
           CONTROL_CLASS,
           dense ? 'h-8 py-0' : 'h-10',
-          errorText ? 'border-red-600' : 'border-slate-300',
+          errorText ? 'border-danger' : 'border-line-strong',
           className,
         )}
         {...rest}

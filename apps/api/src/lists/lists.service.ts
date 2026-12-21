@@ -5,6 +5,7 @@ import {
   generateKeyAfter,
   type ListDto,
   type MoveListInput,
+  nextListColor,
   type UpdateListInput,
 } from '@taskflow/shared';
 import { computeMovePosition } from '../boards/move-position';
@@ -38,13 +39,14 @@ export class ListsService {
       const last = await tx.list.findFirst({
         where: { boardId },
         orderBy: [{ position: 'desc' }, { id: 'desc' }],
-        select: { position: true },
+        select: { position: true, color: true },
       });
       return tx.list.create({
         data: {
           ...(input.id !== undefined && { id: input.id }),
           boardId,
           title: input.title,
+          color: input.color ?? nextListColor(last?.color ?? null),
           position: generateKeyAfter(last?.position ?? null),
         },
         select: LIST_SELECT,
@@ -66,15 +68,21 @@ export class ListsService {
         throw AppError.notFound();
       }
       const changes: FieldChange[] = [];
-      if (input.title !== current.title) {
+      if (input.title !== undefined && input.title !== current.title) {
         changes.push({ field: 'title', from: current.title, to: input.title });
+      }
+      if (input.color !== undefined && input.color !== current.color) {
+        changes.push({ field: 'color', from: current.color, to: input.color });
       }
       if (changes.length === 0) {
         return { row: current, changes };
       }
       const updated = await tx.list.update({
         where: { id: listId },
-        data: { title: input.title },
+        data: {
+          ...(input.title !== undefined && { title: input.title }),
+          ...(input.color !== undefined && { color: input.color }),
+        },
         select: LIST_SELECT,
       });
       return { row: updated, changes };

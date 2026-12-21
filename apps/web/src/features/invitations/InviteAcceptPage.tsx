@@ -43,7 +43,7 @@ export function InviteAcceptPage() {
       return (
         <NotFoundState
           action={
-            <Link to="/w" className="text-sm font-medium text-blue-700 hover:underline">
+            <Link to="/w" className="text-sm font-medium text-brand-ink hover:underline">
               {t('workspace.nav.allWorkspaces')}
             </Link>
           }
@@ -90,9 +90,9 @@ export function InviteAcceptPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-10">
-      <div className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">{t('invitation.page.title')}</h1>
-        <p className="text-slate-800">
+      <div className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 shadow-sm">
+        <h1 className="text-xl font-semibold text-ink">{t('invitation.page.title')}</h1>
+        <p className="text-ink">
           {invitation.invitedBy
             ? t('invitation.page.invitedBy', {
                 name: invitation.invitedBy.name,
@@ -101,14 +101,14 @@ export function InviteAcceptPage() {
             : t('invitation.page.invitedByUnknown', { workspace: invitation.workspace.name })}
         </p>
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
-          <dt className="text-slate-600">{t('invitation.page.role')}</dt>
+          <dt className="text-muted">{t('invitation.page.role')}</dt>
           <dd>
             <RoleBadge role={invitation.role} />
           </dd>
-          <dt className="text-slate-600">{t('invitation.page.sentTo')}</dt>
-          <dd className="break-all font-medium text-slate-900">{invitation.emailMasked}</dd>
-          <dt className="text-slate-600">{t('invitation.page.expires')}</dt>
-          <dd className="text-slate-900">{format.dateTime(invitation.expiresAt)}</dd>
+          <dt className="text-muted">{t('invitation.page.sentTo')}</dt>
+          <dd className="break-all font-medium text-ink">{invitation.emailMasked}</dd>
+          <dt className="text-muted">{t('invitation.page.expires')}</dt>
+          <dd className="text-ink">{format.dateTime(invitation.expiresAt)}</dd>
         </dl>
 
         {unavailableKey ? (
@@ -122,7 +122,7 @@ export function InviteAcceptPage() {
         {unavailableKey ? (
           <Link
             to="/w"
-            className="w-fit rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="w-fit rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong"
           >
             {t('common.backHome')}
           </Link>

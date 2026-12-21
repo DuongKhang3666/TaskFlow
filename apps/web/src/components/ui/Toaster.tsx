@@ -42,12 +42,16 @@ const DURATION_MS: Record<ToastTone, number> = { success: 4000, info: 5000, erro
 
 const TONE_STYLES = {
   success: {
-    box: 'border-green-200 text-green-900',
+    box: 'border-success text-success-ink',
     Icon: CheckCircleIcon,
-    iconClass: 'text-green-700',
+    iconClass: 'text-success-ink',
   },
-  info: { box: 'border-blue-200 text-slate-900', Icon: InfoIcon, iconClass: 'text-blue-700' },
-  error: { box: 'border-red-200 text-red-900', Icon: AlertCircleIcon, iconClass: 'text-red-700' },
+  info: { box: 'border-brand text-ink', Icon: InfoIcon, iconClass: 'text-brand-ink' },
+  error: {
+    box: 'border-danger text-danger-ink',
+    Icon: AlertCircleIcon,
+    iconClass: 'text-danger-ink',
+  },
 } as const;
 
 function ToastView({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: number) => void }) {
@@ -70,7 +74,7 @@ function ToastView({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: num
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       className={cn(
-        'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-white p-3 text-sm shadow-lg',
+        'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-raised p-3 text-sm shadow-lg',
         box,
       )}
     >
@@ -81,7 +85,7 @@ function ToastView({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: num
         onClick={() => onDismiss(toast.id)}
         aria-label={t('ui.toastDismiss')}
         title={t('ui.toastDismiss')}
-        className="-m-1 inline-flex size-7 shrink-0 items-center justify-center rounded text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+        className="-m-1 inline-flex size-7 shrink-0 items-center justify-center rounded text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
       >
         <CloseIcon />
       </button>

@@ -4,12 +4,12 @@ import { Spinner } from './Spinner';
 
 const VARIANTS = {
   primary:
-    'bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-blue-600 disabled:bg-blue-300',
+    'bg-brand text-white hover:bg-brand-strong focus-visible:outline-brand disabled:opacity-60',
   secondary:
-    'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 focus-visible:outline-blue-600 disabled:text-slate-400',
+    'border border-line-strong bg-raised text-ink hover:bg-sunken focus-visible:outline-brand disabled:text-muted',
   danger:
-    'bg-red-600 text-white hover:bg-red-700 focus-visible:outline-red-600 disabled:bg-red-300',
-  ghost: 'text-slate-700 hover:bg-slate-100 focus-visible:outline-blue-600 disabled:text-slate-400',
+    'bg-danger text-white hover:bg-danger-strong focus-visible:outline-danger disabled:opacity-60',
+  ghost: 'text-ink hover:bg-sunken focus-visible:outline-brand disabled:text-muted',
 } as const;
 
 const SIZES = {

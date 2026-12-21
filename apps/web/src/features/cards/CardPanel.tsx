@@ -32,8 +32,8 @@ export function CardPanel({
         aria-controls={panelId}
         onClick={() => onToggle(!open)}
         className={cn(
-          'inline-flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600',
-          open ? 'bg-slate-200' : 'bg-slate-100 hover:bg-slate-200',
+          'inline-flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-brand',
+          open ? 'bg-sunken' : 'bg-sunken hover:bg-sunken',
         )}
       >
         {icon}
@@ -53,7 +53,7 @@ export function CardPanel({
               buttonRef.current?.focus();
             }
           }}
-          className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm"
+          className="rounded-lg border border-line bg-raised p-3 shadow-sm"
         >
           {children}
         </div>

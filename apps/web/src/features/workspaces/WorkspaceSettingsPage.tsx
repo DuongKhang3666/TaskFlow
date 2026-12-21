@@ -42,9 +42,9 @@ function Section({
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4 shadow-sm sm:p-6"
     >
-      <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+      <h2 id={titleId} className="text-lg font-semibold text-ink">
         {title}
       </h2>
       {children}
@@ -180,25 +180,25 @@ function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
 
   return (
     <Section titleId="danger-heading" title={t('workspace.danger.title')}>
-      <div className="flex flex-col gap-4 divide-y divide-slate-200">
+      <div className="flex flex-col gap-4 divide-y divide-line">
         {canLeave ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="font-medium text-slate-900">{t('workspace.danger.leaveTitle')}</h3>
-              <p className="text-sm text-slate-700">{t('workspace.danger.leaveDescription')}</p>
+              <h3 className="font-medium text-ink">{t('workspace.danger.leaveTitle')}</h3>
+              <p className="text-sm text-ink">{t('workspace.danger.leaveDescription')}</p>
             </div>
             <Button variant="danger" onClick={() => setDialog('leave')}>
               {t('workspace.danger.leave')}
             </Button>
           </div>
         ) : (
-          <p className="text-sm text-slate-700">{t('workspace.danger.ownerCannotLeave')}</p>
+          <p className="text-sm text-ink">{t('workspace.danger.ownerCannotLeave')}</p>
         )}
         {canDelete ? (
           <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="font-medium text-slate-900">{t('workspace.danger.deleteTitle')}</h3>
-              <p className="text-sm text-slate-700">{t('workspace.danger.deleteDescription')}</p>
+              <h3 className="font-medium text-ink">{t('workspace.danger.deleteTitle')}</h3>
+              <p className="text-sm text-ink">{t('workspace.danger.deleteDescription')}</p>
             </div>
             <Button variant="danger" onClick={() => setDialog('delete')}>
               {t('workspace.danger.delete')}

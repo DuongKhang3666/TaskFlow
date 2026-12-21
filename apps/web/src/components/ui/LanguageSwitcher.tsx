@@ -8,7 +8,7 @@ export function LanguageSwitcher() {
     <div
       role="group"
       aria-label={t('common.language')}
-      className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-sm"
+      className="inline-flex rounded-md border border-line-strong bg-raised p-0.5 text-sm"
     >
       {LOCALES.map((option) => (
         <button
@@ -16,7 +16,7 @@ export function LanguageSwitcher() {
           type="button"
           onClick={() => setLocale(option)}
           aria-pressed={locale === option}
-          className={`rounded px-2 py-1 ${locale === option ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
+          className={`rounded px-2 py-1 ${locale === option ? 'bg-brand text-white' : 'text-ink hover:bg-sunken'}`}
         >
           {t(`common.languages.${option}`)}
         </button>

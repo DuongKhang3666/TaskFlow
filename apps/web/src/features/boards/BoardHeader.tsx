@@ -52,8 +52,8 @@ function BoardColorDialog({
                 onClose();
               }}
               className={cn(
-                'flex w-full flex-col items-center gap-1 rounded-md p-1 text-xs text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600',
-                color === current && 'bg-slate-100 font-semibold',
+                'flex w-full flex-col items-center gap-1 rounded-md p-1 text-xs text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand',
+                color === current && 'bg-sunken font-semibold',
               )}
             >
               <span
@@ -61,7 +61,7 @@ function BoardColorDialog({
                 className={cn(
                   'h-8 w-full rounded',
                   BOARD_COLOR_CLASSES[color].swatch,
-                  color === current && 'ring-2 ring-slate-900 ring-offset-2',
+                  color === current && 'ring-2 ring-ink ring-offset-2',
                 )}
               />
               {t(`board.colors.${color}`)}
@@ -121,12 +121,12 @@ export function BoardHeader({
   }
 
   return (
-    <div className="flex items-center gap-2 border-b border-black/5 bg-white/70 px-3 py-2 sm:px-4">
+    <div className="flex items-center gap-2 border-b border-line bg-raised/70 px-3 py-2 sm:px-4">
       <Link
         to={`/w/${board.workspaceId}`}
         aria-label={t('board.backToWorkspace')}
         title={t('board.backToWorkspace')}
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600"
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
       >
         <ArrowLeftIcon />
       </Link>
@@ -144,7 +144,7 @@ export function BoardHeader({
           hint={t('board.renameHint')}
           schema={boardTitleSchema}
           maxLength={LIMITS.boardTitle}
-          className="text-lg font-semibold text-slate-900"
+          className="text-lg font-semibold text-ink"
         />
       </div>
       <ConnectionIndicator joinState={joinState} />
@@ -152,7 +152,7 @@ export function BoardHeader({
         to={`/w/${board.workspaceId}/search`}
         aria-label={t('search.openFromBoard')}
         title={t('search.openFromBoard')}
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600"
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
       >
         <SearchIcon />
       </Link>
@@ -165,8 +165,8 @@ export function BoardHeader({
         title={activityOpen ? t('activity.close') : t('activity.open')}
         onClick={onToggleActivity}
         className={cn(
-          'inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600',
-          activityOpen && 'bg-black/10',
+          'inline-flex size-9 shrink-0 items-center justify-center rounded-md text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand',
+          activityOpen && 'bg-sunken',
         )}
       >
         <ActivityIcon />

@@ -29,7 +29,7 @@ const ATTACHMENT_KEYS = { one: 'card.attachmentsOne', other: 'card.attachmentsOt
 
 function Counter({ icon, count, label }: { icon: ReactNode; count?: number; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-slate-600">
+    <span className="inline-flex items-center gap-1 text-xs text-muted">
       {icon}
       {count !== undefined ? <span aria-hidden="true">{count}</span> : null}
       <span className="sr-only">{label}</span>
@@ -76,12 +76,12 @@ export const CardFace = memo(function CardFace({
           type="button"
           data-card-open=""
           aria-label={t('card.open', { title: card.title })}
-          className="-m-0.5 rounded p-0.5 text-left text-sm break-words whitespace-pre-wrap text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+          className="-m-0.5 rounded p-0.5 text-left text-sm break-words whitespace-pre-wrap text-ink focus-visible:outline-2 focus-visible:outline-brand"
         >
           {card.title}
         </button>
       ) : (
-        <p className="text-sm break-words whitespace-pre-wrap text-slate-900">{card.title}</p>
+        <p className="text-sm break-words whitespace-pre-wrap text-ink">{card.title}</p>
       )}
       {hasFooter ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -118,12 +118,12 @@ export const CardFace = memo(function CardFace({
                     src={member.avatarUrl}
                     size="xs"
                     title={member.name}
-                    className="ring-2 ring-white"
+                    className="ring-2 ring-raised"
                   />
                 </li>
               ))}
               {assignees.length > MAX_AVATARS ? (
-                <li className="inline-flex size-6 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-800 ring-2 ring-white">
+                <li className="inline-flex size-6 items-center justify-center rounded-full bg-sunken text-[10px] font-semibold text-ink ring-2 ring-raised">
                   {t('card.moreAssignees', { count: assignees.length - MAX_AVATARS })}
                 </li>
               ) : null}
@@ -148,7 +148,7 @@ export interface CardItemProps {
 }
 
 const ACTION_BUTTON =
-  'inline-flex size-7 items-center justify-center rounded text-slate-600 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600';
+  'inline-flex size-7 items-center justify-center rounded text-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-brand';
 
 /**
  * Sortable card. The whole card is draggable with mouse/touch; the grip button is the keyboard
@@ -203,7 +203,7 @@ export const CardItem = memo(function CardItem({
         {...listeners}
         onClick={onClick}
         className={cn(
-          'group relative rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm hover:border-slate-300',
+          'group relative rounded-lg border border-line bg-raised p-2.5 shadow-sm hover:border-line-strong',
           canDrag && !editing ? 'cursor-grab touch-manipulation' : !editing && 'cursor-pointer',
           isDragging && 'opacity-40',
         )}
@@ -222,7 +222,7 @@ export const CardItem = memo(function CardItem({
           <>
             <CardFace card={card} lookups={lookups} openable />
             {canWrite ? (
-              <div className="absolute top-1 right-1 flex gap-0.5 rounded-md bg-white/95 opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+              <div className="absolute top-1 right-1 flex gap-0.5 rounded-md bg-raised/95 opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                 {/* Keyboard handle (Space/Enter): its keydown bubbles to the card listeners. */}
                 {canDrag ? (
                   <button
@@ -260,7 +260,7 @@ export const CardItem = memo(function CardItem({
                     onClick={() => setConfirming(true)}
                     aria-label={t('card.delete', { title: card.title })}
                     title={t('card.delete', { title: card.title })}
-                    className={cn(ACTION_BUTTON, 'hover:bg-red-50 hover:text-red-700')}
+                    className={cn(ACTION_BUTTON, 'hover:bg-danger-soft hover:text-danger-ink')}
                   >
                     <TrashIcon />
                   </button>
@@ -296,7 +296,7 @@ export function CardDragPreview({
   lookups: BoardLookups;
 }) {
   return (
-    <div className="w-68 cursor-grabbing rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl ring-2 ring-blue-500/40">
+    <div className="w-68 cursor-grabbing rounded-lg border border-line bg-raised p-2.5 shadow-xl ring-2 ring-brand/40">
       <CardFace card={card} lookups={lookups} />
     </div>
   );

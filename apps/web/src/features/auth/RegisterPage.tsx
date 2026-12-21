@@ -57,7 +57,7 @@ export function RegisterPage() {
           {t('auth.register.hasAccount')}{' '}
           <Link
             to={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}
-            className="font-medium text-blue-700 underline-offset-2 hover:underline"
+            className="font-medium text-brand-ink underline-offset-2 hover:underline"
           >
             {t('auth.register.loginLink')}
           </Link>

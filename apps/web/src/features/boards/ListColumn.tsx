@@ -5,7 +5,7 @@ import {
   canWithOwnership,
   LIMITS,
   type ListDto,
-  updateListSchema,
+  listTitleSchema,
 } from '@taskflow/shared';
 import { memo, useMemo, useState } from 'react';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -81,7 +81,7 @@ function ListColumnImpl({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       aria-label={list.title}
       className={cn(
-        'flex max-h-full w-72 shrink-0 flex-col rounded-xl bg-slate-100 shadow-sm',
+        'flex max-h-full w-72 shrink-0 flex-col rounded-xl bg-sunken shadow-sm',
         isDragging && 'opacity-40',
       )}
     >
@@ -96,7 +96,7 @@ function ListColumnImpl({
             aria-roledescription={t('board.dnd.listRole')}
             aria-label={t('list.dragHandle', { title: list.title })}
             title={t('list.dragHandle', { title: list.title })}
-            className="mt-0.5 inline-flex size-7 shrink-0 cursor-grab touch-manipulation items-center justify-center rounded text-slate-500 hover:bg-slate-200 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600"
+            className="mt-0.5 inline-flex size-7 shrink-0 cursor-grab touch-manipulation items-center justify-center rounded text-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
           >
             <GripIcon />
           </button>
@@ -109,11 +109,11 @@ function ListColumnImpl({
             onSave={(title) => actions.renameList(list.id, title)}
             label={t('list.titleLabel')}
             hint={t('list.renameHint')}
-            schema={updateListSchema}
+            schema={listTitleSchema}
             maxLength={LIMITS.listTitle}
-            className="text-sm font-semibold text-slate-900"
+            className="text-sm font-semibold text-ink"
           />
-          <p className="px-1 text-xs text-slate-600">
+          <p className="px-1 text-xs text-muted">
             {cards.length === totalCards
               ? t(pluralKey(totalCards, CARD_COUNT_KEYS), { count: totalCards })
               : t(pluralKey(totalCards, FILTERED_COUNT_KEYS), {
@@ -162,7 +162,7 @@ function ListColumnImpl({
         </ul>
       </SortableContext>
       {cards.length === 0 ? (
-        <p className="px-3 pb-1 text-xs text-slate-600">
+        <p className="px-3 pb-1 text-xs text-muted">
           {totalCards === 0 ? t('list.empty') : t('list.emptyFiltered')}
         </p>
       ) : null}
@@ -212,9 +212,9 @@ export function ListDragPreview({ list, cardCount }: { list: ListDto; cardCount:
   const t = useT();
   const pluralKey = usePluralKey();
   return (
-    <div className="w-72 cursor-grabbing rounded-xl bg-slate-100 p-3 shadow-xl ring-2 ring-blue-500/40">
-      <p className="text-sm font-semibold break-words text-slate-900">{list.title}</p>
-      <p className="text-xs text-slate-600">
+    <div className="w-72 cursor-grabbing rounded-xl bg-sunken p-3 shadow-xl ring-2 ring-brand/40">
+      <p className="text-sm font-semibold break-words text-ink">{list.title}</p>
+      <p className="text-xs text-muted">
         {t(pluralKey(cardCount, CARD_COUNT_KEYS), { count: cardCount })}
       </p>
     </div>

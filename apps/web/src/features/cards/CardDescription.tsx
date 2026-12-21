@@ -51,8 +51,8 @@ export function CardDescription({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <TextIcon className="text-slate-600" />
-        <h3 id={headingId} className="text-sm font-semibold text-slate-900">
+        <TextIcon className="text-muted" />
+        <h3 id={headingId} className="text-sm font-semibold text-ink">
           {t('card.description.title')}
         </h3>
         {canWrite && !editing && description ? (
@@ -76,19 +76,19 @@ export function CardDescription({
       ) : loading ? (
         <DescriptionSkeleton />
       ) : description ? (
-        <p className="rounded-md bg-slate-50 px-3 py-2 text-sm break-words whitespace-pre-wrap text-slate-900">
+        <p className="rounded-md bg-sunken px-3 py-2 text-sm break-words whitespace-pre-wrap text-ink">
           {description}
         </p>
       ) : description === undefined ? null : canWrite ? (
         <button
           type="button"
           onClick={startEditing}
-          className="min-h-14 rounded-md bg-slate-100 px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-600"
+          className="min-h-14 rounded-md bg-sunken px-3 py-2 text-left text-sm text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
         >
           {t('card.description.placeholder')}
         </button>
       ) : (
-        <p className="text-sm text-slate-600">{t('card.description.empty')}</p>
+        <p className="text-sm text-muted">{t('card.description.empty')}</p>
       )}
     </section>
   );
@@ -152,7 +152,7 @@ function DescriptionEditor({
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <span className="ml-auto text-xs text-slate-600">
+        <span className="ml-auto text-xs text-muted">
           {t('card.description.counter', {
             count: format.number(draft.length),
             max: format.number(LIMITS.cardDescription),

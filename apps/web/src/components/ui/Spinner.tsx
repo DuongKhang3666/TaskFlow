@@ -21,7 +21,7 @@ export function Spinner({
   return (
     <span
       role="status"
-      className={cn('inline-flex items-center', tone === 'brand' && 'text-blue-600', className)}
+      className={cn('inline-flex items-center', tone === 'brand' && 'text-brand-ink', className)}
     >
       <span
         aria-hidden="true"

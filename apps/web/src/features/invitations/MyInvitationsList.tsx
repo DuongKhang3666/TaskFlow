@@ -31,15 +31,15 @@ function InvitationRow({ invitation }: { invitation: MyInvitationDto }) {
     });
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    <li className="flex flex-col gap-3 rounded-lg border border-line bg-raised p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="break-words font-semibold text-slate-900">{workspaceName}</p>
-        <p className="text-sm text-slate-700">
+        <p className="break-words font-semibold text-ink">{workspaceName}</p>
+        <p className="text-sm text-ink">
           {invitation.invitedBy
             ? t('invitation.mine.invitedBy', { name: invitation.invitedBy.name })
             : t('invitation.mine.invitedByUnknown')}
         </p>
-        <p className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <RoleBadge role={invitation.role} />
           <span>{t('invitation.expiresOn', { date: format.date(invitation.expiresAt) })}</span>
         </p>

@@ -9,6 +9,7 @@ import type {
   AttachmentDto,
   BoardDto,
   CardSummaryDto,
+  ChecklistItemDto,
   CommentDto,
   LabelDto,
   ListDto,
@@ -34,6 +35,7 @@ export const SOCKET_EVENTS = {
   CARD_UPDATED: 'card:updated',
   CARD_MOVED: 'card:moved',
   CARD_DELETED: 'card:deleted',
+  CHECKLIST_CHANGED: 'checklist:changed',
   LABEL_CREATED: 'label:created',
   LABEL_UPDATED: 'label:updated',
   LABEL_DELETED: 'label:deleted',
@@ -43,6 +45,7 @@ export const SOCKET_EVENTS = {
   ATTACHMENT_CREATED: 'attachment:created',
   ATTACHMENT_DELETED: 'attachment:deleted',
   ACTIVITY_CREATED: 'activity:created',
+  PRESENCE_UPDATED: 'presence:updated',
   // server -> client, room user:{userId}
   NOTIFICATION_CREATED: 'notification:created',
   WORKSPACE_MEMBERSHIP_CHANGED: 'workspace:membership_changed',
@@ -80,6 +83,8 @@ export interface ServerToClientPayloads {
   'card:updated': { card: CardSummaryDto; description?: string | null };
   'card:moved': { card: CardSummaryDto; fromListId: string };
   'card:deleted': { cardId: string; listId: string };
+  /** Whole checklist after the change (at most `LIMITS.checklistItems` items). */
+  'checklist:changed': { cardId: string; items: ChecklistItemDto[] };
   'label:created': { label: LabelDto };
   'label:updated': { label: LabelDto };
   'label:deleted': { labelId: string };
@@ -89,6 +94,8 @@ export interface ServerToClientPayloads {
   'attachment:created': { attachment: AttachmentDto };
   'attachment:deleted': { attachmentId: string; cardId: string };
   'activity:created': { activity: ActivityDto };
+  /** Distinct users with the board open right now, the receiver included. Not a domain event. */
+  'presence:updated': { boardId: string; userIds: string[] };
   'notification:created': { notification: NotificationDto };
   'workspace:membership_changed': { workspaceId: string; role: Role };
   'workspace:access_revoked': { workspaceId: string; reason: AccessRevokedReason };

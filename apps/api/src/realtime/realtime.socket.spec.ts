@@ -81,7 +81,15 @@ function base(boardId: string | null, eventId: string): BaseDomainEvent {
 }
 
 function listDto(boardId: string): ListDto {
-  return { id: LIST, boardId, title: 'QA', position: 'a0', createdAt: AT, updatedAt: AT };
+  return {
+    id: LIST,
+    boardId,
+    title: 'QA',
+    color: 'BLUE',
+    position: 'a0',
+    createdAt: AT,
+    updatedAt: AT,
+  };
 }
 
 function cardDto(boardId: string): CardSummaryDto {
@@ -97,6 +105,8 @@ function cardDto(boardId: string): CardSummaryDto {
     labelIds: [],
     commentCount: 0,
     attachmentCount: 0,
+    checklistTotal: 0,
+    checklistDone: 0,
     hasDescription: false,
     createdById: U.an,
     createdAt: AT,

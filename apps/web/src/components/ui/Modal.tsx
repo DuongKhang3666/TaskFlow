@@ -127,7 +127,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-overlay p-0 sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (closeOnOverlay && event.target === event.currentTarget) {
           onClose();
@@ -143,20 +143,20 @@ export function Modal({
         aria-describedby={!header && description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          'flex max-h-[100dvh] w-full flex-col rounded-t-xl bg-white shadow-xl outline-none sm:max-h-[90dvh] sm:rounded-xl',
+          'flex max-h-[100dvh] w-full flex-col rounded-t-xl bg-raised shadow-xl outline-none sm:max-h-[90dvh] sm:rounded-xl',
           SIZES[size],
         )}
       >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           {header ? (
             <div className="min-w-0 flex-1">{header}</div>
           ) : (
             <div className="flex min-w-0 flex-col gap-1">
-              <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+              <h2 id={titleId} className="text-lg font-semibold text-ink">
                 {title}
               </h2>
               {description ? (
-                <p id={descriptionId} className="text-sm text-slate-600">
+                <p id={descriptionId} className="text-sm text-muted">
                   {description}
                 </p>
               ) : null}
@@ -168,14 +168,14 @@ export function Modal({
             onClick={onClose}
             aria-label={t('common.close')}
             title={t('common.close')}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
           >
             <CloseIcon />
           </button>
         </header>
         {children ? <div className="overflow-y-auto px-5 py-4">{children}</div> : null}
         {footer ? (
-          <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">
             {footer}
           </footer>
         ) : null}

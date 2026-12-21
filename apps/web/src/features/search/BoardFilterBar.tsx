@@ -120,7 +120,7 @@ export function BoardFilterBar({
     <div
       role="search"
       aria-label={t('filter.label')}
-      className="flex flex-wrap items-center gap-2 border-b border-black/5 bg-white/50 px-3 py-2 sm:px-4"
+      className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-3 py-2 sm:px-4"
     >
       <div className="w-full sm:w-56">
         <Input
@@ -179,7 +179,7 @@ export function BoardFilterBar({
         </Select>
       </div>
       {/* Always mounted: a live region only announces changes of content it already had. */}
-      <p role="status" className="text-sm font-medium text-slate-800 empty:hidden">
+      <p role="status" className="text-sm font-medium text-ink empty:hidden">
         {active
           ? t(pluralKey(totalCount, MATCH_KEYS), { count: matchCount, total: totalCount })
           : null}
@@ -189,9 +189,7 @@ export function BoardFilterBar({
           <Button variant="ghost" size="sm" onClick={onClear}>
             {t('filter.clear')}
           </Button>
-          {canReorder ? (
-            <p className="text-xs text-slate-600">{t('filter.dragDisabledHint')}</p>
-          ) : null}
+          {canReorder ? <p className="text-xs text-muted">{t('filter.dragDisabledHint')}</p> : null}
         </>
       ) : null}
     </div>

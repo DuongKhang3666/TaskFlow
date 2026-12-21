@@ -9,6 +9,7 @@ import type {
   AttachmentResourceType,
   BoardDto,
   CardSummaryDto,
+  ChecklistItemDto,
   CommentDto,
   InvitableRole,
   InvitationDto,
@@ -45,6 +46,7 @@ export const DOMAIN_EVENTS = {
   CARD_LABEL_ADDED: 'card.label_added',
   CARD_LABEL_REMOVED: 'card.label_removed',
   CARD_DUE_SOON: 'card.due_soon',
+  CHECKLIST_CHANGED: 'checklist.changed',
   LABEL_CREATED: 'label.created',
   LABEL_UPDATED: 'label.updated',
   LABEL_DELETED: 'label.deleted',
@@ -146,6 +148,8 @@ export interface DomainEventPayloads {
     workspaceName: string;
     inviterName: string | null;
     role: InvitableRole;
+    /** Holds the secret token: for the invitation e-mail only, never log or broadcast it. */
+    inviteUrl: string;
   };
 
   'board.created': BaseDomainEvent & { board: BoardDto };
@@ -193,12 +197,21 @@ export interface DomainEventPayloads {
   /** Emitted by DueSoonScheduler (actorId = null). */
   'card.due_soon': BaseDomainEvent & { card: CardRef & { dueAt: string }; board: BoardRef };
 
+  /** Whole checklist after the change, ordered by position. */
+  'checklist.changed': BaseDomainEvent & { cardId: string; items: ChecklistItemDto[] };
+
   'label.created': BaseDomainEvent & { label: LabelDto };
   'label.updated': BaseDomainEvent & { label: LabelDto };
   'label.deleted': BaseDomainEvent & { label: LabelDto };
 
   'comment.created': BaseDomainEvent & { comment: CommentDto; card: CardRef; board: BoardRef };
-  'comment.updated': BaseDomainEvent & { comment: CommentDto };
+  'comment.updated': BaseDomainEvent & {
+    comment: CommentDto;
+    card: CardRef;
+    board: BoardRef;
+    /** Mentioned now but not before the edit: only these are notified. */
+    addedMentionIds: string[];
+  };
   'comment.deleted': BaseDomainEvent & { commentId: string; cardId: string };
 
   'attachment.created': BaseDomainEvent & { attachment: AttachmentDto; card: CardRef };
