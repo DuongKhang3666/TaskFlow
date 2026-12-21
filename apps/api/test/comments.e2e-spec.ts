@@ -147,6 +147,112 @@ describe('comments (e2e)', () => {
     });
   });
 
+  describe('mentions (US-CARD-07)', () => {
+    const memberId = () => fx.members[0]!.id;
+    const otherId = () => fx.members[1]!.id;
+    const adminId = () => fx.admins[0]!.id;
+
+    const ids = (dto: CommentDto) => dto.mentions.map((user) => user.id).sort();
+
+    async function post(body: string, mentionedUserIds: string[]): Promise<CommentDto> {
+      const res = await t
+        .post(`/cards/${cardId}/comments`, { body, mentionedUserIds }, { token: member() })
+        .expect(201);
+      return commentDtoSchema.parse(res.body);
+    }
+
+    async function edit(commentId: string, payload: object): Promise<CommentDto> {
+      const res = await t.patch(`/comments/${commentId}`, payload, { token: member() }).expect(200);
+      return commentDtoSchema.parse(res.body);
+    }
+
+    const addedMentions = () =>
+      events
+        .payloads('comment.updated')
+        .map((payload) => (payload as { addedMentionIds: string[] }).addedMentionIds);
+
+    it('stores each mentioned member once and returns them on every read', async () => {
+      const created = await post('@Member 2 look', [otherId(), otherId().toUpperCase()]);
+      expect(created.mentions).toEqual([{ id: otherId(), name: 'Member 2', avatarUrl: null }]);
+      expect((await page()).items[0]!.mentions).toEqual(created.mentions);
+    });
+
+    it('answers 422 TARGET_NOT_MEMBER for an outsider and saves nothing', async () => {
+      for (const stranger of [fx.outsider.id, randomUUID()]) {
+        expectError(
+          await t.post(
+            `/cards/${cardId}/comments`,
+            { body: 'hi', mentionedUserIds: [otherId(), stranger] },
+            { token: member() },
+          ),
+          422,
+          ErrorCode.TARGET_NOT_MEMBER,
+        );
+      }
+      expect(await t.prisma.comment.count()).toBe(0);
+      expect(commentEvents()).toEqual([]);
+    });
+
+    it('answers 400 for more than 20 mentions or a malformed id', async () => {
+      for (const mentionedUserIds of [Array.from({ length: 21 }, () => randomUUID()), ['nope']]) {
+        expectError(
+          await t.post(
+            `/cards/${cardId}/comments`,
+            { body: 'hi', mentionedUserIds },
+            { token: member() },
+          ),
+          400,
+          ErrorCode.VALIDATION_ERROR,
+        );
+      }
+    });
+
+    it('reports only new people on edit, and keeps mentions when the field is missing', async () => {
+      const created = await post('hi', [otherId()]);
+      events.clear();
+
+      expect(ids(await edit(created.id, { body: 'hi again' }))).toEqual([otherId()]);
+      const both = await edit(created.id, {
+        body: 'hi both',
+        mentionedUserIds: [otherId(), adminId()],
+      });
+      expect(ids(both)).toEqual([otherId(), adminId()].sort());
+      const swapped = await edit(created.id, {
+        body: 'hi both',
+        mentionedUserIds: [adminId(), memberId()],
+      });
+      expect(ids(swapped)).toEqual([adminId(), memberId()].sort());
+      expect(ids(await edit(created.id, { body: 'nobody', mentionedUserIds: [] }))).toEqual([]);
+
+      expect(addedMentions()).toEqual([[], [adminId()], [memberId()], []]);
+      expect(await t.prisma.commentMention.count()).toBe(0);
+    });
+
+    it('is a no-op for the same body and mentions, 422 for a non-member on edit', async () => {
+      const created = await post('same', [otherId()]);
+      events.clear();
+      await edit(created.id, { body: 'same', mentionedUserIds: [otherId()] });
+      expect(commentEvents()).toEqual([]);
+
+      expectError(
+        await t.patch(
+          `/comments/${created.id}`,
+          { body: 'changed', mentionedUserIds: [fx.outsider.id] },
+          { token: member() },
+        ),
+        422,
+        ErrorCode.TARGET_NOT_MEMBER,
+      );
+      expect((await page()).items[0]).toMatchObject({ body: 'same' });
+    });
+
+    it('drops the mention rows with the comment', async () => {
+      const created = await post('bye', [otherId()]);
+      await t.delete(`/comments/${created.id}`, { token: member() }).expect(204);
+      expect(await t.prisma.commentMention.count()).toBe(0);
+    });
+  });
+
   describe('GET /cards/:cardId/comments (cursor pagination, US-CARD-05 AC2)', () => {
     it('pages 45 comments as 20 / 20 / 5 without duplicates or gaps, newest first', async () => {
       const authors = [owner, member, admin];
