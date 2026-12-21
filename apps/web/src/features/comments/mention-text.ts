@@ -14,11 +14,7 @@ const WORD_CHAR = /[\p{L}\p{N}_]/u;
 
 /** Lower case without accents ("Bình" -> "binh", "Đức" -> "duc") for the member filter. */
 export function foldText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLocaleLowerCase();
+  return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLocaleLowerCase();
 }
 
 export interface MentionQuery {
@@ -135,8 +131,7 @@ export function mentionedUserIds(
     }
     const { name } = part.user;
     const chosen = picked.filter((user) => user.name === name);
-    const matches =
-      chosen.length > 0 ? chosen : members.filter((member) => member.name === name);
+    const matches = chosen.length > 0 ? chosen : members.filter((member) => member.name === name);
     if (chosen.length > 0 || matches.length === 1) {
       matches.forEach((user) => ids.add(user.id));
     }

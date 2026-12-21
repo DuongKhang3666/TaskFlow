@@ -1,23 +1,35 @@
-import { type CommentDto, LIMITS, updateCommentSchema } from '@taskflow/shared';
+import {
+  type BoardMemberDto,
+  type CommentDto,
+  createCommentSchema,
+  LIMITS,
+} from '@taskflow/shared';
 import { type KeyboardEvent, memo, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
-import { TextArea } from '../../components/ui/Input';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { zodFormResolver } from '../../lib/form';
 import { useNow } from '../boards/now-context';
+import { CommentBody } from './CommentBody';
 import { CommentCounter } from './CommentForm';
 import { isEdited } from './comments-cache';
+import { MentionTextArea } from './MentionTextArea';
+import { type CommentDraft, useMentionForm } from './use-mention-form';
+
+const commentEditSchema = createCommentSchema.pick({ body: true });
 
 export interface CommentItemProps {
   comment: CommentDto;
+  currentUserId: string;
+  /** Who can be mentioned in an edit. */
+  members: readonly BoardMemberDto[];
   /** Created by this tab, the server has not answered yet. */
   pending: boolean;
   canEdit: boolean;
   canDelete: boolean;
   /** Stable callbacks (the list re-renders only the comments that changed). */
-  onEdit: (comment: CommentDto, body: string) => void;
+  onEdit: (comment: CommentDto, draft: CommentDraft) => void;
   onDelete: (comment: CommentDto) => void;
 }
 
@@ -29,6 +41,8 @@ export interface CommentItemProps {
  */
 export const CommentItem = memo(function CommentItem({
   comment,
+  currentUserId,
+  members,
   pending,
   canEdit,
   canDelete,
@@ -44,51 +58,50 @@ export const CommentItem = memo(function CommentItem({
   return (
     <li data-comment-id={comment.id} className="flex gap-3">
       <Avatar name={name} src={comment.author.avatarUrl} size="sm" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium text-ink">{name}</span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="flex flex-wrap items-baseline gap-x-1.5 text-[15px]">
+          <span className="font-semibold text-ink">{name}</span>
           <time
             dateTime={comment.createdAt}
             title={format.dateTime(comment.createdAt)}
-            className="text-xs text-muted"
+            className="text-sm text-muted"
           >
             {format.relativeTime(comment.createdAt, now || undefined)}
           </time>
           {isEdited(comment) ? (
-            <span className="text-xs text-muted" title={format.dateTime(comment.updatedAt)}>
+            <span className="text-sm text-muted" title={format.dateTime(comment.updatedAt)}>
               {t('comment.edited')}
             </span>
           ) : null}
           {pending ? (
-            <span role="status" className="text-xs text-muted">
+            <span role="status" className="text-sm text-muted">
               {t('comment.sending')}
             </span>
           ) : null}
         </p>
         {editing ? (
           <CommentEditor
-            initial={comment.body}
-            onSave={(body) => {
+            comment={comment}
+            members={members}
+            onSave={(draft) => {
               setEditing(false);
-              if (body !== comment.body) {
-                onEdit(comment, body);
+              if (draft.body !== comment.body) {
+                onEdit(comment, draft);
               }
             }}
             onCancel={() => setEditing(false)}
           />
         ) : (
-          <p className="rounded-md bg-sunken px-3 py-2 text-sm break-words whitespace-pre-wrap text-ink">
-            {comment.body}
-          </p>
+          <CommentBody comment={comment} currentUserId={currentUserId} />
         )}
         {!editing && (canEdit || canDelete) ? (
-          <div className="flex gap-3 text-xs">
+          <div className="flex gap-4 text-sm">
             {canEdit ? (
               <button
                 type="button"
                 onClick={() => setEditing(true)}
                 aria-label={t('comment.editAria')}
-                className="font-medium text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand"
+                className="rounded font-medium text-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
               >
                 {t('common.edit')}
               </button>
@@ -98,7 +111,7 @@ export const CommentItem = memo(function CommentItem({
                 type="button"
                 onClick={() => onDelete(comment)}
                 aria-label={t('comment.deleteAria', { name })}
-                className="font-medium text-danger-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-danger"
+                className="rounded font-medium text-muted underline-offset-2 hover:text-danger-ink hover:underline focus-visible:outline-2 focus-visible:outline-danger"
               >
                 {t('common.delete')}
               </button>
@@ -116,22 +129,24 @@ interface EditValues {
 
 /** Inline edit of one's own comment: Ctrl/Cmd+Enter saves, Escape cancels (the modal stays). */
 function CommentEditor({
-  initial,
+  comment,
+  members,
   onSave,
   onCancel,
 }: {
-  initial: string;
-  /** Trimmed by `updateCommentSchema`. */
-  onSave: (body: string) => void;
+  comment: CommentDto;
+  members: readonly BoardMemberDto[];
+  onSave: (draft: CommentDraft) => void;
   onCancel: () => void;
 }) {
   const t = useT();
-  const { register, handleSubmit, control, formState } = useForm<EditValues>({
-    resolver: zodFormResolver(updateCommentSchema),
-    defaultValues: { body: initial },
+  const { handleSubmit, control, formState } = useForm<EditValues>({
+    resolver: zodFormResolver(commentEditSchema),
+    defaultValues: { body: comment.body },
   });
   const draft = useWatch({ control, name: 'body' });
-  const submit = handleSubmit(({ body }) => onSave(body));
+  const { onPick, toDraft } = useMentionForm(members, comment.mentions);
+  const submit = handleSubmit(({ body }) => onSave(toDraft(body)));
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -146,17 +161,28 @@ function CommentEditor({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
-      <TextArea
-        label={t('comment.editLabel')}
-        hideLabel
-        rows={3}
-        maxLength={LIMITS.commentBody}
-        autoFocus
-        hint={t('comment.editHint')}
-        error={formState.errors.body}
-        onKeyDown={onKeyDown}
-        className="resize-y"
-        {...register('body')}
+      <Controller
+        control={control}
+        name="body"
+        render={({ field }) => (
+          <MentionTextArea
+            value={field.value}
+            onValueChange={field.onChange}
+            onBlur={field.onBlur}
+            name={field.name}
+            members={members}
+            onPick={onPick}
+            label={t('comment.editLabel')}
+            hideLabel
+            rows={2}
+            maxLength={LIMITS.commentBody}
+            autoFocus
+            hint={t('comment.editHint')}
+            error={formState.errors.body}
+            onKeyDown={onKeyDown}
+            className="field-sizing-content max-h-80 min-h-20 resize-none text-[15px] leading-relaxed"
+          />
+        )}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm">

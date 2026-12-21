@@ -1,10 +1,11 @@
-import { createCommentSchema, LIMITS } from '@taskflow/shared';
+import { type BoardMemberDto, createCommentSchema, LIMITS } from '@taskflow/shared';
 import type { KeyboardEvent } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Button } from '../../components/ui/Button';
-import { TextArea } from '../../components/ui/Input';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { zodFormResolver } from '../../lib/form';
+import { MentionTextArea } from './MentionTextArea';
+import { type CommentDraft, useMentionForm } from './use-mention-form';
 
 const commentFormSchema = createCommentSchema.pick({ body: true });
 
@@ -25,7 +26,7 @@ export function CommentCounter({ length }: { length: number }) {
     return null;
   }
   return (
-    <span className="ml-auto text-xs text-muted">
+    <span className="ml-auto text-sm text-muted">
       {t('comment.counter', {
         count: format.number(length),
         max: format.number(LIMITS.commentBody),
@@ -36,25 +37,30 @@ export function CommentCounter({ length }: { length: number }) {
 
 /**
  * New comment (US-CARD-05 AC1): plain text, 1-5 000 characters (`createCommentSchema`), sent with
- * the button or Ctrl/Cmd+Enter. The form clears at once (the comment shows on top optimistically);
- * if the server refuses it, the text comes back into an empty form.
+ * the button or Ctrl/Cmd+Enter. One line that grows with the text; `@` lists the members
+ * (US-CARD-07). The form clears at once (the comment shows on top optimistically); if the server
+ * refuses it, the text comes back into an empty form.
  */
 export function CommentForm({
+  members,
   onCreate,
 }: {
+  /** Who can be mentioned. */
+  members: readonly BoardMemberDto[];
   /** `onFailed` gives the text back. */
-  onCreate: (body: string, onFailed: (body: string) => void) => void;
+  onCreate: (draft: CommentDraft, onFailed: (body: string) => void) => void;
 }) {
   const t = useT();
-  const { register, handleSubmit, control, formState, reset, getValues, setValue } =
+  const { handleSubmit, control, formState, reset, getValues, setValue } =
     useForm<CommentFormValues>({
       resolver: zodFormResolver(commentFormSchema),
       defaultValues: { body: '' },
     });
   const draft = useWatch({ control, name: 'body' });
+  const { onPick, toDraft } = useMentionForm(members);
 
   const submit = handleSubmit(({ body }) => {
-    onCreate(body, (failed) => {
+    onCreate(toDraft(body), (failed) => {
       if (getValues('body').trim() === '') {
         setValue('body', failed);
       }
@@ -75,25 +81,42 @@ export function CommentForm({
   };
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
-      <TextArea
-        label={t('comment.formLabel')}
-        hideLabel
-        rows={3}
-        maxLength={LIMITS.commentBody}
-        placeholder={t('comment.placeholder')}
-        hint={t('comment.hint')}
-        error={formState.errors.body}
-        onKeyDown={onKeyDown}
-        className="resize-y"
-        {...register('body')}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={draft.trim() === ''}>
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5">
+      <div className="flex items-start gap-2.5">
+        <div className="min-w-0 flex-1">
+          <Controller
+            control={control}
+            name="body"
+            render={({ field }) => (
+              <MentionTextArea
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                name={field.name}
+                members={members}
+                onPick={onPick}
+                label={t('comment.formLabel')}
+                hideLabel
+                rows={1}
+                maxLength={LIMITS.commentBody}
+                placeholder={t('comment.placeholder')}
+                error={formState.errors.body}
+                onKeyDown={onKeyDown}
+                className="field-sizing-content max-h-60 min-h-12 resize-none px-4 py-2.5 text-[15px] leading-relaxed"
+              />
+            )}
+          />
+        </div>
+        <Button
+          type="submit"
+          disabled={draft.trim() === ''}
+          title={t('comment.hint')}
+          className="h-12 shrink-0 px-5"
+        >
           {t('comment.submit')}
         </Button>
-        <CommentCounter length={draft.length} />
       </div>
+      <CommentCounter length={draft.length} />
     </form>
   );
 }
