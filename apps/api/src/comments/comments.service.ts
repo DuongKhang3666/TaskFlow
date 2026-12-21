@@ -108,6 +108,8 @@ export class CommentsService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // Concurrent edits run one after the other, so a new mention is reported only once.
+      await tx.$queryRaw`SELECT id FROM comments WHERE id = ${commentId}::uuid FOR UPDATE`;
       const current = await tx.comment.findUnique({
         where: { id: commentId },
         select: COMMENT_SELECT,
@@ -164,13 +166,16 @@ export class CommentsService {
     });
   }
 
-  /** Distinct mentioned ids; `422 TARGET_NOT_MEMBER` when one is not a workspace member. */
+  /**
+   * Distinct mentioned ids, lower-cased like the stored ones (a uuid may be sent in either case);
+   * `422 TARGET_NOT_MEMBER` when one is not a workspace member.
+   */
   private async checkMentions(
     tx: Prisma.TransactionClient,
     workspaceId: string,
     userIds: readonly string[] | undefined,
   ): Promise<string[]> {
-    const ids = [...new Set(userIds)];
+    const ids = [...new Set(userIds?.map((id) => id.toLowerCase()))];
     if (ids.length === 0) {
       return ids;
     }
