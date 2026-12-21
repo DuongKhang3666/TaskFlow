@@ -448,7 +448,7 @@ export const vi = {
     completed: 'Đã hoàn thành',
     dueToday: 'Hôm nay',
     dueTomorrow: 'Ngày mai',
-    dueLate: 'Trễ hạn, {date}',
+    dueLate: 'Trễ, {date}',
     dueWithTime: '{date}, {time}',
     movedHere: '{name} vừa chuyển tới',
     movedHereUnknown: 'Vừa được chuyển tới',

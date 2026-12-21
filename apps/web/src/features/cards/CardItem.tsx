@@ -2,6 +2,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { type CardSummaryDto, createCardSchema, LIMITS } from '@taskflow/shared';
 import { memo, type MouseEvent, type ReactNode, useState } from 'react';
+import { Avatar } from '../../components/ui/Avatar';
 import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
 import { NO_DRAG, type DragData } from '../boards/dnd/sensors';
@@ -20,7 +21,6 @@ import { TitleEditor } from '../boards/TitleEditor';
 import type { BoardActions, BoardLookups } from '../boards/types';
 import { DueText } from './DueText';
 import { LabelTag } from './LabelTag';
-import { ToneAvatar } from './ToneAvatar';
 
 const cardTitleSchema = createCardSchema.pick({ title: true });
 const MAX_AVATARS = 3;
@@ -172,7 +172,13 @@ export const CardFace = memo(function CardFace({
             <ul aria-label={t('card.assignees')} className="ml-auto flex gap-1">
               {assignees.slice(0, MAX_AVATARS).map((member) => (
                 <li key={member.userId} className="flex">
-                  <ToneAvatar name={member.name} src={member.avatarUrl} />
+                  <Avatar
+                    name={member.name}
+                    src={member.avatarUrl}
+                    size="xs"
+                    title={member.name}
+                    inheritTone
+                  />
                 </li>
               ))}
               {assignees.length > MAX_AVATARS ? (
@@ -291,7 +297,8 @@ export const CardItem = memo(function CardItem({
           {canWrite ? (
             // Touch has no hover: there the card modal offers the same actions.
             <div className="pointer-events-none absolute top-1.5 right-1.5 flex rounded-[10px] bg-raised opacity-0 shadow-float transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:hidden">
-              {/* Keyboard handle (Space/Enter): its keydown bubbles to the card listeners. */}
+              {/* Keyboard handle (Space/Enter): its keydown bubbles to the card listeners. The
+                  mouse drags the whole card, so it only shows with keyboard focus in the card. */}
               {canDrag ? (
                 <button
                   ref={setActivatorNodeRef}
@@ -302,7 +309,7 @@ export const CardItem = memo(function CardItem({
                   aria-roledescription={t('board.dnd.cardRole')}
                   aria-label={t('card.dragHandle', { title: card.title })}
                   title={t('card.dragHandle', { title: card.title })}
-                  className={cn(ACTION_BUTTON, 'cursor-grab')}
+                  className={cn(ACTION_BUTTON, 'not-group-has-focus-visible:sr-only')}
                 >
                   <GripIcon />
                 </button>

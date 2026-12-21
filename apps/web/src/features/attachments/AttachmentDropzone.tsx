@@ -74,7 +74,7 @@ export function AttachmentDropzone({
                 {t('attachment.dropHint')}{' '}
                 <button
                   type="button"
-                  className="rounded font-semibold text-brand-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  className="rounded font-semibold text-brand-ink lowercase underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                   onClick={() => inputRef.current?.click()}
                 >
                   {t('attachment.choose')}

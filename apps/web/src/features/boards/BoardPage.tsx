@@ -503,7 +503,7 @@ export function BoardPage() {
     !valid || joinState === 'not-found' || (isApiError(query.error) && query.error.status === 404);
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
+    <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col">
       {notFound ? (
         <BoardNotFound />
       ) : query.data ? (
