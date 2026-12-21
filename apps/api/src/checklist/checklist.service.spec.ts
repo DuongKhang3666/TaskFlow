@@ -147,13 +147,13 @@ describe('ChecklistService.create', () => {
     },
   );
 
-  it('locks the card row with a parameterised FOR UPDATE', async () => {
+  it('locks the card row with a parameterised row lock', async () => {
     const { service, prisma } = setup();
     prisma.checklistItem.create.mockResolvedValue(itemRow());
     await service.create(CTX, CARD, { id: ITEM_A, title: 'x' });
 
     const [strings, ...values] = prisma.$queryRaw.mock.calls[0]! as [TemplateStringsArray, string];
-    expect(strings.join('?')).toContain('FOR UPDATE');
+    expect(strings.join('?')).toContain('FOR NO KEY UPDATE');
     expect(values).toEqual([CARD]);
     const data = prisma.checklistItem.create.mock.calls[0]![0]
       .data as Prisma.ChecklistItemUncheckedCreateInput;

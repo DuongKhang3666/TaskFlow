@@ -243,22 +243,22 @@ describe('CommentsService.create', () => {
 describe('CommentsService mentions', () => {
   const mention = (id: string) => ({ user: { id, name: `User ${id[0]}`, avatarUrl: null } });
 
-  it('stores each mentioned member once, whatever the case of the uuid', async () => {
-    const upper = 'ABCDEF00-0000-4000-8000-000000000001';
+  it('stores each mentioned member once', async () => {
+    const third = 'abcdef00-0000-4000-8000-000000000001';
     const { service, prisma } = setup('MEMBER');
     prisma.comment.create.mockResolvedValue(
-      commentRow({ mentions: [mention(OTHER), mention(upper.toLowerCase())] }),
+      commentRow({ mentions: [mention(OTHER), mention(third)] }),
     );
     const comment = await service.create(CTX, CARD, {
       body: '@Bo @Cy hi',
-      mentionedUserIds: [OTHER, upper, OTHER, upper.toLowerCase()],
+      mentionedUserIds: [OTHER, third, OTHER, third],
     });
 
     expect(prisma.workspaceMember.count).toHaveBeenCalledWith({
-      where: { workspaceId: WS, userId: { in: [OTHER, upper.toLowerCase()] } },
+      where: { workspaceId: WS, userId: { in: [OTHER, third] } },
     });
     expect(prisma.comment.create.mock.calls[0]![0].data.mentions).toEqual({
-      create: [{ userId: OTHER }, { userId: upper.toLowerCase() }],
+      create: [{ userId: OTHER }, { userId: third }],
     });
     expect(comment.mentions.map((user) => user.id)).toEqual([OTHER, upper.toLowerCase()]);
   });

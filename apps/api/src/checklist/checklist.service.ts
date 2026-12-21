@@ -157,7 +157,8 @@ export class ChecklistService {
   }
 
   /**
-   * Runs `change` with the card row locked (`FOR UPDATE`) and the checklist read after the lock.
+   * Runs `change` with the card row locked (`FOR NO KEY UPDATE`: new comments
+   * and other rows that only reference the card do not wait) and the checklist read after the lock.
    * Writes on one card are therefore serialised: the item limit and the positions hold under
    * concurrency and every emitted snapshot is a committed state. Emits after the commit.
    */
@@ -173,7 +174,7 @@ export class ChecklistService {
   ): Promise<ChecklistItemDto> {
     const result = await this.prisma.$transaction(async (tx) => {
       const [card] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM cards WHERE id = ${cardId}::uuid FOR UPDATE`;
+        SELECT id FROM cards WHERE id = ${cardId}::uuid FOR NO KEY UPDATE`;
       if (!card) {
         throw AppError.notFound();
       }

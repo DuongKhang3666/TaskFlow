@@ -228,6 +228,30 @@ describe('comments (e2e)', () => {
       expect(await t.prisma.commentMention.count()).toBe(0);
     });
 
+    it('keeps the mention of someone who left, but does not let them be added again', async () => {
+      const created = await post('hi @Member 2', [otherId()]);
+      await t.prisma.workspaceMember.deleteMany({ where: { userId: otherId() } });
+      events.clear();
+
+      const edited = await edit(created.id, {
+        body: 'hello @Member 2',
+        mentionedUserIds: [otherId()],
+      });
+      expect(ids(edited)).toEqual([otherId()]);
+      expect(addedMentions()).toEqual([[]]);
+
+      await edit(created.id, { body: 'hello', mentionedUserIds: [] });
+      expectError(
+        await t.patch(
+          `/comments/${created.id}`,
+          { body: 'again', mentionedUserIds: [otherId()] },
+          { token: member() },
+        ),
+        422,
+        ErrorCode.TARGET_NOT_MEMBER,
+      );
+    });
+
     it('is a no-op for the same body and mentions, 422 for a non-member on edit', async () => {
       const created = await post('same', [otherId()]);
       events.clear();
