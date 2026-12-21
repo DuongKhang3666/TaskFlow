@@ -165,3 +165,20 @@ export function ActivityIcon(props: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+export function ChecklistIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <path d="m8 12.5 3 3 5.5-6.5" />
+    </Icon>
+  );
+}
+
+export function FilterIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6h16M7 12h10M10 18h4" />
+    </Icon>
+  );
+}

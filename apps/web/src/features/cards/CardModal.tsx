@@ -9,7 +9,7 @@ import {
   uuidSchema,
 } from '@taskflow/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
@@ -18,6 +18,7 @@ import { Modal } from '../../components/ui/Modal';
 import { isMissingResource } from '../../components/ui/QueryStates';
 import { translateApiError } from '../../i18n/error-messages';
 import { useT } from '../../i18n/I18nProvider';
+import { cn } from '../../lib/cn';
 import { createMutationId } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import { boardApi } from '../boards/api';
@@ -25,19 +26,20 @@ import { findCard, findList } from '../boards/board-cache';
 import { isDeleted } from '../boards/deleted-entities';
 import { focusAfterCardRemoval, focusCardOpener } from '../boards/focus';
 import { isCreateFailedError, waitForCreated } from '../boards/mutation-chains';
-import { CalendarIcon, PencilIcon, TagIcon, TrashIcon, UsersIcon } from '../boards/icons';
-import { TitleEditor } from '../boards/TitleEditor';
+import { DrawnCheckIcon, useJustTurnedOn } from '../boards/motion/DrawnCheckIcon';
+import { EditableTitle } from '../boards/TitleEditor';
 import type { BoardOutletContext } from '../boards/types';
 import { AssigneePicker } from './AssigneePicker';
+import { CardChecklist } from './CardChecklist';
 import { CardDescription } from './CardDescription';
 import { CardAttachmentsSlot } from './card-modal-slots';
 import { CardDiscussionTabs } from './CardDiscussionTabs';
-import { CardPanel } from './CardPanel';
 import { CardModalSkeleton } from './CardSkeletons';
 import { DueDatePicker } from './DueDatePicker';
-import { CompletedBadge, DueBadge } from './DueBadge';
-import { LabelChip } from './LabelChip';
+import { DueText } from './DueText';
 import { LabelPicker } from './LabelPicker';
+import { LabelTag } from './LabelTag';
+import { SideSection } from './SideSection';
 import {
   useDeleteCard,
   useSetAssignee,
@@ -70,8 +72,10 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
   const queryClient = useQueryClient();
   const valid = uuidSchema.safeParse(cardId).success;
   const [panel, setPanel] = useState<Panel>(null);
-  const [renaming, setRenaming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Closing plays the dialog's exit first; the route changes once it is gone.
+  const [open, setOpen] = useState(true);
+  const checklistDragging = useRef(false);
   // Initial focus on the content, not on the first control (e.g. the "completed" checkbox).
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -101,6 +105,14 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
   const card: CardSummaryDto | undefined = summary ?? detail;
 
   const close = useCallback(() => {
+    if (!checklistDragging.current) {
+      setOpen(false);
+    }
+  }, []);
+  const onChecklistDragging = useCallback((dragging: boolean) => {
+    checklistDragging.current = dragging;
+  }, []);
+  const leave = useCallback(() => {
     void navigate({ pathname: `/b/${boardId}`, search });
     focusCardOpener(cardId);
   }, [navigate, boardId, search, cardId]);
@@ -144,8 +156,9 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
   if (missing) {
     return (
       <Modal
-        open
+        open={open}
         onClose={close}
+        onExited={leave}
         title={t('card.modal.notFoundTitle')}
         description={t('card.modal.notFoundDescription')}
         size="sm"
@@ -157,11 +170,12 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
   if (card === undefined) {
     return (
       <Modal
-        open
+        open={open}
         onClose={close}
+        onExited={leave}
         title={query.isError ? t('card.modal.loadError') : t('card.modal.loading')}
         description={query.isError ? translateApiError(t, query.error) : undefined}
-        size={query.isError ? 'sm' : 'lg'}
+        size={query.isError ? 'sm' : 'xl'}
         footer={
           query.isError ? (
             <Button onClick={() => void query.refetch()}>{t('common.retry')}</Button>
@@ -173,7 +187,7 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
     );
   }
 
-  const listTitle = findList(data, card.listId)?.title ?? '';
+  const list = findList(data, card.listId);
   const canWrite = permissions.canWriteCard;
   const canDelete = canWithOwnership(
     permissions.role,
@@ -182,40 +196,155 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
   );
   const togglePanel = (name: Exclude<Panel, null>) => (open: boolean) =>
     setPanel(open ? name : null);
+  const labels = card.labelIds.flatMap((id) => lookups.labels.get(id) ?? []);
+  const assignees = card.assigneeIds.flatMap((id) => lookups.members.get(id) ?? []);
 
   return (
     <>
       <Modal
-        open
+        open={open}
         onClose={close}
+        onExited={leave}
         title={card.title}
-        description={listTitle ? t('card.modal.inList', { list: listTitle }) : undefined}
-        size="lg"
+        header={
+          <p className="truncate">
+            <span className="sr-only">{t('card.modal.inList', { list: list?.title ?? '' })}</span>
+            <span aria-hidden="true">{list?.title}</span>
+          </p>
+        }
+        tone={list?.color}
+        size="xl"
         initialFocusRef={contentRef}
       >
+        {/* The negative margins undo the padding of the dialog body: the side column is tinted
+            up to the edges. */}
         <div
           ref={contentRef}
           tabIndex={-1}
-          className="grid gap-6 outline-none md:grid-cols-[minmax(0,1fr)_15rem]"
+          className="-mx-5 -my-4 grid outline-none md:min-h-[34rem] md:grid-cols-[minmax(0,1fr)_17.25rem] md:grid-rows-[auto_1fr]"
         >
-          <div className="flex min-w-0 flex-col gap-6">
-            {renaming ? (
-              <TitleEditor
-                initialValue={card.title}
-                label={t('card.titleLabel')}
-                schema={cardTitleSchema}
-                maxLength={LIMITS.cardTitle}
-                multiline
-                onSubmit={(title) => save({ title })}
-                onDone={() => setRenaming(false)}
-              />
-            ) : null}
-            <CardSummary
-              card={card}
-              lookups={lookups}
-              canWrite={canWrite}
-              onToggleCompleted={(completed) => save({ completed })}
+          <div className="min-w-0 px-5 pt-5 pb-5 sm:px-7 sm:pt-6 sm:pb-7">
+            <EditableTitle
+              as="h2"
+              value={card.title}
+              canEdit={canWrite}
+              onSave={(title) => save({ title })}
+              label={t('card.titleLabel')}
+              hint={t('card.modal.rename')}
+              schema={cardTitleSchema}
+              maxLength={LIMITS.cardTitle}
+              multiline
+              className="text-[24px] leading-snug font-bold tracking-tight whitespace-pre-wrap text-ink sm:text-[30px]"
             />
+          </div>
+          <aside
+            aria-label={t('card.modal.actions')}
+            className="flex flex-col gap-6 bg-tone-soft/55 px-5 py-5 md:col-start-2 md:row-span-2 md:row-start-1 md:px-6 md:py-6"
+          >
+            <CompleteButton
+              completed={card.completedAt !== null}
+              canWrite={canWrite}
+              onChange={(completed) => save({ completed })}
+            />
+            <SideSection
+              label={t('card.dueDate.title')}
+              empty={card.dueAt === null}
+              canEdit={canWrite}
+              open={panel === 'due'}
+              onToggle={togglePanel('due')}
+              value={
+                card.dueAt !== null ? (
+                  <DueText
+                    dueAt={card.dueAt}
+                    completedAt={card.completedAt}
+                    withTime
+                    className="text-[15px] font-semibold"
+                  />
+                ) : (
+                  <NotSet>{t('card.dueDate.none')}</NotSet>
+                )
+              }
+            >
+              <DueDatePicker
+                // A due date changed by someone else resets the draft.
+                key={card.dueAt ?? 'none'}
+                dueAt={card.dueAt}
+                canWrite={canWrite}
+                onSave={(dueAt) => save({ dueAt })}
+                onDone={() => setPanel(null)}
+              />
+            </SideSection>
+            <SideSection
+              label={t('card.assignees')}
+              empty={assignees.length === 0}
+              canEdit={canWrite}
+              open={panel === 'members'}
+              onToggle={togglePanel('members')}
+              value={
+                assignees.length > 0 ? (
+                  <ul className="flex flex-col gap-1.5">
+                    {assignees.map((member) => (
+                      <li
+                        key={member.userId}
+                        className="flex min-w-0 items-center gap-2.5 text-[15px] text-ink"
+                      >
+                        <Avatar name={member.name} src={member.avatarUrl} size="sm" />
+                        <span className="min-w-0 truncate">{member.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <NotSet>{t('card.noAssignees')}</NotSet>
+                )
+              }
+            >
+              <AssigneePicker
+                members={data.members}
+                assigneeIds={card.assigneeIds}
+                currentUserId={permissions.userId}
+                canWrite={canWrite}
+                onToggle={toggleAssignee}
+              />
+            </SideSection>
+            <SideSection
+              label={t('card.labels')}
+              empty={labels.length === 0}
+              canEdit={canWrite || permissions.canWriteLabel}
+              open={panel === 'labels'}
+              onToggle={togglePanel('labels')}
+              value={
+                labels.length > 0 ? (
+                  <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-ink">
+                    {labels.map((label) => (
+                      <li key={label.id} className="flex max-w-full">
+                        <LabelTag label={label} showColorName />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <NotSet>{t('card.noLabels')}</NotSet>
+                )
+              }
+            >
+              <LabelPicker
+                boardId={boardId}
+                labels={data.labels}
+                labelIds={card.labelIds}
+                permissions={permissions}
+                onToggle={toggleLabel}
+              />
+            </SideSection>
+            {canDelete ? (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="-mx-2 mt-auto self-start rounded-lg px-2 py-1 text-[15px] font-semibold text-danger-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-danger"
+              >
+                {t('card.deleteConfirm')}
+              </button>
+            ) : null}
+          </aside>
+          <div className="flex min-w-0 flex-col gap-8 px-5 pt-6 pb-8 sm:px-7 md:pt-0">
             <CardDescription
               description={detail?.description}
               loading={detail === undefined && !query.isError}
@@ -234,84 +363,29 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
                 </button>
               </p>
             ) : null}
+            {detail ? (
+              <CardChecklist
+                boardId={boardId}
+                detail={detail}
+                canWrite={canWrite}
+                onDraggingChange={onChecklistDragging}
+              />
+            ) : null}
             <CardAttachmentsSlot
               boardId={boardId}
               cardId={cardId}
               detail={detail}
+              members={data.members}
               permissions={permissions}
             />
             <CardDiscussionTabs
               boardId={boardId}
               cardId={cardId}
               detail={detail}
+              members={data.members}
               permissions={permissions}
             />
           </div>
-          <aside aria-label={t('card.modal.actions')} className="flex flex-col gap-2">
-            {canWrite ? (
-              <button
-                type="button"
-                onClick={() => setRenaming(true)}
-                className="inline-flex h-9 w-full items-center gap-2 rounded-md bg-sunken px-3 text-left text-sm font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
-              >
-                <PencilIcon />
-                {t('card.modal.rename')}
-              </button>
-            ) : null}
-            <CardPanel
-              label={t('card.assignees')}
-              icon={<UsersIcon />}
-              open={panel === 'members'}
-              onToggle={togglePanel('members')}
-            >
-              <AssigneePicker
-                members={data.members}
-                assigneeIds={card.assigneeIds}
-                currentUserId={permissions.userId}
-                canWrite={canWrite}
-                onToggle={toggleAssignee}
-              />
-            </CardPanel>
-            <CardPanel
-              label={t('card.labels')}
-              icon={<TagIcon />}
-              open={panel === 'labels'}
-              onToggle={togglePanel('labels')}
-            >
-              <LabelPicker
-                boardId={boardId}
-                labels={data.labels}
-                labelIds={card.labelIds}
-                permissions={permissions}
-                onToggle={toggleLabel}
-              />
-            </CardPanel>
-            <CardPanel
-              label={t('card.dueDate.title')}
-              icon={<CalendarIcon />}
-              open={panel === 'due'}
-              onToggle={togglePanel('due')}
-            >
-              <DueDatePicker
-                // A due date changed by someone else resets the draft.
-                key={card.dueAt ?? 'none'}
-                dueAt={card.dueAt}
-                canWrite={canWrite}
-                onSave={(dueAt) => save({ dueAt })}
-                onDone={() => setPanel(null)}
-              />
-            </CardPanel>
-            {canDelete ? (
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(true)}
-                className="mt-2 inline-flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-danger-ink hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-danger"
-              >
-                <TrashIcon />
-                {t('card.deleteConfirm')}
-              </button>
-            ) : null}
-          </aside>
         </div>
       </Modal>
       <ConfirmDialog
@@ -320,7 +394,7 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
         onConfirm={() => {
           setConfirmingDelete(false);
           focusAfterCardRemoval(cardId);
-          // Close first: the modal must not refetch the card it is deleting (404).
+          // Leave first: the modal must not refetch the card it is deleting (404).
           void navigate({ pathname: `/b/${boardId}`, search });
           deleteCard({ mutationId: createMutationId(), cardId });
         }}
@@ -332,79 +406,48 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
   );
 }
 
-/** Labels, assignees, due date and completion of the card, at the top of the main column. */
-function CardSummary({
-  card,
-  lookups,
+function NotSet({ children }: { children: ReactNode }) {
+  return <p className="text-[15px] text-muted">{children}</p>;
+}
+
+/** The main action of the card; a toggle, so a completed card is reopened in the same place. */
+function CompleteButton({
+  completed,
   canWrite,
-  onToggleCompleted,
+  onChange,
 }: {
-  card: CardSummaryDto;
-  lookups: BoardOutletContext['lookups'];
+  completed: boolean;
   canWrite: boolean;
-  onToggleCompleted: (completed: boolean) => void;
+  onChange: (completed: boolean) => void;
 }) {
   const t = useT();
-  const completedId = useId();
-  const labels = useMemo(
-    () => card.labelIds.flatMap((id) => lookups.labels.get(id) ?? []),
-    [card.labelIds, lookups.labels],
-  );
-  const assignees = useMemo(
-    () => card.assigneeIds.flatMap((id) => lookups.members.get(id) ?? []),
-    [card.assigneeIds, lookups.members],
-  );
-
+  const justCompleted = useJustTurnedOn(completed);
+  if (!canWrite && !completed) {
+    return null;
+  }
   return (
-    <div className="flex flex-wrap gap-x-6 gap-y-4">
-      {labels.length > 0 ? (
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h3 className="text-xs font-semibold text-muted uppercase">{t('card.labels')}</h3>
-          <ul className="flex flex-wrap gap-1">
-            {labels.map((label) => (
-              <li key={label.id}>
-                <LabelChip label={label} size="md" />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {assignees.length > 0 ? (
-        <div className="flex flex-col gap-1.5">
-          <h3 className="text-xs font-semibold text-muted uppercase">{t('card.assignees')}</h3>
-          <ul className="flex flex-wrap gap-1">
-            {assignees.map((member) => (
-              <li key={member.userId}>
-                <Avatar name={member.name} src={member.avatarUrl} size="sm" title={member.name} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <div className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-semibold text-muted uppercase">{t('card.dueDate.title')}</h3>
-        <div className="flex flex-wrap items-center gap-3">
-          {card.dueAt !== null ? (
-            <DueBadge dueAt={card.dueAt} completedAt={card.completedAt} className="h-7 px-2.5" />
-          ) : card.completedAt !== null ? (
-            <CompletedBadge />
-          ) : (
-            <span className="text-sm text-muted">{t('card.dueDate.none')}</span>
-          )}
-          <span className="inline-flex items-center gap-2 text-sm text-ink">
-            <input
-              id={completedId}
-              type="checkbox"
-              checked={card.completedAt !== null}
-              disabled={!canWrite}
-              onChange={(event) => onToggleCompleted(event.target.checked)}
-              className="size-4 accent-success"
-            />
-            <label htmlFor={completedId}>{t('card.completedToggle')}</label>
-          </span>
-        </div>
-      </div>
-    </div>
+    <button
+      type="button"
+      aria-pressed={completed}
+      disabled={!canWrite}
+      title={completed && canWrite ? t('card.reopen') : undefined}
+      onClick={() => onChange(!completed)}
+      className={cn(
+        'inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-[10px] px-4 text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-default',
+        completed
+          ? 'bg-success-soft text-success-ink'
+          : 'bg-brand text-white hover:bg-brand-strong',
+      )}
+    >
+      <DrawnCheckIcon
+        // A new element per state, so that completing draws the check.
+        key={String(completed)}
+        animate={justCompleted}
+        width={20}
+        height={20}
+      />
+      {completed ? t('card.completed') : t('card.markComplete')}
+    </button>
   );
 }
 

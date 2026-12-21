@@ -1,11 +1,6 @@
 import type { ChecklistItemDto, UpdateChecklistItemInput } from '@taskflow/shared';
 import { boardApi } from '../boards/api';
-import {
-  appendPosition,
-  findCard,
-  mapCard,
-  OPTIMISTIC_TIMESTAMP,
-} from '../boards/board-cache';
+import { appendPosition, findCard, mapCard, OPTIMISTIC_TIMESTAMP } from '../boards/board-cache';
 import { type BoardMutationVars, useBoardMutation } from '../boards/use-board-mutation';
 import {
   bumpChecklistCounts,

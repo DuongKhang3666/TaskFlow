@@ -20,6 +20,13 @@ export function dragData(value: { data: { current?: Record<string, unknown> } })
   return data?.type === 'list' || data?.type === 'card' ? data : null;
 }
 
+/** Spread on controls inside a draggable (menu, buttons, inputs): pressing them never drags. */
+export const NO_DRAG = { 'data-no-drag': '' } as const;
+
+function isNoDragTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-no-drag]') !== null;
+}
+
 /**
  * Mouse/pen only: touch is handled by `TouchSensor` with a 200 ms press delay (US-BOARD-04 AC6),
  * so a finger can still scroll the board horizontally without starting a drag.
@@ -30,6 +37,24 @@ class MousePenSensor extends PointerSensor {
       eventName: 'onPointerDown',
       handler: ({ nativeEvent: event }, { onActivation }) => {
         if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch') {
+          return false;
+        }
+        if (isNoDragTarget(event.target)) {
+          return false;
+        }
+        onActivation?.({ event });
+        return true;
+      },
+    },
+  ];
+}
+
+class PressTouchSensor extends TouchSensor {
+  static override activators: typeof TouchSensor.activators = [
+    {
+      eventName: 'onTouchStart',
+      handler: ({ nativeEvent: event }, { onActivation }) => {
+        if (event.touches.length > 1 || isNoDragTarget(event.target)) {
           return false;
         }
         onActivation?.({ event });
@@ -43,7 +68,7 @@ class MousePenSensor extends PointerSensor {
 export function useBoardSensors() {
   return useSensors(
     useSensor(MousePenSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(PressTouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 }

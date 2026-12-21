@@ -6,7 +6,6 @@ import { Button } from '../../components/ui/Button';
 import { TextArea } from '../../components/ui/Input';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { zodFormResolver } from '../../lib/form';
-import { TextIcon } from '../boards/icons';
 import { DescriptionSkeleton } from './CardSkeletons';
 
 const descriptionSchema = updateCardSchema.pick({ description: true });
@@ -50,15 +49,19 @@ export function CardDescription({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <TextIcon className="text-muted" />
-        <h3 id={headingId} className="text-sm font-semibold text-ink">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id={headingId} className="text-[17px] font-semibold text-ink">
           {t('card.description.title')}
         </h3>
         {canWrite && !editing && description ? (
-          <Button variant="secondary" size="sm" className="ml-auto" onClick={startEditing}>
+          <button
+            type="button"
+            aria-label={t('card.description.edit')}
+            onClick={startEditing}
+            className="rounded text-[15px] font-semibold text-brand-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
             {t('common.edit')}
-          </Button>
+          </button>
         ) : null}
       </div>
       {editing ? (
@@ -76,19 +79,19 @@ export function CardDescription({
       ) : loading ? (
         <DescriptionSkeleton />
       ) : description ? (
-        <p className="rounded-md bg-sunken px-3 py-2 text-sm break-words whitespace-pre-wrap text-ink">
+        <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink">
           {description}
         </p>
       ) : description === undefined ? null : canWrite ? (
         <button
           type="button"
           onClick={startEditing}
-          className="min-h-14 rounded-md bg-sunken px-3 py-2 text-left text-sm text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
+          className="min-h-12 rounded-[10px] bg-sunken px-4 py-3 text-left text-[15px] text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
         >
           {t('card.description.placeholder')}
         </button>
       ) : (
-        <p className="text-sm text-muted">{t('card.description.empty')}</p>
+        <p className="text-[15px] text-muted">{t('card.description.empty')}</p>
       )}
     </section>
   );
@@ -142,7 +145,7 @@ function DescriptionEditor({
         hint={t('card.description.hint')}
         error={formState.errors.description}
         onKeyDown={onKeyDown}
-        className="resize-y"
+        className="resize-y text-[15px] leading-relaxed"
         {...register('description')}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -152,7 +155,7 @@ function DescriptionEditor({
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <span className="ml-auto text-xs text-muted">
+        <span className="ml-auto text-sm text-muted">
           {t('card.description.counter', {
             count: format.number(draft.length),
             max: format.number(LIMITS.cardDescription),

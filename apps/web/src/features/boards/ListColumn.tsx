@@ -4,22 +4,24 @@ import {
   type CardSummaryDto,
   canWithOwnership,
   LIMITS,
+  LIST_COLORS,
   type ListDto,
   listTitleSchema,
 } from '@taskflow/shared';
 import { memo, useMemo, useState } from 'react';
+import { ColorPicker } from '../../components/ui/ColorPicker';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { Dropdown } from '../../components/ui/Dropdown';
+import { Dropdown, type DropdownItem } from '../../components/ui/Dropdown';
 import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
 import { AddCardForm } from '../cards/AddCardForm';
 import { CardItem } from '../cards/CardItem';
 import { sameItems } from './board-view';
-import type { DragData } from './dnd/sensors';
+import { type DragData, NO_DRAG } from './dnd/sensors';
 import { focusAfterListRemoval } from './focus';
-import { usePluralKey } from './plural';
 import { DotsIcon, GripIcon } from './icons';
-import { EditableTitle } from './TitleEditor';
+import { usePluralKey } from './plural';
+import { TitleEditor } from './TitleEditor';
 import type { BoardActions, BoardLookups, BoardPermissions } from './types';
 
 export interface ListColumnProps {
@@ -30,6 +32,10 @@ export interface ListColumnProps {
   totalCards: number;
   /** Cards can be dragged (card:write and no board filter active, US-SEARCH-01 AC3). */
   canDragCards: boolean;
+  /** A dragged card would land in this list. */
+  isDropTarget: boolean;
+  /** Bumped by the header button and the `n` key: opens the "add a card" form of this list. */
+  addCardSignal: number;
   lookups: BoardLookups;
   permissions: BoardPermissions;
   actions: BoardActions;
@@ -45,11 +51,17 @@ const DELETE_MESSAGE_KEYS = {
   other: 'list.deleteMessageOther',
 } as const;
 
+/** 19px bold: the size at which white on every list color meets AA (spec 6.5). */
+const LIST_BAR =
+  'flex min-h-[42px] items-center gap-1 rounded-[10px] bg-tone py-1 pr-1.5 pl-3.5 text-[19px] leading-7 font-bold text-white';
+
 function ListColumnImpl({
   list,
   cards,
   totalCards,
   canDragCards,
+  isDropTarget,
+  addCardSignal,
   lookups,
   permissions,
   actions,
@@ -57,6 +69,7 @@ function ListColumnImpl({
   const t = useT();
   const pluralKey = usePluralKey();
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const data: DragData = { type: 'list', listId: list.id, title: list.title };
   const {
     setNodeRef,
@@ -70,78 +83,124 @@ function ListColumnImpl({
     id: list.id,
     data,
     // Stays a drop target for cards even when the list itself cannot be dragged.
-    disabled: { draggable: !permissions.canWriteList, droppable: false },
+    disabled: { draggable: !permissions.canWriteList || renaming, droppable: false },
   });
   const cardIds = useMemo(() => cards.map((card) => card.id), [cards]);
+
+  const menuItems: DropdownItem[] = [];
+  if (permissions.canWriteList) {
+    menuItems.push({ key: 'rename', label: t('list.rename'), onSelect: () => setRenaming(true) });
+  }
+  if (permissions.canDeleteList) {
+    menuItems.push({
+      key: 'delete',
+      label: t('list.delete'),
+      tone: 'danger',
+      onSelect: () => setConfirming(true),
+    });
+  }
 
   return (
     <section
       ref={setNodeRef}
       data-list-id={list.id}
+      data-tone={list.color}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       aria-label={list.title}
       className={cn(
-        'flex max-h-full w-72 shrink-0 flex-col rounded-xl bg-sunken shadow-sm',
+        'relative flex max-h-full min-w-0 flex-[1_0_min(15rem,78vw)] flex-col max-w-80',
         isDragging && 'opacity-40',
       )}
     >
-      <header className="flex items-start gap-1 px-2 pt-2 pb-1">
-        {permissions.canWriteList ? (
+      {isDropTarget ? (
+        <span
+          aria-hidden="true"
+          className="absolute -inset-x-2 -top-2 -bottom-1 rounded-2xl bg-tone/10 motion-safe:animate-[tf-fade-in_150ms_ease-out]"
+        />
+      ) : null}
+      {/* The whole bar is the pointer / touch handle; the grip is the keyboard one. */}
+      <header
+        {...listeners}
+        className={cn(
+          'group/bar relative z-10 shrink-0',
+          LIST_BAR,
+          permissions.canWriteList && !renaming && 'cursor-grab touch-manipulation',
+        )}
+      >
+        {permissions.canWriteList && !renaming ? (
           <button
             ref={setActivatorNodeRef}
             type="button"
             data-list-handle=""
             {...attributes}
-            {...listeners}
             aria-roledescription={t('board.dnd.listRole')}
             aria-label={t('list.dragHandle', { title: list.title })}
             title={t('list.dragHandle', { title: list.title })}
-            className="mt-0.5 inline-flex size-7 shrink-0 cursor-grab touch-manipulation items-center justify-center rounded text-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+            className="sr-only shrink-0 cursor-grab items-center justify-center rounded-lg focus-visible:not-sr-only focus-visible:-ml-2 focus-visible:inline-flex focus-visible:size-8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           >
             <GripIcon />
           </button>
         ) : null}
-        <div className="min-w-0 flex-1 pt-1">
-          <EditableTitle
-            as="h2"
-            value={list.title}
-            canEdit={permissions.canWriteList}
-            onSave={(title) => actions.renameList(list.id, title)}
-            label={t('list.titleLabel')}
-            hint={t('list.renameHint')}
-            schema={listTitleSchema}
-            maxLength={LIMITS.listTitle}
-            className="text-sm font-semibold text-ink"
-          />
-          <p className="px-1 text-xs text-muted">
+        {renaming ? (
+          <div className="min-w-0 flex-1 font-normal" {...NO_DRAG}>
+            <TitleEditor
+              initialValue={list.title}
+              label={t('list.titleLabel')}
+              schema={listTitleSchema}
+              maxLength={LIMITS.listTitle}
+              onSubmit={(title) => actions.updateList(list.id, { title })}
+              onDone={() => setRenaming(false)}
+            />
+          </div>
+        ) : (
+          <h2 title={list.title} className="line-clamp-2 min-w-0 flex-1 break-words">
+            {list.title}
+          </h2>
+        )}
+        <span
+          className={cn('shrink-0 px-1 tabular-nums', menuItems.length === 0 && 'pr-2')}
+          title={t(pluralKey(totalCards, CARD_COUNT_KEYS), { count: totalCards })}
+        >
+          <span aria-hidden="true">
+            {cards.length === totalCards ? totalCards : `${cards.length}/${totalCards}`}
+          </span>
+          <span className="sr-only">
             {cards.length === totalCards
               ? t(pluralKey(totalCards, CARD_COUNT_KEYS), { count: totalCards })
               : t(pluralKey(totalCards, FILTERED_COUNT_KEYS), {
                   count: cards.length,
                   total: totalCards,
                 })}
-          </p>
-        </div>
-        {permissions.canDeleteList ? (
-          <Dropdown
-            label={t('list.menu', { title: list.title })}
-            showChevron={false}
-            trigger={<DotsIcon />}
-            items={[
-              {
-                key: 'delete',
-                label: t('list.delete'),
-                tone: 'danger',
-                onSelect: () => setConfirming(true),
-              },
-            ]}
-          />
+          </span>
+        </span>
+        {menuItems.length > 0 ? (
+          <div {...NO_DRAG} className="cursor-default text-base leading-normal font-normal">
+            <Dropdown
+              label={t('list.menu', { title: list.title })}
+              showChevron={false}
+              trigger={<DotsIcon width={18} height={18} />}
+              items={menuItems}
+              footer={
+                permissions.canWriteList ? (
+                  <ColorPicker
+                    label={t('list.color')}
+                    colors={LIST_COLORS}
+                    value={list.color}
+                    onChange={(color) => actions.updateList(list.id, { color })}
+                    labelFor={(color) => t(`board.colors.${color}`)}
+                  />
+                ) : undefined
+              }
+              className="[&>button]:text-white [&>button]:hover:bg-black/15 [&>button]:focus-visible:-outline-offset-2 [&>button]:focus-visible:outline-white"
+            />
+          </div>
         ) : null}
       </header>
       <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
+        {/* The side padding leaves room for the outline of a card: the list clips its content. */}
         <ul
           aria-label={t('list.cardsLabel', { title: list.title })}
-          className="flex min-h-3 flex-col gap-2 overflow-y-auto px-2 py-1"
+          className="relative -mx-1.5 mt-1.5 flex min-h-2 flex-col gap-2.5 overflow-y-auto px-1.5 py-1 [scrollbar-width:thin]"
         >
           {cards.map((card) => (
             <CardItem
@@ -161,14 +220,18 @@ function ListColumnImpl({
           ))}
         </ul>
       </SortableContext>
-      {cards.length === 0 ? (
-        <p className="px-3 pb-1 text-xs text-muted">
-          {totalCards === 0 ? t('list.empty') : t('list.emptyFiltered')}
-        </p>
+      {cards.length === 0 && totalCards > 0 ? (
+        <p className="relative px-3.5 py-1 text-sm text-muted">{t('list.emptyFiltered')}</p>
+      ) : cards.length === 0 && !permissions.canWriteCard ? (
+        <p className="relative px-3.5 py-1 text-sm text-muted">{t('list.empty')}</p>
       ) : null}
       {permissions.canWriteCard ? (
-        <div className="px-2 pt-1 pb-2">
-          <AddCardForm listId={list.id} createCard={actions.createCard} />
+        <div className="relative shrink-0 pt-1 pb-1">
+          <AddCardForm
+            listId={list.id}
+            openSignal={addCardSignal}
+            createCard={actions.createCard}
+          />
         </div>
       ) : null}
       <ConfirmDialog
@@ -202,21 +265,38 @@ export const ListColumn = memo(
     sameItems(previous.cards, next.cards) &&
     previous.totalCards === next.totalCards &&
     previous.canDragCards === next.canDragCards &&
+    previous.isDropTarget === next.isDropTarget &&
+    previous.addCardSignal === next.addCardSignal &&
     previous.lookups === next.lookups &&
     previous.permissions === next.permissions &&
     previous.actions === next.actions,
 );
 
 /** Floating copy shown while a list is dragged (`DragOverlay`). */
-export function ListDragPreview({ list, cardCount }: { list: ListDto; cardCount: number }) {
-  const t = useT();
-  const pluralKey = usePluralKey();
+export function ListDragPreview({
+  list,
+  cards,
+}: {
+  list: ListDto;
+  /** The first ones only hint at the content. */
+  cards: readonly CardSummaryDto[];
+}) {
   return (
-    <div className="w-72 cursor-grabbing rounded-xl bg-sunken p-3 shadow-xl ring-2 ring-brand/40">
-      <p className="text-sm font-semibold break-words text-ink">{list.title}</p>
-      <p className="text-xs text-muted">
-        {t(pluralKey(cardCount, CARD_COUNT_KEYS), { count: cardCount })}
-      </p>
+    <div data-tone={list.color} className="cursor-grabbing motion-safe:rotate-2">
+      <div className={cn(LIST_BAR, 'pr-3.5 shadow-float')}>
+        <p className="line-clamp-2 min-w-0 flex-1 break-words">{list.title}</p>
+        <span className="shrink-0 tabular-nums">{cards.length}</span>
+      </div>
+      <div className="mt-2.5 flex flex-col gap-2.5">
+        {cards.slice(0, 3).map((card) => (
+          <p
+            key={card.id}
+            className="truncate rounded-[10px] bg-tone-soft px-3.5 py-3 text-[15px] font-semibold text-ink"
+          >
+            {card.title}
+          </p>
+        ))}
+      </div>
     </div>
   );
 }

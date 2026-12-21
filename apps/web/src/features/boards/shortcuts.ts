@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent } from 'react';
 
 /**
  * Board keyboard shortcuts (WP 3.6). Kept to a minimum and never in the way:
- * - `/` focuses the filter keyword input.
+ * - `/` opens the filter bar and focuses its keyword input; `n` adds a card; `?` lists the keys.
  * (Escape closes the card modal and the activity panel; dnd keys come from dnd-kit.)
  *
  * Ignored while typing in a field, with a modifier held, while a dialog is open, or while a card /
@@ -10,6 +10,8 @@ import { useEffect, useEffectEvent } from 'react';
  */
 export interface BoardShortcuts {
   focusFilter: () => void;
+  addCard: () => void;
+  showHelp: () => void;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -38,9 +40,17 @@ export function useBoardShortcuts(shortcuts: BoardShortcuts): void {
     ) {
       return;
     }
-    if (event.key === '/') {
+    const action =
+      event.key === '/'
+        ? shortcuts.focusFilter
+        : event.key === '?'
+          ? shortcuts.showHelp
+          : event.key.toLowerCase() === 'n' && !event.repeat
+            ? shortcuts.addCard
+            : null;
+    if (action) {
       event.preventDefault();
-      shortcuts.focusFilter();
+      action();
     }
   });
 

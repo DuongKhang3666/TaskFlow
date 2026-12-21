@@ -370,8 +370,9 @@ export function applyCardDetailEvent(
       // The attachment list and its order belong to the attachments feature: refetch the detail.
       return { detail, refetch: true };
     case 'checklist:changed': {
-      const { items } = event.envelope.data;
-      return acceptsChecklistEvent(detail.checklist, items, ctx.isInFlight)
+      const { data, occurredAt } = event.envelope;
+      const { items } = data;
+      return acceptsChecklistEvent(detail.checklist, items, occurredAt, ctx.isInFlight)
         ? { detail: withChecklist(detail, items), refetch: false }
         : { detail, refetch: true };
     }

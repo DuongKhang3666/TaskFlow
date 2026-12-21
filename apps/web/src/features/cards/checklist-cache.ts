@@ -132,24 +132,21 @@ export function moveChecklistItem(
 
 // --- realtime (`checklist:changed`, ADR-27) -------------------------------------------------------
 
-function newestUpdate(items: readonly ChecklistItemDto[]): string {
-  return items.reduce((newest, item) => (item.updatedAt > newest ? item.updatedAt : newest), '');
-}
-
 /**
  * Can the whole-checklist payload of an event replace the cached items? Not while this tab has a
  * change of one of the items in flight (it would undo it on screen), and not when the cache holds
- * a newer item than anything in the event: our own answer can overtake an older event. In both
- * cases the caller refetches the card once its mutations settled.
+ * an item written after the event: our own answer can overtake an older event. In both cases the
+ * caller refetches the card once its mutations settled. The card's `updatedAt` plays no part: a
+ * checklist change does not move it (US-CARD-06 AC3).
  */
 export function acceptsChecklistEvent(
   cached: readonly ChecklistItemDto[],
   items: readonly ChecklistItemDto[],
+  occurredAt: string,
   isInFlight: (id: string) => boolean,
 ): boolean {
   return (
-    !cached.some((item) => isInFlight(item.id)) &&
-    !items.some((item) => isInFlight(item.id)) &&
-    newestUpdate(items) >= newestUpdate(cached)
+    !cached.some((item) => isInFlight(item.id) || item.updatedAt > occurredAt) &&
+    !items.some((item) => isInFlight(item.id))
   );
 }

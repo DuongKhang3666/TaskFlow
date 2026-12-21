@@ -9,12 +9,22 @@ import {
 } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import type { BoardDetailDto, CardSummaryDto } from '@taskflow/shared';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useT } from '../../../i18n/I18nProvider';
+import { prefersReducedMotion } from '../../../lib/motion';
 import { CardDragPreview } from '../../cards/CardItem';
 import { moveCard as moveCardInCache, moveList as moveListInCache } from '../board-cache';
 import { applyCardOrder, applyListOrder, type BoardView, idsByList } from '../board-view';
 import { ListColumn, ListDragPreview } from '../ListColumn';
+import { BoardMotion } from '../motion/BoardMotion';
 import type { BoardActions, BoardLookups, BoardPermissions } from '../types';
 import { boardAnnouncements, boardScreenReaderInstructions } from './announcements';
 import { computeAfterId, findContainer, moveToContainer, reorderWithin } from './compute-after-id';
@@ -57,6 +67,10 @@ export interface DndBoardProps {
    * neighbours would make `afterCardId` wrong, US-SEARCH-01 AC3); lists still can.
    */
   visibleCards: Readonly<Record<string, CardSummaryDto[]>> | null;
+  /** The scroll area around the lists (the board motion measures inside it). */
+  rootRef: RefObject<HTMLElement | null>;
+  /** Opens the "add a card" form of a list (header button, `n` key). */
+  addCardRequest: { listId: string; count: number } | null;
   /** Rendered after the last list (the "add a list" form). */
   trailing?: ReactNode;
 }
@@ -77,6 +91,8 @@ export function DndBoard({
   moveCard,
   moveList,
   visibleCards,
+  rootRef,
+  addCardRequest,
   trailing,
 }: DndBoardProps) {
   const t = useT();
@@ -243,6 +259,12 @@ export function DndBoard({
       ? (view.lists.find((list) => list.id === drag.active?.id) ?? null)
       : null;
 
+  /** The list a dragged card is over right now. */
+  const targetListId =
+    drag.active?.type === 'card' && drag.cardOrder
+      ? findContainer(drag.cardOrder, drag.active.id)
+      : null;
+
   return (
     <DndContext
       sensors={sensors}
@@ -253,32 +275,37 @@ export function DndBoard({
       onDragCancel={() => setDrag(IDLE)}
       accessibility={accessibility}
     >
-      <SortableContext items={listIds} strategy={horizontalListSortingStrategy}>
-        {lists.map((list) => (
-          <ListColumn
-            key={list.id}
-            list={list}
-            cards={cardsByList[list.id] ?? []}
-            totalCards={
-              visibleCards
-                ? (view.cardsByList[list.id]?.length ?? 0)
-                : (cardsByList[list.id]?.length ?? 0)
-            }
-            canDragCards={canDragCards}
-            lookups={lookups}
-            permissions={permissions}
-            actions={actions}
-          />
-        ))}
-      </SortableContext>
+      <BoardMotion data={data} paused={previewOn} rootRef={rootRef}>
+        <SortableContext items={listIds} strategy={horizontalListSortingStrategy}>
+          {lists.map((list) => (
+            <ListColumn
+              key={list.id}
+              list={list}
+              cards={cardsByList[list.id] ?? []}
+              totalCards={
+                visibleCards
+                  ? (view.cardsByList[list.id]?.length ?? 0)
+                  : (cardsByList[list.id]?.length ?? 0)
+              }
+              canDragCards={canDragCards}
+              isDropTarget={list.id === targetListId}
+              addCardSignal={addCardRequest?.listId === list.id ? addCardRequest.count : 0}
+              lookups={lookups}
+              permissions={permissions}
+              actions={actions}
+            />
+          ))}
+        </SortableContext>
+      </BoardMotion>
       {trailing}
-      <DragOverlay>
-        {activeCard ? <CardDragPreview card={activeCard} lookups={lookups} /> : null}
+      <DragOverlay dropAnimation={prefersReducedMotion() ? null : undefined}>
+        {activeCard ? (
+          <div data-tone={view.lists.find((list) => list.id === targetListId)?.color}>
+            <CardDragPreview card={activeCard} lookups={lookups} />
+          </div>
+        ) : null}
         {activeList ? (
-          <ListDragPreview
-            list={activeList}
-            cardCount={view.cardsByList[activeList.id]?.length ?? 0}
-          />
+          <ListDragPreview list={activeList} cards={view.cardsByList[activeList.id] ?? []} />
         ) : null}
       </DragOverlay>
     </DndContext>

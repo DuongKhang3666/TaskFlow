@@ -54,7 +54,7 @@ export function AssigneePicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           autoComplete="off"
-          className="h-9"
+          className="h-10"
         />
       ) : null}
       {visible.length === 0 ? (
@@ -69,7 +69,7 @@ export function AssigneePicker({
                 : member.name;
             return (
               <li key={member.userId}>
-                <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-ink hover:bg-sunken has-[:disabled]:cursor-not-allowed has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[15px] text-ink hover:bg-sunken has-[:disabled]:cursor-not-allowed has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
                   <input
                     type="checkbox"
                     checked={assigned}

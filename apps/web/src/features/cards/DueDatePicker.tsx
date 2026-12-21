@@ -87,7 +87,7 @@ export function DueDatePicker({
         error={formState.errors.dueAt}
         disabled={!canWrite}
         required
-        className="h-9"
+        className="h-10"
         {...register('dueAt')}
       />
       {canWrite ? (
