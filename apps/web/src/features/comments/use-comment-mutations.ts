@@ -8,7 +8,7 @@ import {
   type CommentThread,
   commitCreatedComment,
   findComment,
-  patchCommentBody,
+  patchComment,
   prependComment,
   reinsertComment,
   removeComment,
@@ -37,6 +37,8 @@ export interface CreateCommentVars extends CommentTarget {
   /** Client-generated uuid (ADR-08): the comment can be edited / deleted before the answer. */
   id: string;
   body: string;
+  /** People named in the body (US-CARD-07); their ids are sent. */
+  mentions: UserSummary[];
   author: UserSummary;
   /** Client time, shown until the server answers. */
   createdAt: string;
@@ -44,19 +46,21 @@ export interface CreateCommentVars extends CommentTarget {
   onFailed?: (body: string) => void;
 }
 
+const idsOf = (users: readonly UserSummary[]) => users.map((user) => user.id);
+
 function optimisticComment(vars: CreateCommentVars): CommentDto {
   return {
     id: vars.id,
     cardId: vars.cardId,
     author: vars.author,
     body: vars.body,
-    mentions: [],
+    mentions: vars.mentions,
     createdAt: vars.createdAt,
     updatedAt: OPTIMISTIC_TIMESTAMP,
   };
 }
 
-/** POST /cards/:cardId/comments `{ id, body }`: on top of the thread at once (AC1). */
+/** POST /cards/:cardId/comments `{ id, body, mentionedUserIds }`: on top of the thread at once (AC1). */
 export function useCreateComment(boardId: string) {
   return useBoardMutation<CreateCommentVars, CommentDto, CommentThread>({
     boardId,
@@ -64,8 +68,8 @@ export function useCreateComment(boardId: string) {
     entityId: ({ id }) => id,
     // A card created a moment ago by this tab must exist on the server first.
     dependsOn: ({ cardId }) => [cardId],
-    request: ({ cardId, id, body, mutationId }) =>
-      commentApi.create(cardId, { id, body }, mutationId),
+    request: ({ cardId, id, body, mentions, mutationId }) =>
+      commentApi.create(cardId, { id, body, mentionedUserIds: idsOf(mentions) }, mutationId),
     optimistic: (board, { cardId }) => mapCard(board, cardId, (card) => bumpCount(card, 1)),
     rollback: (board, snapshot, { cardId }) =>
       findCard(snapshot, cardId) ? mapCard(board, cardId, (card) => bumpCount(card, -1)) : board,
@@ -89,25 +93,27 @@ export interface UpdateCommentVars extends CommentTarget {
   commentId: string;
   /** Already parsed by `updateCommentSchema` (trimmed). */
   body: string;
+  mentions: UserSummary[];
 }
 
-/** PATCH /comments/:commentId `{ body }` (author only, AC3). The board itself does not change. */
+/** PATCH /comments/:commentId `{ body, mentionedUserIds }` (author only, AC3). The board itself does not change. */
 export function useUpdateComment(boardId: string) {
   return useBoardMutation<UpdateCommentVars, CommentDto, CommentThread>({
     boardId,
     kind: 'update',
     entityId: ({ commentId }) => commentId,
-    request: ({ commentId, body, mutationId }) =>
-      commentApi.update(commentId, { body }, mutationId),
+    request: ({ commentId, body, mentions, mutationId }) =>
+      commentApi.update(commentId, { body, mentionedUserIds: idsOf(mentions) }, mutationId),
     optimistic: () => null,
     rollback: (board) => board,
     side: {
       cardId: ({ cardId }) => cardId,
       queryKey: ({ cardId }) => queryKeys.cardComments(cardId),
-      optimistic: (thread, { commentId, body }) => patchCommentBody(thread, commentId, body),
+      optimistic: (thread, { commentId, body, mentions }) =>
+        patchComment(thread, commentId, { body, mentions }),
       rollback: (thread, snapshot, { commentId }) => {
         const previous = findComment(snapshot, commentId);
-        return previous ? patchCommentBody(thread, commentId, previous.body) : thread;
+        return previous ? patchComment(thread, commentId, previous) : thread;
       },
       commit: (thread, comment) => replaceComment(thread, comment),
     },

@@ -30,6 +30,7 @@ export function listenBoardRoom(
     'comment:deleted': (envelope) => dispatch({ name: 'comment:deleted', envelope }),
     'attachment:created': (envelope) => dispatch({ name: 'attachment:created', envelope }),
     'attachment:deleted': (envelope) => dispatch({ name: 'attachment:deleted', envelope }),
+    'checklist:changed': (envelope) => dispatch({ name: 'checklist:changed', envelope }),
     'activity:created': (envelope) => dispatch({ name: 'activity:created', envelope }),
   };
   socket.on('board:updated', l['board:updated']);
@@ -50,6 +51,7 @@ export function listenBoardRoom(
   socket.on('comment:deleted', l['comment:deleted']);
   socket.on('attachment:created', l['attachment:created']);
   socket.on('attachment:deleted', l['attachment:deleted']);
+  socket.on('checklist:changed', l['checklist:changed']);
   socket.on('activity:created', l['activity:created']);
   return () => {
     socket.off('board:updated', l['board:updated']);
@@ -70,6 +72,7 @@ export function listenBoardRoom(
     socket.off('comment:deleted', l['comment:deleted']);
     socket.off('attachment:created', l['attachment:created']);
     socket.off('attachment:deleted', l['attachment:deleted']);
+    socket.off('checklist:changed', l['checklist:changed']);
     socket.off('activity:created', l['activity:created']);
   };
 }

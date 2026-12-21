@@ -11,6 +11,9 @@ import type { AppSocket } from '../../lib/socket';
  * - Ack handling: `NOT_FOUND` -> `not-found` (board gone / no access); `RATE_LIMITED`,
  *   `INTERNAL_ERROR` and an ack timeout are transient -> retry with exponential backoff, the
  *   board stays open; `VALIDATION_ERROR` is a client bug -> reported through `warn`, no retry.
+ * - Holds who is viewing each joined board (`presence:updated`, US-RT-05). It lives here because it
+ *   has exactly the lifetime of the membership: the event may arrive before the join ack, it is
+ *   worthless after a disconnect, and it goes away with the room.
  */
 
 /**
@@ -49,6 +52,8 @@ interface RoomEntry {
   retryTimer: Timer | null;
   leaveTimer: Timer | null;
   subscribers: Set<BoardRoomCallbacks>;
+  /** User ids of the last `presence:updated` of this connection. */
+  viewers: readonly string[];
 }
 
 interface RoomManager {
@@ -60,6 +65,7 @@ interface RoomManager {
 const managers = new WeakMap<AppSocket, RoomManager>();
 
 const noop = () => undefined;
+const NOBODY: readonly string[] = [];
 
 function notify(manager: RoomManager): void {
   manager.listeners.forEach((listener) => listener());
@@ -138,6 +144,7 @@ function join(manager: RoomManager, entry: RoomEntry): void {
       switch (ack.error.code) {
         case 'NOT_FOUND':
           clearRetry(entry);
+          entry.viewers = NOBODY;
           setState(manager, entry, 'not-found');
           entry.subscribers.forEach((subscriber) => subscriber.onNotFound?.());
           return;
@@ -162,8 +169,8 @@ function getManager(socket: AppSocket): RoomManager {
   }
   const manager: RoomManager = { socket, entries: new Map(), listeners: new Set() };
   managers.set(socket, manager);
-  // Intentional exception to "clean up every listener": exactly one connect/disconnect pair per
-  // socket, living as long as the socket itself (the manager is held in a WeakMap).
+  // Intentional exception to "clean up every listener": exactly one connect / disconnect /
+  // presence listener per socket, living as long as the socket itself (the manager is held in a WeakMap).
   socket.on('connect', () => {
     manager.entries.forEach((entry) => {
       if (entry.state !== 'not-found') {
@@ -177,11 +184,20 @@ function getManager(socket: AppSocket): RoomManager {
     manager.entries.forEach((entry) => {
       entry.seq += 1; // acks of the old connection are meaningless now
       clearRetry(entry);
+      entry.viewers = NOBODY;
       if (entry.state !== 'not-found') {
         entry.state = notJoinedState(entry);
       }
     });
     notify(manager);
+  });
+  // The whole list each time: applying it twice or out of an echo rule changes nothing.
+  socket.on('presence:updated', ({ data }) => {
+    const entry = manager.entries.get(data.boardId);
+    if (entry) {
+      entry.viewers = data.userIds;
+      notify(manager);
+    }
   });
   return manager;
 }
@@ -219,6 +235,7 @@ export function retainBoardRoom(
       retryTimer: null,
       leaveTimer: null,
       subscribers: new Set(),
+      viewers: NOBODY,
     };
     manager.entries.set(boardId, entry);
     join(manager, entry);
@@ -262,7 +279,12 @@ export function getBoardRoomState(socket: AppSocket, boardId: string): BoardJoin
   );
 }
 
-/** Change notifications for `useSyncExternalStore` (join states and socket connect/disconnect). */
+/** User ids with the board open right now, this user included (stable array between changes). */
+export function getBoardViewers(socket: AppSocket, boardId: string): readonly string[] {
+  return managers.get(socket)?.entries.get(boardId)?.viewers ?? NOBODY;
+}
+
+/** Change notifications for `useSyncExternalStore` (join states, viewers, connect/disconnect). */
 export function subscribeBoardRooms(socket: AppSocket, listener: () => void): () => void {
   const manager = getManager(socket);
   manager.listeners.add(listener);

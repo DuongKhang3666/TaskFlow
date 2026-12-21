@@ -143,14 +143,18 @@ export function replaceList(board: BoardDetailDto, list: ListDto): BoardDetailDt
 export function patchList(
   board: BoardDetailDto,
   listId: string,
-  patch: Partial<Pick<ListDto, 'title' | 'position'>>,
+  patch: Partial<Pick<ListDto, 'title' | 'color' | 'position'>>,
 ): BoardDetailDto {
   const current = findList(board, listId);
   if (!current) {
     return board;
   }
   const next = { ...current, ...patch };
-  if (next.title === current.title && next.position === current.position) {
+  if (
+    next.title === current.title &&
+    next.color === current.color &&
+    next.position === current.position
+  ) {
     return board;
   }
   return upsertList(board, next);
@@ -206,13 +210,22 @@ export function upsertCard(board: BoardDetailDto, card: CardSummaryDto): BoardDe
 
 /**
  * Server answer to a card update/move: no-op if the card is gone, its (new) list is gone, or the
- * answer is older than what the cache holds.
+ * answer is older than what the cache holds. The checklist counters stay as cached: a checklist
+ * change does not move `updatedAt` (US-CARD-06 AC3), so an answer written before one of our own
+ * toggles would silently undo it; `checklist:changed` and the checklist mutations own them.
  */
 export function replaceCard(board: BoardDetailDto, card: CardSummaryDto): BoardDetailDto {
   const current = findCard(board, card.id);
-  return current && findList(board, card.listId) && isNotOlder(card, current)
-    ? upsertCard(board, card)
-    : board;
+  if (!current || !findList(board, card.listId) || !isNotOlder(card, current)) {
+    return board;
+  }
+  const { checklistTotal, checklistDone } = current;
+  return upsertCard(
+    board,
+    card.checklistTotal === checklistTotal && card.checklistDone === checklistDone
+      ? card
+      : { ...card, checklistTotal, checklistDone },
+  );
 }
 
 export function patchCard(

@@ -1,5 +1,5 @@
 import type { BoardDetailDto, CardDetailDto } from '@taskflow/shared';
-import type { QueryClient } from '@tanstack/react-query';
+import { notifyManager, type QueryClient } from '@tanstack/react-query';
 import { isOwnMutation } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import type { AppSocket } from '../../lib/socket';
@@ -58,6 +58,11 @@ export interface BoardSyncOptions {
    */
   isCardOpen?: (cardId: string) => boolean;
   onOpenCardDeleted?: (cardId: string, actorId: string | null) => void;
+  /**
+   * Someone else moved a card (another list, or another place in its list) and the cache was
+   * updated: called in the same notification batch, so both show in one render (US-UI-01).
+   */
+  onCardMoved?: (cardId: string, actorId: string | null, board: BoardDetailDto) => void;
   warn?: (message: string) => void;
 }
 
@@ -162,7 +167,12 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     } else if (outcome.detail !== detail) {
       queryClient.setQueryData(cardKey, outcome.detail);
     }
-    if (outcome.refetch) {
+    // A detail GET that is still running may have read the checklist before this change, which no
+    // `updatedAt` of the card would tell.
+    const overtaken =
+      event.name === 'checklist:changed' &&
+      queryClient.getQueryState(cardKey)?.fetchStatus === 'fetching';
+    if (outcome.refetch || overtaken) {
       resync([cardId]);
     }
   };
@@ -232,7 +242,12 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
         markDeleted(outcome.deletedIds);
       }
       if (outcome.board !== board) {
-        queryClient.setQueryData(boardKey, outcome.board);
+        notifyManager.batch(() => {
+          queryClient.setQueryData(boardKey, outcome.board);
+          if (event.name === 'card:moved') {
+            options.onCardMoved?.(event.envelope.data.card.id, envelope.actorId, board);
+          }
+        });
       }
       if (outcome.resync) {
         resync();
