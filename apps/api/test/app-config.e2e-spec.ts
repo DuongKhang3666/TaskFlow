@@ -16,6 +16,7 @@ describe('GET /config', () => {
       googleOAuthEnabled: false,
       attachmentsEnabled: false,
       demoMode: false,
+      mailEnabled: false,
       uploadMaxBytes: 10 * 1024 * 1024,
       allowedMimeTypes: [...ALLOWED_MIME_TYPES],
       locales: [...LOCALES],
