@@ -131,6 +131,11 @@ if [ -n "$ENV_FILE" ]; then
   log "Uploading env file as $REMOTE_DIR/.env (chmod 600)"
   remote "umask 077 && cat > '$REMOTE_DIR/.env.upload' && chmod 600 '$REMOTE_DIR/.env.upload' && mv '$REMOTE_DIR/.env.upload' '$REMOTE_DIR/.env'" <"$ENV_FILE"
 fi
+# Backup / restore tooling travels with the release (spec 12.9).
+remote "mkdir -p '$REMOTE_DIR/scripts'" </dev/null
+for script in backup-db.sh restore-db.sh; do
+  remote "cat > '$REMOTE_DIR/scripts/$script' && chmod 755 '$REMOTE_DIR/scripts/$script'" <"$SCRIPT_DIR/$script"
+done
 remote "test -f '$REMOTE_DIR/.env'" </dev/null || die "no $REMOTE_DIR/.env on the server: pass --env-file on the first deploy"
 
 # 2. Images.

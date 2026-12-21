@@ -88,7 +88,7 @@ cleanup() {
   admin_sql "DROP DATABASE IF EXISTS \"$incoming\" WITH (FORCE);" >/dev/null 2>&1 || true
   if [ "$restart_api" = "1" ]; then
     log "starting the api service again"
-    compose start api >&2 || log "WARNING: could not start the api service, start it by hand"
+    compose up -d --no-recreate --wait api >&2 || log "WARNING: the api service did not become healthy, check its logs"
   fi
 }
 trap cleanup EXIT
