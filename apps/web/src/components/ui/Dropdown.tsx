@@ -1,7 +1,8 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { cn } from '../../lib/cn';
-import { ChevronDownIcon } from './icons';
+import { usePresence } from '../../lib/use-presence';
+import { CheckIcon, ChevronDownIcon } from './icons';
 
 export interface DropdownItem {
   key: string;
@@ -13,6 +14,8 @@ export interface DropdownItem {
   tone?: 'default' | 'danger';
   disabled?: boolean;
   separatorBefore?: boolean;
+  /** Set (true or false) on every item of a single-choice menu; the chosen one shows a check. */
+  checked?: boolean;
 }
 
 export interface DropdownProps {
@@ -23,6 +26,11 @@ export interface DropdownProps {
   align?: 'start' | 'end';
   /** Non-interactive block above the items (e.g. the signed-in user). */
   header?: ReactNode;
+  /**
+   * Custom panel content below the items, outside the ARIA menu, so it may hold its own controls
+   * (e.g. a color picker). Tab moves from the items into it; using it does not close the menu.
+   */
+  footer?: ReactNode;
   showChevron?: boolean;
   className?: string;
 }
@@ -34,10 +42,12 @@ export function Dropdown({
   items,
   align = 'end',
   header,
+  footer,
   showChevron = true,
   className,
 }: DropdownProps) {
   const [open, setOpen] = useState(false);
+  const { mounted, state } = usePresence(open);
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -46,7 +56,7 @@ export function Dropdown({
   const menuItems = () =>
     Array.from(
       menuRef.current?.querySelectorAll<HTMLElement>(
-        '[role="menuitem"]:not([aria-disabled="true"])',
+        '[role^="menuitem"]:not([aria-disabled="true"])',
       ) ?? [],
     );
 
@@ -54,7 +64,8 @@ export function Dropdown({
     if (!open) {
       return;
     }
-    menuItems()[0]?.focus();
+    const entries = menuItems();
+    (entries.find((entry) => entry.getAttribute('aria-checked') === 'true') ?? entries[0])?.focus();
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
@@ -91,13 +102,11 @@ export function Dropdown({
         event.preventDefault();
         entries[entries.length - 1]?.focus();
         break;
-      case 'Escape':
-        event.preventDefault();
-        event.stopPropagation();
-        close(true);
-        break;
       case 'Tab':
-        close(false);
+        // With a footer, Tab walks into it; leaving the whole panel closes it (see onBlur).
+        if (!footer || event.shiftKey) {
+          close(false);
+        }
         break;
       default:
     }
@@ -105,15 +114,31 @@ export function Dropdown({
 
   const itemClass = (item: DropdownItem) =>
     cn(
-      'flex w-full items-center rounded px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:bg-sunken',
+      'flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[15px] font-medium focus-visible:outline-none',
       item.tone === 'danger'
         ? 'text-danger-ink hover:bg-danger-soft focus-visible:bg-danger-soft'
-        : 'text-ink hover:bg-sunken',
+        : 'text-ink hover:bg-sunken focus-visible:bg-sunken',
       item.disabled && 'cursor-not-allowed opacity-50',
     );
 
   return (
-    <div ref={rootRef} className={cn('relative', className)}>
+    <div
+      ref={rootRef}
+      className={cn('relative', className)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.preventDefault();
+          event.stopPropagation();
+          close(true);
+        }
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (open && next instanceof Node && !event.currentTarget.contains(next)) {
+          setOpen(false);
+        }
+      }}
+    >
       <button
         ref={triggerRef}
         type="button"
@@ -129,25 +154,27 @@ export function Dropdown({
             setOpen(true);
           }
         }}
-        className="inline-flex items-center gap-1.5 rounded-md p-1 text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
+        className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1.5 rounded-[10px] p-1 text-inherit hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
       >
         {trigger}
         {showChevron ? <ChevronDownIcon aria-hidden="true" /> : null}
       </button>
-      {open ? (
+      {mounted ? (
         <div
+          data-state={state}
+          inert={state === 'closing'}
           className={cn(
-            'absolute z-40 mt-2 min-w-56 rounded-lg border border-line bg-raised p-1 shadow-lg',
-            align === 'end' ? 'right-0' : 'left-0',
+            'motion-pop absolute z-40 mt-2 w-max max-w-[calc(100vw-2rem)] min-w-60 rounded-xl border border-line bg-raised p-1.5 text-ink shadow-float',
+            align === 'end' ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
           )}
         >
-          {header ? <div className="border-b border-line px-3 py-2">{header}</div> : null}
+          {header ? <div className="px-3 pt-2 pb-3">{header}</div> : null}
           <div ref={menuRef} id={menuId} role="menu" aria-label={label} onKeyDown={onMenuKeyDown}>
             {items.map((item) => (
               <div
                 key={item.key}
                 role="none"
-                className={cn(item.separatorBefore && 'mt-1 border-t border-line pt-1')}
+                className={cn(item.separatorBefore && 'mt-1.5 border-t border-line pt-1.5')}
               >
                 {item.to && !item.disabled ? (
                   <Link
@@ -162,7 +189,8 @@ export function Dropdown({
                 ) : (
                   <button
                     type="button"
-                    role="menuitem"
+                    role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                    aria-checked={item.checked}
                     tabIndex={-1}
                     aria-disabled={item.disabled || undefined}
                     onClick={() => {
@@ -174,12 +202,16 @@ export function Dropdown({
                     }}
                     className={itemClass(item)}
                   >
-                    {item.label}
+                    <span className="flex-1">{item.label}</span>
+                    {item.checked ? <CheckIcon className="shrink-0 text-brand-ink" /> : null}
                   </button>
                 )}
               </div>
             ))}
           </div>
+          {footer ? (
+            <div className="mt-1.5 border-t border-line px-3 pt-3 pb-2">{footer}</div>
+          ) : null}
         </div>
       ) : null}
     </div>
