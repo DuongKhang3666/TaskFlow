@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { ChevronDownIcon } from '../../components/ui/icons';
 import { cn } from '../../lib/cn';
+import { usePresence } from '../../lib/use-presence';
 
 export interface FilterOption {
   value: string;
@@ -37,6 +38,7 @@ export function FilterMenu({
   empty?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const { mounted, state } = usePresence(open);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -89,7 +91,7 @@ export function FilterMenu({
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand',
+          'inline-flex h-10 items-center gap-1.5 rounded-[10px] border px-3 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand',
           count > 0
             ? 'border-brand bg-brand-soft text-brand-ink hover:bg-brand-soft'
             : 'border-line-strong bg-raised text-ink hover:bg-sunken',
@@ -101,21 +103,23 @@ export function FilterMenu({
         ) : null}
         <ChevronDownIcon aria-hidden="true" />
       </button>
-      {open ? (
+      {mounted ? (
         <div
           ref={panelRef}
+          data-state={state}
+          inert={state === 'closing'}
           id={panelId}
-          className="absolute left-0 z-40 mt-1 w-64 rounded-lg border border-line bg-raised p-2 shadow-lg"
+          className="motion-pop absolute left-0 z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] origin-top-left rounded-xl border border-line bg-raised p-1.5 shadow-float"
         >
           <fieldset>
             <legend className="sr-only">{label}</legend>
             {options.length === 0 ? (
-              <p className="px-1.5 py-1 text-sm text-muted">{empty}</p>
+              <p className="px-2.5 py-2 text-[15px] text-muted">{empty}</p>
             ) : (
               <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
                 {options.map((option) => (
                   <li key={option.value}>
-                    <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-ink hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
+                    <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[15px] text-ink hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
                       <input
                         type="checkbox"
                         checked={selected.includes(option.value)}

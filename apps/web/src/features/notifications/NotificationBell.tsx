@@ -11,11 +11,14 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
-import { Spinner } from '../../components/ui/Spinner';
+import { Skeleton, SkeletonRegion } from '../../components/ui/Skeleton';
 import { useToast } from '../../components/ui/Toaster';
 import { translateApiError } from '../../i18n/error-messages';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
+import { prefersReducedMotion } from '../../lib/motion';
+import { setTitleBadge } from '../../lib/use-document-title';
+import { usePresence } from '../../lib/use-presence';
 import { isDeleted } from '../boards/deleted-entities';
 import { LoadMore } from '../boards/LoadMore';
 import { BellIcon } from './icons';
@@ -33,6 +36,10 @@ import {
 type Tab = 'all' | 'unread';
 
 const BADGE_MAX = 99;
+
+const BELL_SHAKE: Keyframe[] = [0, 14, -12, 6, 0].map((angle) => ({
+  transform: `rotate(${angle}deg)`,
+}));
 
 /** Deleted while this tab was open (tombstone of the board realtime sync). */
 const isCardDeleted = (cardId: string) => isDeleted(cardId);
@@ -53,7 +60,28 @@ export function NotificationBell() {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const count = useUnreadCount().data?.count ?? 0;
+  const unread = useUnreadCount().data?.count;
+  const count = unread ?? 0;
+  const { mounted, state } = usePresence(open);
+  const iconRef = useRef<HTMLSpanElement>(null);
+  const previousUnread = useRef(unread);
+
+  useEffect(() => {
+    setTitleBadge(count); // "(3) Sprint 12 · TaskFlow" (US-UI-03)
+    return () => setTitleBadge(0);
+  }, [count]);
+
+  /** Rings when the number goes up, i.e. a notification just came in; not on the first load. */
+  useEffect(() => {
+    const before = previousUnread.current;
+    previousUnread.current = unread;
+    if (before === undefined || unread === undefined || unread <= before) {
+      return;
+    }
+    if (!prefersReducedMotion()) {
+      iconRef.current?.animate(BELL_SHAKE, { duration: 280, iterations: 2, easing: 'ease-in-out' });
+    }
+  }, [unread]);
 
   const close = useCallback((returnFocus: boolean) => {
     setOpen(false);
@@ -112,27 +140,31 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className="relative inline-flex size-9 items-center justify-center rounded-md text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
+        className="relative inline-flex size-10 items-center justify-center rounded-[10px] text-ink transition-colors hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
       >
-        <BellIcon />
+        <span ref={iconRef} className="inline-flex origin-top">
+          <BellIcon />
+        </span>
         {count > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-none font-semibold text-white"
+            className="absolute top-0.5 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[11px] leading-none font-bold text-white"
           >
             {count > BADGE_MAX ? `${format.number(BADGE_MAX)}+` : format.number(count)}
           </span>
         ) : null}
       </button>
-      {open ? (
+      {mounted ? (
         <div
           ref={panelRef}
+          data-state={state}
+          inert={state === 'closing'}
           id={panelId}
           role="dialog"
           aria-label={t('notification.title')}
           tabIndex={-1}
           onKeyDown={onPanelKeyDown}
-          className="fixed inset-x-2 top-14 z-40 flex max-h-[min(36rem,calc(100vh-4.5rem))] flex-col rounded-lg border border-line bg-raised shadow-lg outline-none sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
+          className="motion-pop fixed inset-x-2 top-16 z-40 flex max-h-[min(36rem,calc(100dvh-5rem))] origin-top-right flex-col overflow-hidden rounded-xl border border-line bg-raised shadow-float outline-none sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[26rem]"
         >
           <NotificationPanel unreadCount={count} onNavigate={closeForNavigation} />
         </div>
@@ -181,17 +213,20 @@ function NotificationPanel({
 
   const tabClass = (value: Tab) =>
     cn(
-      'rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand',
-      tab === value ? 'bg-ink text-surface' : 'text-ink hover:bg-sunken',
+      'border-b-3 pt-1 pb-2 text-[15px] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-brand',
+      tab === value
+        ? 'border-brand font-semibold text-ink'
+        : 'border-transparent font-medium text-muted hover:text-ink',
     );
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-        <h2 className="text-sm font-semibold text-ink">{t('notification.title')}</h2>
+      <div className="flex items-center justify-between gap-2 pt-3 pr-2 pb-1 pl-4">
+        <h2 className="text-lg font-bold text-ink">{t('notification.title')}</h2>
         <Button
           variant="ghost"
           size="sm"
+          className="text-brand-ink"
           disabled={unreadCount === 0}
           loading={markingAll}
           onClick={() => markAllRead()}
@@ -202,7 +237,7 @@ function NotificationPanel({
       <div
         role="group"
         aria-label={t('notification.tabs')}
-        className="flex gap-1 border-b border-line px-3 py-2"
+        className="flex gap-5 border-b border-line px-4"
       >
         {(['all', 'unread'] as const).map((value) => (
           <button
@@ -216,11 +251,22 @@ function NotificationPanel({
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {query.isPending ? (
-          <div className="flex justify-center py-6">
-            <Spinner label={t('notification.loading')} />
-          </div>
+          <SkeletonRegion
+            label={t('notification.loading')}
+            className="flex flex-col gap-4 px-3 py-3"
+          >
+            {['w-11/12', 'w-3/4', 'w-5/6'].map((width) => (
+              <div key={width} aria-hidden="true" className="flex gap-3">
+                <Skeleton shape="circle" className="size-8 shrink-0" />
+                <div className="flex flex-1 flex-col gap-2 pt-1">
+                  <Skeleton className={`h-3.5 ${width}`} />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+            ))}
+          </SkeletonRegion>
         ) : query.isError && items.length === 0 ? (
           <p role="alert" className="flex flex-wrap gap-x-2 px-3 py-4 text-sm text-danger-ink">
             <span>{translateApiError(t, query.error)}</span>
@@ -233,7 +279,7 @@ function NotificationPanel({
             </button>
           </p>
         ) : items.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-muted">
+          <p className="px-3 py-8 text-center text-[15px] text-muted">
             {tab === 'unread' ? t('notification.emptyUnread') : t('notification.empty')}
           </p>
         ) : (

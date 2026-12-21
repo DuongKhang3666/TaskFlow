@@ -4,7 +4,6 @@ import { useMemo } from 'react';
 import { Skeleton, SkeletonRegion } from '../../components/ui/Skeleton';
 import { translateApiError } from '../../i18n/error-messages';
 import { useT } from '../../i18n/I18nProvider';
-import { ActivityIcon } from '../boards/icons';
 import { LoadMore } from '../boards/LoadMore';
 import { feedActivities } from './activities-cache';
 import { ActivityItem } from './ActivityItem';
@@ -69,12 +68,9 @@ export function ActivityFeed({ query, empty, emptyHint, cardLinkOf }: ActivityFe
   }
   if (activities.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-8 text-center">
-        <span className="text-muted">
-          <ActivityIcon width={24} height={24} />
-        </span>
-        <p className="text-sm font-medium text-ink">{empty}</p>
-        {emptyHint ? <p className="text-xs text-muted">{emptyHint}</p> : null}
+      <div className="flex flex-col gap-1 py-2">
+        <p className="text-[15px] font-semibold text-ink">{empty}</p>
+        {emptyHint ? <p className="text-[15px] text-muted">{emptyHint}</p> : null}
       </div>
     );
   }

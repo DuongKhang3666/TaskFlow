@@ -15,20 +15,20 @@ export function AttachmentList({ attachments, canDelete, onDelete }: AttachmentL
   const format = useFormat();
 
   return (
-    <ul className="space-y-2">
+    <ul className="flex flex-col empty:hidden">
       {attachments.map((attachment) => {
         const isImage = attachment.resourceType === 'image';
         return (
           <li
             key={attachment.id}
-            className="flex items-center gap-3 rounded-md border border-line bg-raised p-2"
+            className="-mx-2 flex items-center gap-3 rounded-[10px] p-2 hover:bg-sunken"
           >
             <a
               href={downloadUrl(attachment)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('attachment.open', { name: attachment.fileName })}
-              className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded bg-sunken text-muted focus-visible:outline-2 focus-visible:outline-brand"
+              className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sunken text-muted focus-visible:outline-2 focus-visible:outline-brand"
             >
               {isImage && attachment.thumbnailUrl ? (
                 <img
@@ -48,11 +48,11 @@ export function AttachmentList({ attachments, canDelete, onDelete }: AttachmentL
                 rel="noopener noreferrer"
                 download={attachment.fileName}
                 title={t('attachment.download', { name: attachment.fileName })}
-                className="block truncate text-sm font-medium text-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
+                className="block truncate text-[15px] font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
               >
                 {attachment.fileName}
               </a>
-              <p className="truncate text-xs text-muted">
+              <p className="truncate text-sm text-muted">
                 {t('attachment.meta', {
                   size: format.fileSize(attachment.sizeBytes),
                   uploadedBy: t('attachment.uploadedBy', {
