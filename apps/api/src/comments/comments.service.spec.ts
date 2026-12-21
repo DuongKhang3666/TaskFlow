@@ -260,7 +260,7 @@ describe('CommentsService mentions', () => {
     expect(prisma.comment.create.mock.calls[0]![0].data.mentions).toEqual({
       create: [{ userId: OTHER }, { userId: third }],
     });
-    expect(comment.mentions.map((user) => user.id)).toEqual([OTHER, upper.toLowerCase()]);
+    expect(comment.mentions.map((user) => user.id)).toEqual([OTHER, third]);
   });
 
   it('answers 422 TARGET_NOT_MEMBER and writes nothing when somebody is not a member', async () => {
