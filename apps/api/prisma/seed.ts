@@ -10,7 +10,7 @@
  */
 import { existsSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { generateKeyAfter } from '@taskflow/shared';
+import { generateKeyAfter, LIMITS, type ListColor, nextListColor } from '@taskflow/shared';
 import { PasswordService } from '../src/auth/password.service';
 import {
   type ActivityType,
@@ -52,7 +52,10 @@ interface CardSeed {
   /** Due date relative to the seed time, in hours (negative = overdue). */
   dueInHours?: number;
   done?: boolean;
-  comments?: [UserKey, string][];
+  /** `[title, done]`, in display order. */
+  checklist?: [string, boolean][];
+  /** `[author, body, mentioned]`; the body names every mentioned user as `@<name>`. */
+  comments?: [UserKey, string, UserKey[]?][];
 }
 
 interface BoardSeed {
@@ -103,6 +106,12 @@ const BOARDS: BoardSeed[] = [
         assignees: ['binh'],
         dueInHours: 3 * 24,
         description: 'Email + password form, Google button, link to the registration page.',
+        checklist: [
+          ['Email and password fields', true],
+          ['Google sign-in button', false],
+          ['Link to the registration page', false],
+          ['Error messages in both languages', false],
+        ],
       },
       {
         list: 'Todo',
@@ -113,7 +122,7 @@ const BOARDS: BoardSeed[] = [
         dueInHours: -2 * 24,
         comments: [
           ['dung', 'Reproduced on Safari 17: the file input never fires change.'],
-          ['chi', 'Probably the accept attribute. Try without the wildcard.'],
+          ['chi', '@Dung Pham probably the accept attribute. Try without the wildcard.', ['dung']],
         ],
       },
       {
@@ -138,10 +147,21 @@ const BOARDS: BoardSeed[] = [
         assignees: ['an', 'binh'],
         dueInHours: 20,
         description: 'Title, description, due date, labels, assignees, comments, attachments.',
+        checklist: [
+          ['Header with title and list name', true],
+          ['Description editor', true],
+          ['Due date picker', true],
+          ['Labels and assignees', false],
+          ['Comments tab', false],
+        ],
         comments: [
           ['an', 'Layout is in Figma, I added the link to the board description.'],
           ['binh', 'Started with the header and the description editor.'],
-          ['an', 'Remember the modal must stay open when the language changes.'],
+          [
+            'an',
+            '@Tran Thi Binh remember the modal must stay open when the language changes.',
+            ['binh'],
+          ],
         ],
       },
       {
@@ -169,6 +189,11 @@ const BOARDS: BoardSeed[] = [
         assignees: ['binh'],
         dueInHours: 2 * 24,
         description: 'dnd-kit with optimistic update and rollback on 409.',
+        checklist: [
+          ['Mouse and touch sensors', true],
+          ['Keyboard sensor', true],
+          ['Rollback on POSITION_CONFLICT', true],
+        ],
         comments: [
           ['chi', 'Touch sensor delay feels right at 200 ms.'],
           ['an', 'Approved, waiting for the e2e run.'],
@@ -189,6 +214,10 @@ const BOARDS: BoardSeed[] = [
         assignees: ['an'],
         done: true,
         dueInHours: -10 * 24,
+        checklist: [
+          ['pnpm workspace', true],
+          ['Lint, typecheck and test jobs', true],
+        ],
       },
       {
         list: 'Done',
@@ -257,8 +286,15 @@ const BOARDS: BoardSeed[] = [
         assignees: ['chi', 'dung'],
         dueInHours: 10 * 24,
         description: 'Landing page, three emails and a social countdown.',
+        checklist: [
+          ['Landing page copy', true],
+          ['Email 1: teaser', false],
+          ['Email 2: offer', false],
+          ['Email 3: last call', false],
+          ['Social countdown', false],
+        ],
         comments: [
-          ['chi', 'Budget approved by An.'],
+          ['chi', 'Budget approved. @Nguyen Van An can you confirm the launch date?', ['an']],
           ['dung', 'I will draft the email sequence this week.'],
         ],
       },
@@ -285,7 +321,12 @@ const BOARDS: BoardSeed[] = [
         labels: ['Blog'],
         assignees: ['chi', 'binh'],
         dueInHours: 4 * 24,
-        comments: [['binh', 'I can write the real-time section.']],
+        checklist: [
+          ['Outline', true],
+          ['Real-time section', false],
+          ['Screenshots', false],
+        ],
+        comments: [['binh', '@Chi Le I can write the real-time section.', ['chi']]],
       },
       {
         list: 'In progress',
@@ -335,7 +376,7 @@ const BOARDS: BoardSeed[] = [
 /** A notification the demo users would have received while the seeded activity happened. */
 interface NotificationSeed {
   to: UserKey;
-  type: 'CARD_ASSIGNED' | 'COMMENT_ADDED';
+  type: 'CARD_ASSIGNED' | 'COMMENT_ADDED' | 'MENTIONED';
   actor: UserKey;
   boardId: string;
   boardTitle: string;
@@ -433,7 +474,9 @@ async function main(): Promise<void> {
           lists: 0,
           cards: 0,
           labels: 0,
+          checklistItems: 0,
           comments: 0,
+          mentions: 0,
           notifications: 0,
           activities: 0,
         };
@@ -466,10 +509,12 @@ async function main(): Promise<void> {
 
           const listIds = new Map<string, string>();
           let listPosition: string | null = null;
+          let listColor: ListColor | null = null;
           for (const title of boardSeed.lists) {
             listPosition = generateKeyAfter(listPosition);
+            listColor = nextListColor(listColor);
             const list = await tx.list.create({
-              data: { boardId: board.id, title, position: listPosition },
+              data: { boardId: board.id, title, color: listColor, position: listPosition },
               select: { id: true },
             });
             listIds.set(title, list.id);
@@ -522,6 +567,18 @@ async function main(): Promise<void> {
               select: { id: true },
             });
             counts.cards += 1;
+            if (card.checklist) {
+              if (card.checklist.length > LIMITS.checklistItems) {
+                throw new Error(`Too many checklist items on card "${card.title}"`);
+              }
+              let itemPosition: string | null = null;
+              const items = card.checklist.map(([title, done]) => {
+                itemPosition = generateKeyAfter(itemPosition);
+                return { cardId: created.id, title, done, position: itemPosition };
+              });
+              await tx.checklistItem.createMany({ data: items });
+              counts.checklistItems += items.length;
+            }
             const log = (
               actor: UserKey,
               type: ActivityType,
@@ -572,7 +629,12 @@ async function main(): Promise<void> {
 
             // Comments are spaced one hour apart so their order is stable.
             let minutesAgo = (card.comments?.length ?? 0) * 60;
-            for (const [author, body] of card.comments ?? []) {
+            for (const [author, body, mentioned = []] of card.comments ?? []) {
+              for (const key of mentioned) {
+                if (!body.includes(`@${userName(key)}`)) {
+                  throw new Error(`Comment on "${card.title}" does not name @${userName(key)}`);
+                }
+              }
               const commentCreatedAt = new Date(now - minutesAgo * 60_000);
               const comment = await tx.comment.create({
                 data: {
@@ -580,15 +642,18 @@ async function main(): Promise<void> {
                   authorId: ids[author],
                   body,
                   createdAt: commentCreatedAt,
+                  mentions: { create: mentioned.map((key) => ({ userId: ids[key] })) },
                 },
                 select: { id: true },
               });
-              for (const recipient of new Set([...(card.assignees ?? []), card.by])) {
+              counts.mentions += mentioned.length;
+              // Mentioned people get MENTIONED instead of COMMENT_ADDED (US-CARD-07 AC3).
+              for (const recipient of new Set([...(card.assignees ?? []), card.by, ...mentioned])) {
                 if (recipient !== author) {
                   notificationSeeds.push({
                     ...about,
                     to: recipient,
-                    type: 'COMMENT_ADDED',
+                    type: mentioned.includes(recipient) ? 'MENTIONED' : 'COMMENT_ADDED',
                     actor: author,
                     commentId: comment.id,
                     commentBody: body,
@@ -656,7 +721,7 @@ async function main(): Promise<void> {
 
     console.log(
       `Seed done: workspace "${WORKSPACE_NAME}" with ${counts.users} users, ${counts.boards} boards, ` +
-        `${counts.lists} lists, ${counts.cards} cards, ${counts.labels} labels, ${counts.comments} comments, ${counts.notifications} notifications, ${counts.activities} activities.`,
+        `${counts.lists} lists, ${counts.cards} cards, ${counts.labels} labels, ${counts.checklistItems} checklist items, ${counts.comments} comments, ${counts.mentions} mentions, ${counts.notifications} notifications, ${counts.activities} activities.`,
     );
     console.log(
       `Sign in as ${email('an')} (OWNER), ${email('chi')} (ADMIN), ${email('binh')} or ${email('dung')} (MEMBER) with SEED_DEMO_PASSWORD.`,
