@@ -22,13 +22,18 @@ export function RequireAuth() {
 
 /** `/login` and `/register`: signed-in users go to `?next=` (when safe) or `/w`. */
 export function GuestOnly() {
-  const { status } = useAuth();
+  const { status, landing } = useAuth();
   const [params] = useSearchParams();
   if (status === 'loading') {
     return <FullPageSpinner />;
   }
   if (status === 'authenticated') {
-    return <Navigate to={safeNextPath(params.get('next')) ?? DEFAULT_AFTER_LOGIN_PATH} replace />;
+    return (
+      <Navigate
+        to={landing ?? safeNextPath(params.get('next')) ?? DEFAULT_AFTER_LOGIN_PATH}
+        replace
+      />
+    );
   }
   return <Outlet />;
 }

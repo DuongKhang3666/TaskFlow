@@ -69,8 +69,8 @@ function DueText({ days }: { days: number }) {
 function CardFace({ card, className }: { card: SampleCard; className?: string }) {
   const t = useT();
   return (
-    <div className={cn('rounded-xl bg-tone-soft px-5 py-4', className)}>
-      <p className="text-xl leading-[1.35] font-semibold text-ink">{t(card.title)}</p>
+    <div className={cn('rounded-xl bg-tone-soft px-5 py-[18px]', className)}>
+      <p className="text-xl leading-[1.35] font-semibold text-balance text-ink">{t(card.title)}</p>
       <p className="mt-1 flex gap-4 text-base text-muted">
         {card.labels.map((name) => (
           <span key={name} className="inline-flex items-center gap-2">
@@ -80,7 +80,7 @@ function CardFace({ card, className }: { card: SampleCard; className?: string })
         ))}
       </p>
       {card.due !== undefined || card.people ? (
-        <div className="mt-1.5 flex min-h-8 items-center justify-between text-base text-muted">
+        <div className="mt-2 flex min-h-9 items-center justify-between text-base text-muted">
           <span className="inline-flex items-center gap-2">
             {card.due !== undefined ? (
               <>
