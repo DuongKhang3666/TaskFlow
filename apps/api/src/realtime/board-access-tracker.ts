@@ -14,7 +14,8 @@ interface PendingUser {
 
 /**
  * In-memory bookkeeping that closes two races between `board:join` and access revocation
- * (single API instance, ADR-18).
+ * on this API instance. With several instances (Redis adapter, ADR-30) RealtimeGateway repeats every
+ * revocation on each of them, so each tracker covers the joins running on its own instance.
  *
  * 1. Join vs revocation. `board:join` checks access (DB query), THEN joins the room. If access is
  *    revoked while that query is in flight, the listener's `socketsLeave` runs before the socket is

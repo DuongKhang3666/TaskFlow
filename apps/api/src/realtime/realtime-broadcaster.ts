@@ -25,7 +25,7 @@ export abstract class RealtimeBroadcaster {
 
   /**
    * Makes every socket of `userId` leave the board rooms of `workspaceId`: `boardIds` from the
-   * event plus any other board of that workspace joined through this instance.
+   * event plus any other board of that workspace joined through an API instance.
    */
   abstract revokeWorkspace(userId: string, workspaceId: string, boardIds: readonly string[]): void;
 
@@ -34,7 +34,7 @@ export abstract class RealtimeBroadcaster {
 
   /**
    * Empties the board rooms of a deleted workspace: `boardIds` from the event plus any other
-   * board of that workspace joined through this instance.
+   * board of that workspace joined through an API instance.
    */
   abstract closeWorkspaceRooms(workspaceId: string, boardIds: readonly string[]): void;
 }

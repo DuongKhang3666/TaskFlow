@@ -25,10 +25,11 @@ import type { BoardAccess } from '../access/access.types';
 import { AccessTokenService } from '../auth/access-token.service';
 import { AppError } from '../common/errors/app-error';
 import { AppConfig, loadAppConfig } from '../config/app-config';
-import { DOMAIN_EVENTS, type BaseDomainEvent } from '../events/domain-events';
+import { DOMAIN_EVENTS, type BaseDomainEvent, type DomainEventName } from '../events/domain-events';
 import { DomainEvents } from '../events/domain-events.service';
 import { EventsModule } from '../events/events.module';
 import { BoardAccessTracker } from './board-access-tracker';
+import { PRESENCE } from './presence';
 import { RealtimeBroadcaster } from './realtime-broadcaster';
 import { RealtimeIoAdapter } from './realtime-io.adapter';
 import { RealtimeGateway } from './realtime.gateway';
@@ -216,12 +217,40 @@ describe('Realtime over a real Socket.IO server', () => {
     });
   }
 
-  /** Every event name the socket received, in order. */
+  /**
+   * Every event the socket received, in order. `presence:updated` is debounced, so its position
+   * between the other events is not defined: it is left out here and has its own tests.
+   */
   function record(socket: Client): Array<{ event: string; envelope: unknown }> {
     const seen: Array<{ event: string; envelope: unknown }> = [];
-    socket.onAny((event: string, envelope: unknown) => seen.push({ event, envelope }));
+    socket.onAny((event: string, envelope: unknown) => {
+      if (event !== 'presence:updated') {
+        seen.push({ event, envelope });
+      }
+    });
     return seen;
   }
+
+  /** The user lists of every `presence:updated` the socket received, in order. */
+  function presenceOf(socket: Client): string[][] {
+    const lists: string[][] = [];
+    socket.on('presence:updated', ({ data }) => lists.push(data.userIds));
+    return lists;
+  }
+
+  async function until(done: () => boolean): Promise<void> {
+    const deadline = Date.now() + 2_000;
+    while (!done()) {
+      if (Date.now() > deadline) {
+        throw new Error('condition not met within 2 s');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  /** Longer than the debounce window: a presence event caused earlier has arrived by then. */
+  const presenceWindow = () =>
+    new Promise((resolve) => setTimeout(resolve, PRESENCE.debounceMs * 2.5));
 
   function next(socket: Client, event: ServerToClientEventName): Promise<unknown> {
     return new Promise((resolve) => {
@@ -258,36 +287,22 @@ describe('Realtime over a real Socket.IO server', () => {
   }
 
   describe('listener registration', () => {
-    it('subscribes to every broadcast domain event and to none of the internal ones', () => {
-      const broadcast = [
-        DOMAIN_EVENTS.BOARD_UPDATED,
-        DOMAIN_EVENTS.BOARD_DELETED,
-        DOMAIN_EVENTS.LIST_CREATED,
-        DOMAIN_EVENTS.LIST_UPDATED,
-        DOMAIN_EVENTS.LIST_MOVED,
-        DOMAIN_EVENTS.LIST_DELETED,
-        DOMAIN_EVENTS.CARD_CREATED,
-        DOMAIN_EVENTS.CARD_UPDATED,
-        DOMAIN_EVENTS.CARD_MOVED,
-        DOMAIN_EVENTS.CARD_DELETED,
-        DOMAIN_EVENTS.WORKSPACE_MEMBER_ADDED,
-        DOMAIN_EVENTS.WORKSPACE_MEMBER_ROLE_CHANGED,
-        DOMAIN_EVENTS.WORKSPACE_MEMBER_REMOVED,
-        DOMAIN_EVENTS.WORKSPACE_OWNERSHIP_TRANSFERRED,
-        DOMAIN_EVENTS.WORKSPACE_DELETED,
-      ];
-      const internal = [
+    /**
+     * This module holds the realtime providers only, so the counts are RealtimeListener's own
+     * subscriptions. In the full application other modules do listen to some of the internal
+     * events (invitation.created -> notifications, mail).
+     */
+    it('subscribes once to every event of spec 9.4 and to none of the internal ones', () => {
+      const internal: DomainEventName[] = [
         DOMAIN_EVENTS.BOARD_CREATED,
         DOMAIN_EVENTS.WORKSPACE_UPDATED,
         DOMAIN_EVENTS.INVITATION_CREATED,
         DOMAIN_EVENTS.USER_REGISTERED,
         DOMAIN_EVENTS.CARD_DUE_SOON,
       ];
-      for (const name of broadcast) {
-        expect([name, emitter.listenerCount(name)]).toEqual([name, 1]);
-      }
-      for (const name of internal) {
-        expect([name, emitter.listenerCount(name)]).toEqual([name, 0]);
+      for (const name of Object.values(DOMAIN_EVENTS)) {
+        const expected = internal.includes(name) ? 0 : 1;
+        expect([name, emitter.listenerCount(name)]).toEqual([name, expected]);
       }
     });
   });
@@ -562,6 +577,106 @@ describe('Realtime over a real Socket.IO server', () => {
           data: { workspaceId: W, reason: 'WORKSPACE_DELETED' },
         });
       }
+    });
+  });
+
+  describe('presence (US-RT-05, spec 9.4)', () => {
+    it('a join sends the list to everyone in the room, the joining socket included; tabs count once', async () => {
+      const an = await connected(U.an);
+      const anLists = presenceOf(an);
+      const got = next(an, 'presence:updated');
+      await join(an, B1);
+      await expect(got).resolves.toEqual({
+        eventId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        actorId: null,
+        clientMutationId: null,
+        boardId: B1,
+        occurredAt: expect.any(String),
+        data: { boardId: B1, userIds: [U.an] },
+      });
+
+      const binh = await connected(U.binh);
+      const binhTab2 = await connected(U.binh);
+      const binhLists = presenceOf(binh);
+      await join(binh, B1);
+      await join(binhTab2, B1);
+      await presenceWindow();
+      expect(anLists.at(-1)).toEqual([U.an, U.binh]);
+      expect(binhLists.at(-1)).toEqual([U.an, U.binh]);
+
+      // One of two tabs closed: still there. The last one: gone.
+      binhTab2.disconnect();
+      await presenceWindow();
+      expect(anLists.at(-1)).toEqual([U.an, U.binh]);
+      binh.disconnect();
+      await until(() => anLists.at(-1)?.length === 1);
+      expect(anLists.at(-1)).toEqual([U.an]);
+    });
+
+    it('board:leave updates the others and the leaver receives nothing any more', async () => {
+      const an = await connected(U.an);
+      const binh = await connected(U.binh);
+      const anLists = presenceOf(an);
+      await join(an, B1);
+      await join(binh, B1);
+      await until(() => anLists.at(-1)?.length === 2);
+
+      const binhLists = presenceOf(binh);
+      await binh.emitWithAck('board:leave', { boardId: B1 });
+      await until(() => anLists.at(-1)?.length === 1);
+      expect(anLists.at(-1)).toEqual([U.an]);
+      expect(binhLists).toEqual([]);
+    });
+
+    it('never reaches a non-member, a member without the board open, or viewers of another board', async () => {
+      const outsider = await connected(U.outsider);
+      const idle = await connected(U.binh);
+      const elsewhere = await connected(U.binh);
+      await join(elsewhere, B2);
+      await presenceWindow();
+      const lists = [outsider, idle, elsewhere].map(presenceOf);
+      await outsider.emitWithAck('board:join', { boardId: B1 });
+
+      const an = await connected(U.an);
+      const got = next(an, 'presence:updated');
+      await join(an, B1);
+      await expect(got).resolves.toMatchObject({ data: { userIds: [U.an] } });
+      await presenceWindow();
+      expect(lists).toEqual([[], [], []]);
+    });
+
+    it('a removed member disappears from the list and does not receive it', async () => {
+      const an = await connected(U.an);
+      const binh = await connected(U.binh);
+      const anLists = presenceOf(an);
+      await join(an, B1);
+      await join(binh, B1);
+      await until(() => anLists.at(-1)?.length === 2);
+
+      const binhLists = presenceOf(binh);
+      events.emit(DOMAIN_EVENTS.WORKSPACE_MEMBER_REMOVED, {
+        ...base(null, 'e-presence-removed'),
+        userId: U.binh,
+        reason: 'REMOVED',
+        boardIds: [B1],
+      });
+      await until(() => anLists.at(-1)?.length === 1);
+      expect(anLists.at(-1)).toEqual([U.an]);
+      expect(binhLists).toEqual([]);
+    });
+
+    it('a deleted board gets no presence event', async () => {
+      const an = await connected(U.an);
+      await join(an, B1);
+      await presenceWindow();
+      const lists = presenceOf(an);
+      events.emit(DOMAIN_EVENTS.BOARD_DELETED, {
+        ...base(B1, 'e-presence-deleted'),
+        board: { id: B1, title: 'Sprint 12' },
+        attachments: [],
+      });
+      await presenceWindow();
+      expect(lists).toEqual([]);
     });
   });
 

@@ -1,8 +1,24 @@
 import type { ClientToServerEvents, ServerToClientEvents, SocketData } from '@taskflow/shared';
 import type { Server, Socket } from 'socket.io';
 
-/** No server-to-server events: one API instance, no adapter (ADR-18). */
-export type InterServerEvents = Record<string, never>;
+/**
+ * Server-to-server events, only used with the Redis adapter (`REDIS_URL`, ADR-30). Every instance
+ * keeps its own BoardAccessTracker and its own sockets, so a revocation is repeated on each one.
+ */
+export interface InterServerEvents {
+  'access:member_revoked': (payload: MemberRevocation) => void;
+  'access:boards_closed': (payload: { boardIds: readonly string[] }) => void;
+  'access:workspace_closed': (payload: WorkspaceBoards) => void;
+}
+
+export interface WorkspaceBoards {
+  workspaceId: string;
+  boardIds: readonly string[];
+}
+
+export interface MemberRevocation extends WorkspaceBoards {
+  userId: string;
+}
 
 export type RealtimeServer = Server<
   ClientToServerEvents,

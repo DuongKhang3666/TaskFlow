@@ -1,8 +1,14 @@
-import type { INestApplicationContext } from '@nestjs/common';
+import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { SOCKET_PATH } from '@taskflow/shared';
+import type { Redis } from 'ioredis';
 import type { Server, ServerOptions } from 'socket.io';
+import { createRedisClient } from '../cache/redis-client';
 import { AppConfig } from '../config/app-config';
+
+/** How long presence waits for the other instances before it falls back to its own sockets. */
+const PEER_ANSWER_TIMEOUT_MS = 1_000;
 
 /**
  * Socket.IO adapter that applies the HTTP CORS whitelist to the gateway (spec 10.1 S7):
@@ -14,20 +20,77 @@ import { AppConfig } from '../config/app-config';
  * Only the HTTP long-polling transport is subject to CORS; browsers do not apply CORS to
  * WebSocket upgrades, which is fine because the handshake is authenticated with the access token
  * (not a cookie), so another origin cannot ride on the user's session.
+ *
+ * With `REDIS_URL` it also installs the Redis adapter (ADR-30), so rooms span several API
+ * instances. Without it the in-memory adapter stays and nothing connects. When Redis is down,
+ * every instance keeps serving its own sockets; broadcasts to the others are lost meanwhile
+ * (clients refetch when they reconnect).
  */
 export class RealtimeIoAdapter extends IoAdapter {
   private readonly corsOrigins: string[];
+  private readonly redisUrl: string | undefined;
+  private readonly redisClients: Redis[] = [];
 
   constructor(app: INestApplicationContext) {
     super(app);
-    this.corsOrigins = app.get(AppConfig).env.CORS_ORIGINS;
+    const { env } = app.get(AppConfig);
+    this.corsOrigins = env.CORS_ORIGINS;
+    this.redisUrl = env.REDIS_URL;
   }
 
   override createIOServer(port: number, options?: ServerOptions): Server {
-    return super.createIOServer(port, {
+    const server = super.createIOServer(port, {
       ...options,
       path: SOCKET_PATH,
       cors: { origin: this.corsOrigins, credentials: true },
     }) as Server;
+    if (this.redisUrl) {
+      server.adapter(this.createRedisAdapter(this.redisUrl));
+    }
+    return server;
+  }
+
+  /** Nest calls it after every Socket.IO server was closed. */
+  override async dispose(): Promise<void> {
+    await super.dispose();
+    for (const client of this.redisClients.splice(0)) {
+      client.disconnect();
+    }
+  }
+
+  private createRedisAdapter(url: string): ReturnType<typeof createAdapter> {
+    const logger = new Logger('Redis');
+    // A broadcast that cannot be sent now is worthless later: fail instead of queueing.
+    const publisher = createRedisClient(url, 'socket-pub', logger, {
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 0,
+      commandTimeout: PEER_ANSWER_TIMEOUT_MS,
+    });
+    // The subscriptions wait for the connection, however long that takes.
+    const subscriber = createRedisClient(url, 'socket-sub', logger, { maxRetriesPerRequest: null });
+    this.redisClients.push(publisher, subscriber);
+    ignoreRejections(publisher, ['publish']);
+    ignoreRejections(subscriber, ['subscribe', 'psubscribe', 'unsubscribe', 'punsubscribe']);
+    return createAdapter(publisher, subscriber, { requestsTimeout: PEER_ANSWER_TIMEOUT_MS });
+  }
+}
+
+type AsyncCommand = 'publish' | 'subscribe' | 'psubscribe' | 'unsubscribe' | 'punsubscribe';
+
+/**
+ * The Redis adapter drops the promises of these commands. During an outage or a shutdown they
+ * reject, and an unhandled rejection ends the Node process. The outage itself is logged by
+ * `createRedisClient`.
+ */
+function ignoreRejections(client: Redis, commands: readonly AsyncCommand[]): void {
+  for (const name of commands) {
+    const original = client[name].bind(client) as (...args: unknown[]) => Promise<unknown>;
+    Object.assign(client, {
+      [name]: (...args: unknown[]) => {
+        const result = original(...args);
+        result.catch(() => undefined);
+        return result;
+      },
+    });
   }
 }
