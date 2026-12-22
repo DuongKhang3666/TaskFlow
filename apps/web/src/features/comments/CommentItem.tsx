@@ -22,7 +22,6 @@ const commentEditSchema = createCommentSchema.pick({ body: true });
 export interface CommentItemProps {
   comment: CommentDto;
   currentUserId: string;
-  /** Who can be mentioned in an edit. */
   members: readonly BoardMemberDto[];
   /** Created by this tab, the server has not answered yet. */
   pending: boolean;
@@ -83,6 +82,7 @@ export const CommentItem = memo(function CommentItem({
           <CommentEditor
             comment={comment}
             members={members}
+            currentUserId={currentUserId}
             onSave={(draft) => {
               setEditing(false);
               if (draft.body !== comment.body) {
@@ -131,11 +131,13 @@ interface EditValues {
 function CommentEditor({
   comment,
   members,
+  currentUserId,
   onSave,
   onCancel,
 }: {
   comment: CommentDto;
   members: readonly BoardMemberDto[];
+  currentUserId: string;
   onSave: (draft: CommentDraft) => void;
   onCancel: () => void;
 }) {
@@ -145,7 +147,7 @@ function CommentEditor({
     defaultValues: { body: comment.body },
   });
   const draft = useWatch({ control, name: 'body' });
-  const { onPick, toDraft } = useMentionForm(members, comment.mentions);
+  const { candidates, onPick, toDraft } = useMentionForm(members, currentUserId, comment.mentions);
   const submit = handleSubmit(({ body }) => onSave(toDraft(body)));
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -170,7 +172,7 @@ function CommentEditor({
             onValueChange={field.onChange}
             onBlur={field.onBlur}
             name={field.name}
-            members={members}
+            members={candidates}
             onPick={onPick}
             label={t('comment.editLabel')}
             hideLabel

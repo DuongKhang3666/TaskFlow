@@ -55,11 +55,6 @@ export function CardComments({
   const [deleting, setDeleting] = useState<CommentDto | null>(null);
 
   const comments = useMemo(() => (query.data ? threadComments(query.data) : []), [query.data]);
-  // Mentioning yourself would notify nobody.
-  const others = useMemo(
-    () => members.filter((member) => member.userId !== currentUserId),
-    [members, currentUserId],
-  );
   const canWrite = can(role, 'comment:write');
   const headingId = `comments-${cardId}`;
 
@@ -97,7 +92,9 @@ export function CardComments({
       <h3 id={headingId} className={hideHeading ? 'sr-only' : 'text-[17px] font-semibold text-ink'}>
         {t('comment.title')}
       </h3>
-      {canWrite ? <CommentForm members={others} onCreate={onCreate} /> : null}
+      {canWrite ? (
+        <CommentForm members={members} currentUserId={currentUserId} onCreate={onCreate} />
+      ) : null}
       {query.isPending ? (
         <CommentsSkeleton />
       ) : query.isError && comments.length === 0 ? (
@@ -122,7 +119,7 @@ export function CardComments({
                 key={comment.id}
                 comment={comment}
                 currentUserId={currentUserId}
-                members={others}
+                members={members}
                 pending={isCommentPending(comment)}
                 canEdit={isAuthor}
                 canDelete={canWithOwnership(role, 'comment:delete', isAuthor)}

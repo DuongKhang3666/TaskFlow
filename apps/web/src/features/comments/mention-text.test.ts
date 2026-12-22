@@ -81,6 +81,12 @@ describe('splitMentions', () => {
     ]);
   });
 
+  it('does not find a name inside a word that goes on with a combining accent', () => {
+    expect(splitMentions('@Ań', members)).toEqual([{ kind: 'text', text: '@Ań' }]);
+    // U+0338 has no composed form with "e": it stays a separate character.
+    expect(splitMentions('@Chi Le\u0338', members)[0]?.kind).toBe('text');
+  });
+
   it('leaves HTML as plain text', () => {
     expect(splitMentions('<b>x</b>', members)).toEqual([{ kind: 'text', text: '<b>x</b>' }]);
   });
@@ -88,26 +94,40 @@ describe('splitMentions', () => {
 
 describe('mentionedUserIds', () => {
   it('sends only the picked people still in the text, once', () => {
-    expect(mentionedUserIds('@Chi Le @Chi Le', [chi, binh], members, 20)).toEqual(['u-chi']);
+    expect(mentionedUserIds('@Chi Le @Chi Le', [chi, binh], members)).toEqual(['u-chi']);
   });
 
   it('accepts a name typed by hand', () => {
-    expect(mentionedUserIds('Hỏi @An nhé', [], members, 20)).toEqual(['u-an']);
+    expect(mentionedUserIds('Hỏi @An nhé', [], members)).toEqual(['u-an']);
   });
 
   it('needs a pick to tell members with the same name apart', () => {
     const twin = { id: 'u-chi-2', name: 'Chi Le' };
-    expect(mentionedUserIds('@Chi Le', [], [...members, twin], 20)).toEqual([]);
-    expect(mentionedUserIds('@Chi Le', [twin], [...members, twin], 20)).toEqual(['u-chi-2']);
+    expect(mentionedUserIds('@Chi Le', [], [...members, twin])).toEqual([]);
+    expect(mentionedUserIds('@Chi Le', [twin], [...members, twin])).toEqual(['u-chi-2']);
   });
 
   it('keeps an earlier mention of someone who is no longer a member', () => {
     const gone = { id: 'u-gone', name: 'Dung Pham' };
-    expect(mentionedUserIds('@Dung Pham xem lại', [gone], members, 20)).toEqual(['u-gone']);
-    expect(mentionedUserIds('xem lại', [gone], members, 20)).toEqual([]);
+    expect(mentionedUserIds('@Dung Pham xem lại', [gone], members)).toEqual(['u-gone']);
+    expect(mentionedUserIds('xem lại', [gone], members)).toEqual([]);
   });
 
-  it('stops at the limit', () => {
-    expect(mentionedUserIds('@An @Chi Le', [], members, 1)).toEqual(['u-an']);
+  it('stands for as many people as the name occurs, the latest pick first', () => {
+    const twin = { id: 'u-chi-2', name: 'Chi Le' };
+    // Picked one, deleted it, picked the other: only the other one is meant.
+    expect(mentionedUserIds('@Chi Le', [chi, twin], [...members, twin])).toEqual(['u-chi-2']);
+    expect(mentionedUserIds('@Chi Le', [twin, chi], [...members, twin])).toEqual(['u-chi']);
+    expect(mentionedUserIds('@Chi Le và @Chi Le', [chi, twin], [...members, twin])).toEqual([
+      'u-chi-2',
+      'u-chi',
+    ]);
+  });
+
+  it('matches names and accents typed as separate characters', () => {
+    const body = 'Hỏi @Trần Thị Bình nhé'.normalize('NFD');
+    expect(mentionedUserIds(body, [], members)).toEqual(['u-binh']);
+    const decomposed = { id: 'u-nfd', name: 'Đỗ Hà'.normalize('NFD') };
+    expect(mentionedUserIds('@Đỗ Hà', [], [decomposed])).toEqual(['u-nfd']);
   });
 });

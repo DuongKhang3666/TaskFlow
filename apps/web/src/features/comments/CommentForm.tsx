@@ -43,10 +43,11 @@ export function CommentCounter({ length }: { length: number }) {
  */
 export function CommentForm({
   members,
+  currentUserId,
   onCreate,
 }: {
-  /** Who can be mentioned. */
   members: readonly BoardMemberDto[];
+  currentUserId: string;
   /** `onFailed` gives the text back. */
   onCreate: (draft: CommentDraft, onFailed: (body: string) => void) => void;
 }) {
@@ -57,12 +58,18 @@ export function CommentForm({
       defaultValues: { body: '' },
     });
   const draft = useWatch({ control, name: 'body' });
-  const { onPick, toDraft } = useMentionForm(members);
+  const { candidates, onPick, toDraft, takePicks, restorePicks } = useMentionForm(
+    members,
+    currentUserId,
+  );
 
   const submit = handleSubmit(({ body }) => {
-    onCreate(toDraft(body), (failed) => {
+    const comment = toDraft(body);
+    const picks = takePicks();
+    onCreate(comment, (failed) => {
       if (getValues('body').trim() === '') {
         setValue('body', failed);
+        restorePicks(picks);
       }
     });
     reset({ body: '' });
@@ -93,7 +100,7 @@ export function CommentForm({
                 onValueChange={field.onChange}
                 onBlur={field.onBlur}
                 name={field.name}
-                members={members}
+                members={candidates}
                 onPick={onPick}
                 label={t('comment.formLabel')}
                 hideLabel
