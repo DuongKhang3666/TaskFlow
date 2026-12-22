@@ -132,21 +132,33 @@ export function moveChecklistItem(
 
 // --- realtime (`checklist:changed`, ADR-27) -------------------------------------------------------
 
+/** What the reducer must know about this tab to judge a `checklist:changed` event. */
+export interface ChecklistEventContext {
+  /** This tab has a change of the item in flight. */
+  isInFlight: (itemId: string) => boolean;
+  /** The item is known to be deleted. */
+  isDeleted: (itemId: string) => boolean;
+  /** Something newer than `at` is on screen (`checklist-clock.ts`). */
+  isChecklistStateNewer: (cardId: string, at: string) => boolean;
+}
+
 /**
- * Can the whole-checklist payload of an event replace the cached items? Not while this tab has a
- * change of one of the items in flight (it would undo it on screen), and not when the cache holds
- * an item written after the event: our own answer can overtake an older event. In both cases the
- * caller refetches the card once its mutations settled. The card's `updatedAt` plays no part: a
- * checklist change does not move it (US-CARD-06 AC3).
+ * Can the whole-checklist payload of an event replace what is on screen? Not when it is older than
+ * that (late delivery, or our own answer overtook it), not when it brings a deleted item back, and
+ * not while this tab changes one of its items (it would undo it on screen). In all these cases the
+ * caller refetches once its mutations settled. The card's `updatedAt` plays no part: a checklist
+ * change does not move it (US-CARD-06 AC3).
  */
 export function acceptsChecklistEvent(
-  cached: readonly ChecklistItemDto[],
-  items: readonly ChecklistItemDto[],
+  { cardId, items }: { cardId: string; items: readonly ChecklistItemDto[] },
   occurredAt: string,
-  isInFlight: (id: string) => boolean,
+  context: ChecklistEventContext,
+  /** The items on screen, when the card is open. */
+  cached: readonly ChecklistItemDto[] = [],
 ): boolean {
   return (
-    !cached.some((item) => isInFlight(item.id) || item.updatedAt > occurredAt) &&
-    !items.some((item) => isInFlight(item.id))
+    !context.isChecklistStateNewer(cardId, occurredAt) &&
+    !items.some((item) => context.isInFlight(item.id) || context.isDeleted(item.id)) &&
+    !cached.some((item) => context.isInFlight(item.id) || item.updatedAt > occurredAt)
   );
 }

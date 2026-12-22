@@ -4,6 +4,7 @@ import {
   acceptsChecklistEvent,
   bumpChecklistCounts,
   checklistCounts,
+  type ChecklistEventContext,
   moveChecklistItem,
   patchChecklistItem,
   reinsertChecklistItem,
@@ -12,6 +13,7 @@ import {
   upsertChecklistItem,
   withChecklist,
 } from './checklist-cache';
+import { isChecklistStateNewer, noteChecklistState } from './checklist-clock';
 
 const T1 = '2026-06-01T10:00:00.000Z';
 const T2 = '2026-06-01T11:00:00.000Z';
@@ -54,7 +56,6 @@ const base: CardDetailDto = {
 };
 const detail = withChecklist(base, [item('b', 'a1', { done: true }), item('a', 'a0')]);
 const ids = (card: CardDetailDto) => card.checklist.map((entry) => entry.id);
-const nobody = () => false;
 
 describe('items and counters', () => {
   it('sorts by position and counts', () => {
@@ -105,17 +106,44 @@ describe('items and counters', () => {
 
 describe('acceptsChecklistEvent', () => {
   const items = detail.checklist;
+  const context = (overrides: Partial<ChecklistEventContext> = {}): ChecklistEventContext => ({
+    isInFlight: () => false,
+    isDeleted: () => false,
+    isChecklistStateNewer: () => false,
+    ...overrides,
+  });
+  const payload = (list: ChecklistItemDto[]) => ({ cardId: 'card', items: list });
 
-  it('takes an event written after everything in the cache, even a delete of the newest item', () => {
-    expect(acceptsChecklistEvent(items, [], T3, nobody)).toBe(true);
+  it('takes an event written after everything on screen, even a delete of the newest item', () => {
+    expect(acceptsChecklistEvent(payload([]), T3, context(), items)).toBe(true);
+    expect(acceptsChecklistEvent(payload(items), T3, context())).toBe(true);
   });
 
-  it('refuses an event older than an item in the cache', () => {
-    expect(acceptsChecklistEvent(items, items, T1, nobody)).toBe(false);
+  it('refuses an event older than an item on screen or than the known state of the card', () => {
+    expect(acceptsChecklistEvent(payload(items), T1, context(), items)).toBe(false);
+    const newer = context({ isChecklistStateNewer: (card, at) => card === 'card' && at < T3 });
+    expect(acceptsChecklistEvent(payload(items), T2, newer)).toBe(false);
+    expect(acceptsChecklistEvent(payload(items), T3, newer)).toBe(true);
   });
 
   it('refuses while one of the items has a change in flight', () => {
-    expect(acceptsChecklistEvent(items, [], T3, (id) => id === 'b')).toBe(false);
-    expect(acceptsChecklistEvent([], items, T3, (id) => id === 'b')).toBe(false);
+    const busy = context({ isInFlight: (id) => id === 'b' });
+    expect(acceptsChecklistEvent(payload([]), T3, busy, items)).toBe(false);
+    expect(acceptsChecklistEvent(payload(items), T3, busy)).toBe(false);
+  });
+
+  it('refuses a payload that brings a deleted item back', () => {
+    const gone = context({ isDeleted: (id) => id === 'b' });
+    expect(acceptsChecklistEvent(payload(items), T3, gone)).toBe(false);
+  });
+});
+
+describe('checklist clock', () => {
+  it('only moves forward, per card', () => {
+    noteChecklistState('clock-1', T2);
+    noteChecklistState('clock-1', T1);
+    expect(isChecklistStateNewer('clock-1', T1)).toBe(true);
+    expect(isChecklistStateNewer('clock-1', T2)).toBe(false);
+    expect(isChecklistStateNewer('clock-2', T1)).toBe(false);
   });
 });

@@ -119,7 +119,11 @@ function event<K extends BoardRoomEventName>(
 }
 
 function context(inFlight: string[] = [], deleted: string[] = []): ApplyContext {
-  return { isInFlight: (id) => inFlight.includes(id), isDeleted: (id) => deleted.includes(id) };
+  return {
+    isInFlight: (id) => inFlight.includes(id),
+    isDeleted: (id) => deleted.includes(id),
+    isChecklistStateNewer: () => false,
+  };
 }
 
 const ctx = context();
@@ -508,6 +512,18 @@ describe('checklist:changed', () => {
     const inFlight = applyBoardEvent(before, changed, context(['i1']));
     expect(inFlight.board).toBe(before);
     expect(inFlight.resync).toBe(true);
+  });
+
+  it('never applies an event older than the known state, or one with a deleted item', () => {
+    const before = board();
+    const late: ApplyContext = { ...ctx, isChecklistStateNewer: () => true };
+    const detail = detailOf([item('i1')]);
+    for (const context_ of [late, context([], ['i2'])]) {
+      const out = applyBoardEvent(before, changed, context_);
+      expect(out.board).toBe(before);
+      expect(out.resync).toBe(true);
+      expect(applyCardDetailEvent(detail, changed, context_)).toEqual({ detail, refetch: true });
+    }
   });
 
   it('replaces the items of the open card, sorted, whatever the card updatedAt is', () => {

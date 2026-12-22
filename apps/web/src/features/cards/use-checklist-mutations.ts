@@ -1,6 +1,7 @@
 import type { ChecklistItemDto, UpdateChecklistItemInput } from '@taskflow/shared';
 import { boardApi } from '../boards/api';
 import { appendPosition, findCard, mapCard, OPTIMISTIC_TIMESTAMP } from '../boards/board-cache';
+import { markDeleted } from '../boards/deleted-entities';
 import { type BoardMutationVars, useBoardMutation } from '../boards/use-board-mutation';
 import {
   bumpChecklistCounts,
@@ -12,6 +13,7 @@ import {
   replaceChecklistItem,
   upsertChecklistItem,
 } from './checklist-cache';
+import { noteChecklistState } from './checklist-clock';
 
 /**
  * Optimistic checklist mutations (US-CARD-06 AC4) on `useBoardMutation`: the items change in the
@@ -24,6 +26,10 @@ import {
  * another per card, so items typed quickly keep the order they were typed in.
  */
 const orderQueue = (cardId: string) => `checklist:${cardId}`;
+
+/** An event older than our own answer must not put the previous state back. */
+const noteOwnChange = ({ cardId, updatedAt }: ChecklistItemDto) =>
+  noteChecklistState(cardId, updatedAt);
 
 interface ChecklistVars extends BoardMutationVars {
   cardId: string;
@@ -67,6 +73,7 @@ export function useCreateChecklistItem(boardId: string) {
       rollback: (detail, _snapshot, { id }) => removeChecklistItem(detail, id),
       commit: (detail, item) => upsertChecklistItem(detail, item),
     },
+    onServerData: noteOwnChange,
     onFailed: ({ title, onFailed }) => onFailed?.(title),
   });
 }
@@ -106,6 +113,7 @@ export function useUpdateChecklistItem(boardId: string) {
       },
       commit: (detail, item) => replaceChecklistItem(detail, item),
     },
+    onServerData: noteOwnChange,
   });
 }
 
@@ -137,6 +145,7 @@ export function useMoveChecklistItem(boardId: string) {
       },
       commit: (detail, item) => replaceChecklistItem(detail, item),
     },
+    onServerData: noteOwnChange,
   });
 }
 
@@ -153,6 +162,8 @@ export function useDeleteChecklistItem(boardId: string) {
     kind: 'delete',
     entityId: ({ itemId }) => itemId,
     request: ({ itemId, mutationId }) => boardApi.deleteChecklistItem(itemId, mutationId),
+    // An event sent before the delete still carries the item (its payload is the whole list).
+    onServerData: (_data, { itemId }) => markDeleted([itemId]),
     optimistic: (board, { cardId, done }) =>
       mapCard(board, cardId, (card) => bumpChecklistCounts(card, -1, done ? -1 : 0)),
     rollback: (board, snapshot, { cardId, done }) =>

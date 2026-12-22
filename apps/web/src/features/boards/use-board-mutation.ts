@@ -91,14 +91,18 @@ function isRefetching(state: { data: unknown; fetchStatus: string } | undefined)
 /**
  * Codes after which our cached board is known to be stale: refetch it (spec 5.5, US-BOARD-04 AC4).
  * `ASSIGNEE_NOT_MEMBER`: the board's member list is outdated (someone left / was removed).
+ * `TARGET_NOT_MEMBER`: the same for someone mentioned in a comment.
  * `LABEL_BOARD_MISMATCH`: the label is not (or no longer) one of this board's labels.
+ * `CHECKLIST_FULL`: others filled the checklist and we missed it.
  */
 const RESYNC_CODES: ReadonlySet<string> = new Set([
   ErrorCode.POSITION_CONFLICT,
   ErrorCode.NOT_FOUND,
   ErrorCode.LIST_BOARD_MISMATCH,
   ErrorCode.ASSIGNEE_NOT_MEMBER,
+  ErrorCode.TARGET_NOT_MEMBER,
   ErrorCode.LABEL_BOARD_MISMATCH,
+  ErrorCode.CHECKLIST_FULL,
 ]);
 
 /**
@@ -242,7 +246,9 @@ export function useBoardMutation<TVars extends BoardMutationVars, TData, TSide =
       const refetchCancelled =
         context?.detailRefetchCancelled === true || context?.sideRefetchCancelled === true;
       if (dependencyFailed) {
-        if ((kind !== 'create' && !ownCreateFailed) || refetchCancelled) {
+        // Also when our own create failed: its rollback only undid the create itself, not what this
+        // change did elsewhere (e.g. the "done" counter of a card after ticking a new item).
+        if (kind !== 'create' || outcome.needsResync || refetchCancelled) {
           resync(vars);
         }
         return;

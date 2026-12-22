@@ -22,6 +22,7 @@ import {
 } from '../boards/board-cache';
 import {
   acceptsChecklistEvent,
+  type ChecklistEventContext,
   checklistCounts,
   withChecklist,
   withChecklistCounts,
@@ -73,7 +74,7 @@ export type BoardRoomEvent = {
   [K in BoardRoomEventName]: { name: K; envelope: SocketEnvelope<ServerToClientPayloads[K]> };
 }[BoardRoomEventName];
 
-export interface ApplyContext {
+export interface ApplyContext extends ChecklistEventContext {
   /** This tab has an optimistic mutation of this entity in flight. */
   isInFlight: (id: string) => boolean;
   /** The server reported this entity as deleted (tombstone). */
@@ -267,11 +268,12 @@ export function applyBoardEvent(
 
     case 'checklist:changed': {
       // The counters are absolute (whole checklist in the payload), hence idempotent.
-      const { cardId, items } = event.envelope.data;
+      const { data, occurredAt } = event.envelope;
+      const { cardId, items } = data;
       if (ctx.isDeleted(cardId)) {
         return keep(board);
       }
-      if (!findCard(board, cardId) || items.some((item) => ctx.isInFlight(item.id))) {
+      if (!findCard(board, cardId) || !acceptsChecklistEvent(data, occurredAt, ctx)) {
         return resync(board);
       }
       return changed(
@@ -371,9 +373,8 @@ export function applyCardDetailEvent(
       return { detail, refetch: true };
     case 'checklist:changed': {
       const { data, occurredAt } = event.envelope;
-      const { items } = data;
-      return acceptsChecklistEvent(detail.checklist, items, occurredAt, ctx.isInFlight)
-        ? { detail: withChecklist(detail, items), refetch: false }
+      return acceptsChecklistEvent(data, occurredAt, ctx, detail.checklist)
+        ? { detail: withChecklist(detail, data.items), refetch: false }
         : { detail, refetch: true };
     }
     default:

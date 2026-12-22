@@ -1,5 +1,5 @@
 import type { BoardDetailDto, CardDetailDto } from '@taskflow/shared';
-import { notifyManager, type QueryClient } from '@tanstack/react-query';
+import { notifyManager, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { isOwnMutation } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
 import type { AppSocket } from '../../lib/socket';
@@ -8,6 +8,7 @@ import { requestBoardResync } from '../boards/board-resync';
 import { isDeleted, markDeleted } from '../boards/deleted-entities';
 import { isEntityInFlight } from '../boards/mutation-chains';
 import { stripLabelFromCardDetails } from '../cards/card-detail-cache';
+import { isChecklistStateNewer, noteChecklistState } from '../cards/checklist-clock';
 import {
   applyCommentEvent,
   type CommentEvent,
@@ -69,6 +70,7 @@ export interface BoardSyncOptions {
 const applyContext: ApplyContext = {
   isInFlight: isEntityInFlight,
   isDeleted: (id) => isDeleted(id),
+  isChecklistStateNewer,
 };
 
 function cardDetailOfBoard(data: unknown, boardId: string): data is CardDetailDto {
@@ -93,6 +95,11 @@ function isBoardQueryKey(key: readonly unknown[], boardId: string): boolean {
   return key.length === 2 && key[0] === 'board' && key[1] === boardId;
 }
 
+/** `['card', cardId]` -> `cardId`, else `null`. */
+function detailCardId(key: readonly unknown[]): string | null {
+  return key.length === 2 && key[0] === 'card' && typeof key[1] === 'string' ? key[1] : null;
+}
+
 /** `['card', cardId, 'comments']` -> `cardId`, else `null`. */
 function threadCardId(key: readonly unknown[]): string | null {
   return key.length === 3 &&
@@ -110,6 +117,8 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
   let refetchAfterFetch = false;
   /** Cards whose running thread GET may answer with a state older than an applied event. */
   const threadsToRefetch = new Set<string>();
+  /** The same for a card detail GET (first load included) and a checklist change. */
+  const detailsToRefetch = new Set<string>();
 
   const activities = startActivitySync(queryClient, boardId);
 
@@ -157,6 +166,14 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
       return;
     }
     const cardKey = queryKeys.card(cardId);
+    // A detail GET still running may have read the checklist before this change, which no
+    // `updatedAt` of the card would tell: once more after it answered (cache subscription below).
+    if (
+      event.name === 'checklist:changed' &&
+      queryClient.getQueryState(cardKey)?.fetchStatus === 'fetching'
+    ) {
+      detailsToRefetch.add(cardId);
+    }
     const detail = queryClient.getQueryData<CardDetailDto>(cardKey);
     if (!detail) {
       return;
@@ -167,13 +184,12 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     } else if (outcome.detail !== detail) {
       queryClient.setQueryData(cardKey, outcome.detail);
     }
-    // A detail GET that is still running may have read the checklist before this change, which no
-    // `updatedAt` of the card would tell.
-    const overtaken =
-      event.name === 'checklist:changed' &&
-      queryClient.getQueryState(cardKey)?.fetchStatus === 'fetching';
-    if (outcome.refetch || overtaken) {
+    if (outcome.refetch) {
       resync([cardId]);
+    } else if (event.name === 'checklist:changed') {
+      // Applied: what is missing in it was deleted, and must not come back with a late event.
+      const left = new Set(event.envelope.data.items.map((item) => item.id));
+      markDeleted(detail.checklist.flatMap(({ id }) => (left.has(id) ? [] : [id])));
     }
   };
 
@@ -205,15 +221,16 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
   };
 
   /**
-   * Refetches one comment thread after its GET finished. While an optimistic board mutation is in
-   * flight the refetch could flash old values: the board resync (which waits) takes it instead.
+   * Refetches one comment thread or card detail after its GET finished. While an optimistic board
+   * mutation is in flight the refetch could flash old values: the board resync (which waits)
+   * takes it instead.
    */
-  const refetchThread = (cardId: string) => {
+  const refetchExact = (cardId: string, queryKey: QueryKey) => {
     if (queryClient.isMutating({ mutationKey: boardKey }) > 0) {
       resync([cardId]);
       return;
     }
-    void queryClient.invalidateQueries({ queryKey: queryKeys.cardComments(cardId), exact: true });
+    void queryClient.invalidateQueries({ queryKey, exact: true });
   };
 
   const dispatch = (event: BoardRoomEvent) => {
@@ -267,6 +284,10 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
       refetchAfterFetch = true; // the running GET may answer with a state older than this event
     }
     applyToCardDetail(event);
+    if (event.name === 'checklist:changed') {
+      // After both reducers looked at it. Older than the known state: nothing changes.
+      noteChecklistState(event.envelope.data.cardId, envelope.occurredAt);
+    }
     if (isCommentEvent(event)) {
       applyToCommentThread(event);
     }
@@ -288,7 +309,13 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     if (cardId !== null && threadsToRefetch.delete(cardId)) {
       // A failed GET keeps its own error / retry state; a refetch now would only repeat it.
       if (cacheEvent.action.type !== 'error') {
-        refetchThread(cardId);
+        refetchExact(cardId, queryKeys.cardComments(cardId));
+      }
+    }
+    const detailId = detailsToRefetch.size > 0 ? detailCardId(queryKey) : null;
+    if (detailId !== null && detailsToRefetch.delete(detailId)) {
+      if (cacheEvent.action.type !== 'error') {
+        refetchExact(detailId, queryKeys.card(detailId));
       }
     }
   });
@@ -306,6 +333,7 @@ export function startBoardSync(options: BoardSyncOptions): () => void {
     releaseRoom();
     activities.dispose();
     threadsToRefetch.clear();
+    detailsToRefetch.clear();
     unsubscribeCache();
     unlisten();
   };

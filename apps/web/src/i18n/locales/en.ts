@@ -134,7 +134,7 @@ export const en: Messages = {
     ASSIGNEE_NOT_MEMBER: 'Cards can only be assigned to workspace members.',
     LABEL_BOARD_MISMATCH: 'This label belongs to another board.',
     LIST_BOARD_MISMATCH: 'A card cannot be moved to a list of another board.',
-    TARGET_NOT_MEMBER: 'The new owner must be a member of the workspace.',
+    TARGET_NOT_MEMBER: 'That person is not a member of this workspace.',
     RATE_LIMITED: 'You are doing that too fast. Please try again in a few minutes.',
     RATE_LIMITED_RETRY: 'You are doing that too fast. Please try again in {seconds} seconds.',
     INTERNAL_ERROR: 'Something went wrong on our side. Please try again later.',

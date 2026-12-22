@@ -136,7 +136,7 @@ export const vi = {
     ASSIGNEE_NOT_MEMBER: 'Chỉ có thể giao việc cho thành viên của workspace.',
     LABEL_BOARD_MISMATCH: 'Nhãn này thuộc về board khác.',
     LIST_BOARD_MISMATCH: 'Không thể chuyển card sang danh sách của board khác.',
-    TARGET_NOT_MEMBER: 'Người nhận phải là thành viên của workspace.',
+    TARGET_NOT_MEMBER: 'Người này không phải là thành viên của workspace.',
     RATE_LIMITED: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.',
     RATE_LIMITED_RETRY: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau {seconds} giây.',
     INTERNAL_ERROR: 'Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.',
