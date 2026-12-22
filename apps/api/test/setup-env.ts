@@ -26,6 +26,7 @@ const fixed: Record<string, string> = {
   THROTTLE_REFRESH_PER_MIN: HIGH_LIMIT,
   THROTTLE_DEMO_LOGIN_PER_MIN: HIGH_LIMIT,
   THROTTLE_UPLOAD_PER_MIN: HIGH_LIMIT,
+  THROTTLE_INVITE_PER_MIN: HIGH_LIMIT,
 };
 Object.assign(process.env, fixed);
 

@@ -749,4 +749,31 @@ describe('invitations (e2e)', () => {
       expect(res.body).toEqual([expect.objectContaining({ id: invitation.id, invitedBy: null })]);
     });
   });
+
+  describe('rate limit (spec 10.1 S8)', () => {
+    let limited: TestApp;
+
+    beforeAll(async () => {
+      limited = await createTestApp({ env: { THROTTLE_INVITE_PER_MIN: '2' } });
+    });
+    afterAll(() => limited.close());
+
+    it('answers 429 RATE_LIMITED per user; another admin is not affected', async () => {
+      const fixture = await createWorkspaceWithMembers(limited);
+      const send = (by: Actor) =>
+        limited.post(
+          invitationsUrl(fixture.workspace.id),
+          { email: uniqueEmail(), role: 'MEMBER' },
+          { token: by.token },
+        );
+      expect((await send(fixture.owner)).status).toBe(201);
+      expect((await send(fixture.owner)).status).toBe(201);
+      const res = await send(fixture.owner);
+      expectError(res, 429, ErrorCode.RATE_LIMITED);
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      expect(await limited.prisma.workspaceInvitation.count()).toBe(2);
+
+      expect((await send(fixture.admins[0] as Actor)).status).toBe(201);
+    });
+  });
 });

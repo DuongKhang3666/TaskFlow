@@ -1844,7 +1844,7 @@ Domain event không broadcast: `board.created`, `workspace.updated`, `invitation
 | S5 | OAuth | State ngẫu nhiên qua cookie `tf_oauth_state`; chỉ liên kết khi `email_verified=true`; không đặt token lên URL. |
 | S6 | Headers | `helmet()` cho API; Caddy thêm `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy: strict-origin-when-cross-origin`, CSP cho SPA: `default-src 'self'; img-src 'self' https://res.cloudinary.com https://lh3.googleusercontent.com data:; connect-src 'self'; style-src 'self' 'unsafe-inline'`. |
 | S7 | CORS | Whitelist `CORS_ORIGINS` (dấu phẩy), `credentials: true`, `allowedHeaders: ['Authorization','Content-Type','X-Client-Mutation-Id','X-Request-Id']`, `exposedHeaders: ['X-Request-Id','Retry-After']`. Áp dụng cho cả Socket.IO. |
-| S8 | Rate limit | `@nestjs/throttler`: register 5/phút/IP, login 10/phút/IP, refresh 30/phút/IP, demo-login 20/phút/IP, upload 30/phút/user. Mọi ngưỡng ghi đè được bằng env `THROTTLE_*` (mục 12.1). `app.set('trust proxy', TRUST_PROXY)` để lấy IP thật sau Caddy. |
+| S8 | Rate limit | `@nestjs/throttler`: register 5/phút/IP, login 10/phút/IP, refresh 30/phút/IP, demo-login 20/phút/IP, upload 30/phút/user, tạo lời mời 20/phút/user. Mọi ngưỡng ghi đè được bằng env `THROTTLE_*` (mục 12.1). `app.set('trust proxy', TRUST_PROXY)` để lấy IP thật sau Caddy. |
 | S9 | IDOR | Mọi truy cập tài nguyên đi qua `AccessService` (một query join tới `workspace_members`). Không bao giờ tin `workspaceId`/`boardId` trong body; suy ra từ tài nguyên. |
 | S10 | Input | Zod ở mọi body/query/param (param id dùng `z.uuid()`); `express.json({ limit: '100kb' })`; giới hạn độ dài mọi chuỗi. Prisma tham số hoá; cấm `$queryRawUnsafe`. |
 | S11 | XSS | React escape mặc định; cấm `dangerouslySetInnerHTML`. Mô tả/comment hiển thị plain text (`whitespace-pre-wrap`). |
@@ -2063,7 +2063,7 @@ File `.env.example` ở gốc repo liệt kê tất cả (giá trị giả). Dev
 | `UPLOAD_MAX_BYTES` | | `10485760` | 10 MB (Q6) |
 | `DUE_SOON_CHECK_INTERVAL_MS` | | `300000` | 5 phút |
 | `DUE_SOON_WINDOW_HOURS` | | `24` | |
-| `THROTTLE_REGISTER_PER_MIN` / `THROTTLE_LOGIN_PER_MIN` / `THROTTLE_REFRESH_PER_MIN` / `THROTTLE_DEMO_LOGIN_PER_MIN` / `THROTTLE_UPLOAD_PER_MIN` | | `5` / `10` / `30` / `20` / `30` | Ghi đè ngưỡng rate limit (Q10) |
+| `THROTTLE_REGISTER_PER_MIN` / `THROTTLE_LOGIN_PER_MIN` / `THROTTLE_REFRESH_PER_MIN` / `THROTTLE_DEMO_LOGIN_PER_MIN` / `THROTTLE_UPLOAD_PER_MIN` / `THROTTLE_INVITE_PER_MIN` | | `5` / `10` / `30` / `20` / `30` / `20` | Ghi đè ngưỡng rate limit (Q10) |
 | `DEMO_MODE` | | `false` (`true` trong `.env.demo`) | Bật `POST /auth/demo-login` và nút demo |
 | `DEMO_USER_EMAIL` | khi `DEMO_MODE` | `an@taskflow.test` | User mà demo-login đăng nhập vào |
 | `SEED_DEMO_PASSWORD` | khi seed | | Mật khẩu chung cho các tài khoản demo (để thử đăng nhập bằng mật khẩu và vai trò khác) |
