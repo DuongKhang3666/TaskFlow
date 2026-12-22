@@ -82,6 +82,8 @@ export function DueDatePicker({
     <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
       <Input
         type="datetime-local"
+        // The side column is narrow: "12/31/2026 05:00 PM" and the calendar icon must both fit.
+        className="px-2.5! text-sm!"
         label={t('card.dueDate.label')}
         hint={t('card.dueDate.timeZone', { zone: browserTimeZone() })}
         error={formState.errors.dueAt}
