@@ -25,7 +25,7 @@ export const vi = {
   layout: {
     skipToContent: 'Bỏ qua tới nội dung chính',
     homeLink: 'Về trang chủ TaskFlow',
-    userMenu: 'Menu tài khoản',
+    userMenu: '{name}, menu tài khoản',
     account: 'Tài khoản',
     myInvitations: 'Lời mời của tôi',
     logout: 'Đăng xuất',

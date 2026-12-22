@@ -25,7 +25,7 @@ function UserMenu() {
   ];
   return (
     <Dropdown
-      label={t('layout.userMenu')}
+      label={t('layout.userMenu', { name: user.name })}
       items={items}
       header={
         <div className="min-w-0">
