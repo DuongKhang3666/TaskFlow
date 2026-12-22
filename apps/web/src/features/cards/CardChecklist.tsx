@@ -1,19 +1,5 @@
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   type CardDetailDto,
@@ -31,6 +17,7 @@ import { cn } from '../../lib/cn';
 import { zodFormResolver } from '../../lib/form';
 import { createMutationId } from '../../lib/mutation-registry';
 import { computeAfterId, reorderWithin } from '../boards/dnd/compute-after-id';
+import { useSortableSensors } from '../boards/dnd/sensors';
 import { GripIcon } from '../boards/icons';
 import { DrawnCheckIcon, useJustTurnedOn } from '../boards/motion/DrawnCheckIcon';
 import { TitleEditor } from '../boards/TitleEditor';
@@ -83,11 +70,7 @@ export function CardChecklist({
   const { mutate: deleteItem } = useDeleteChecklistItem(boardId);
   const inputRef = useRef<HTMLDivElement>(null);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const sensors = useSortableSensors();
   const ids = useMemo(() => items.map((item) => item.id), [items]);
   /** Order on screen between the drop and the optimistic cache update (a tick later). */
   const [dropped, setDropped] = useState<{
@@ -95,6 +78,8 @@ export function CardChecklist({
     ids: readonly string[];
   } | null>(null);
   const order = dropped?.items === items ? dropped.ids : ids;
+  /** dnd-kit wants a mutable array, and a stable one: a new one re-renders every row. */
+  const sortableIds = useMemo(() => [...order], [order]);
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const titleOf = useCallback((id: string | number) => byId.get(String(id))?.title ?? '', [byId]);
 
@@ -159,9 +144,11 @@ export function CardChecklist({
     [updateItem, cardId],
   );
   const onDelete = useCallback(
-    (item: ChecklistItemDto) => {
+    (item: ChecklistItemDto, row: Element | null) => {
+      // The pressed button goes away: on to the next item, the previous one, or the add field.
+      const neighbour = row?.nextElementSibling ?? row?.previousElementSibling ?? inputRef.current;
+      neighbour?.querySelector('input')?.focus();
       deleteItem({ mutationId: createMutationId(), cardId, itemId: item.id, done: item.done });
-      inputRef.current?.querySelector('input')?.focus(); // the pressed button is gone
     },
     [deleteItem, cardId],
   );
@@ -216,7 +203,7 @@ export function CardChecklist({
         onDragEnd={onDragEnd}
         onDragCancel={endDrag}
       >
-        <SortableContext items={[...order]} strategy={verticalListSortingStrategy}>
+        <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
           <ul aria-label={t('checklist.title')} className="-mx-2 flex flex-col empty:hidden">
             {order.map((id) => {
               const item = byId.get(id);
@@ -273,7 +260,7 @@ const ChecklistRow = memo(function ChecklistRow({
   canWrite: boolean;
   onToggle: (item: ChecklistItemDto) => void;
   onRename: (item: ChecklistItemDto, title: string) => void;
-  onDelete: (item: ChecklistItemDto) => void;
+  onDelete: (item: ChecklistItemDto, row: Element | null) => void;
 }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -350,7 +337,7 @@ const ChecklistRow = memo(function ChecklistRow({
         <>
           <button
             type="button"
-            onClick={() => onDelete(item)}
+            onClick={(event) => onDelete(item, event.currentTarget.closest('li'))}
             aria-label={t('checklist.delete', { title: item.title })}
             title={t('common.delete')}
             className={cn(ROW_BUTTON, 'hover:text-danger-ink')}

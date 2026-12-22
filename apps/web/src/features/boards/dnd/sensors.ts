@@ -83,13 +83,23 @@ class PressTouchSensor extends TouchSensor {
   ];
 }
 
-/** Pointer (5 px to start, so clicks still work), touch (200 ms hold) and keyboard sensors. */
-export function useBoardSensors() {
+/**
+ * Pointer (5 px to start, so clicks still work), touch (200 ms hold) and keyboard sensors for any
+ * sortable. The plain `PointerSensor` must not be used: it also takes touches, which the browser
+ * then cancels to scroll the page.
+ */
+export function useSortableSensors(
+  coordinateGetter: KeyboardCoordinateGetter = sortableKeyboardCoordinates,
+) {
   return useSensors(
     useSensor(MousePenSensor, { activationConstraint: { distance: 5 } }),
     useSensor(PressTouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: boardKeyboardCoordinates }),
+    useSensor(KeyboardSensor, { coordinateGetter }),
   );
+}
+
+export function useBoardSensors() {
+  return useSortableSensors(boardKeyboardCoordinates);
 }
 
 /**
