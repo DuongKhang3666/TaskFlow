@@ -98,7 +98,9 @@ export function InviteAcceptPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6 px-4 pt-10 pb-16 sm:pt-16">
-      <InvitationIllustration />
+      <div className="-ml-[54px]">
+        <InvitationIllustration />
+      </div>
       <div>
         <p className="text-base text-muted">
           {invitation.invitedBy

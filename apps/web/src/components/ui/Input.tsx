@@ -140,7 +140,7 @@ export function PasswordInput(props: Omit<InputProps, 'type' | 'trailing'>) {
           title={toggleLabel}
           className="inline-flex size-9 items-center justify-center rounded-lg text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
         >
-          {visible ? <EyeOffIcon /> : <EyeIcon />}
+          {visible ? <EyeOffIcon width={18} height={18} /> : <EyeIcon width={18} height={18} />}
         </button>
       }
     />

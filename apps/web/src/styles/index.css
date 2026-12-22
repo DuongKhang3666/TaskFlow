@@ -168,6 +168,11 @@ body {
   color: var(--ink);
 }
 
+/* Edge draws its own reveal button next to ours. */
+input::-ms-reveal {
+  display: none;
+}
+
 /* Motion shared by dialogs, menus and toasts. Exit times match EXIT_MS in lib/motion.ts. */
 @keyframes tf-fade-in {
   from {

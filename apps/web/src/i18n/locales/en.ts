@@ -43,7 +43,7 @@ export const en: Messages = {
     },
     register: {
       title: 'Create your account',
-      subtitle: 'Start organising work with your team.',
+      subtitle: 'Start organizing work with your team.',
       submit: 'Create account',
       hasAccount: 'Already have an account?',
       loginLink: 'Sign in',
@@ -64,7 +64,7 @@ export const en: Messages = {
       cards: {
         login: 'Sign-in page',
         empty: 'Empty state for boards',
-        rateLimit: 'Show the sign-in attempt limit',
+        rateLimit: 'Warn before the login limit',
         shortcuts: 'Keyboard shortcut sheet',
         export: 'Export a board to CSV',
         detail: 'Card details window',
@@ -260,14 +260,11 @@ export const en: Messages = {
     roleConfirmMessage: 'Their permissions in this workspace change immediately.',
     roleConfirm: 'Change role',
     roleChanged: '{name} is now {role}.',
-    remove: 'Remove',
-    removeLabel: 'Remove {name} from the workspace',
     removeConfirmTitle: 'Remove {name} from the workspace?',
     removeConfirmMessage:
       'They will lose access and be unassigned from every card in this workspace.',
     removeConfirm: 'Remove member',
     transfer: 'Transfer ownership',
-    transferLabel: 'Transfer ownership to {name}',
     transferConfirmTitle: 'Transfer ownership to {name}?',
     transferConfirmMessage:
       'You will become an Admin and lose the right to delete the workspace or transfer ownership. Only the new owner can undo this.',

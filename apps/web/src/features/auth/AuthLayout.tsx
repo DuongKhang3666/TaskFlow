@@ -24,7 +24,9 @@ export function AuthLayout({
         <header className="flex items-center justify-between gap-3 pt-5 lg:pt-[30px]">
           <LogoLink to="/" />
           <div className="flex items-center gap-3">
-            <LanguageSwitcher className="gap-x-4" />
+            <div className="hidden sm:block">
+              <LanguageSwitcher className="gap-x-4" />
+            </div>
             <ThemeMenu />
           </div>
         </header>
@@ -35,6 +37,9 @@ export function AuthLayout({
           {subtitle ? <p className="mt-1.5 text-base text-muted">{subtitle}</p> : null}
           <div className="mt-6 flex flex-col gap-6">{children}</div>
           {footer ? <div className="mt-8 text-[15px] text-muted">{footer}</div> : null}
+          <div className="mt-6 sm:hidden">
+            <LanguageSwitcher />
+          </div>
         </main>
       </div>
       <div className="sticky top-0 hidden h-dvh overflow-hidden lg:block">
