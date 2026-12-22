@@ -642,6 +642,8 @@ async function main(): Promise<void> {
                   authorId: ids[author],
                   body,
                   createdAt: commentCreatedAt,
+                  // Equal to createdAt, or the UI marks every seeded comment "(edited)".
+                  updatedAt: commentCreatedAt,
                   mentions: { create: mentioned.map((key) => ({ userId: ids[key] })) },
                 },
                 select: { id: true },

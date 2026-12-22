@@ -1,0 +1,16 @@
+{
+  "name": "@taskflow/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TaskFlow browser end-to-end tests (Playwright, Chromium)",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "media": "playwright test -c playwright.media.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5"
+  }
+}
