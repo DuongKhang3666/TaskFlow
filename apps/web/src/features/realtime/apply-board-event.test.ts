@@ -2,6 +2,7 @@ import type {
   BoardDetailDto,
   CardDetailDto,
   CardSummaryDto,
+  ChecklistItemDto,
   CommentDto,
   LabelDto,
   ListDto,
@@ -453,5 +454,87 @@ describe('applyCardDetailEvent', () => {
         ctx,
       ).refetch,
     ).toBe(true);
+  });
+});
+
+describe('checklist:changed', () => {
+  const item = (id: string, overrides: Partial<ChecklistItemDto> = {}): ChecklistItemDto => ({
+    id,
+    cardId: C1,
+    title: id,
+    done: false,
+    position: 'a0',
+    createdAt: OLD,
+    updatedAt: NOW,
+    ...overrides,
+  });
+  const items = [item('i2', { position: 'a1' }), item('i1', { done: true })];
+  const changed = event('checklist:changed', { cardId: C1, items });
+  const detailOf = (checklist: ChecklistItemDto[], overrides: Partial<CardDetailDto> = {}) => ({
+    ...card(C1),
+    description: null,
+    attachments: [],
+    checklist,
+    ...overrides,
+  });
+
+  it('is about its card', () => {
+    expect(cardIdOfEvent(changed)).toBe(C1);
+  });
+
+  it('sets the counters of the card face without looking at the card updatedAt', () => {
+    const before = board();
+    // The card is newer than the event; a checklist change does not move `updatedAt`.
+    const cards = before.cards.map((c) => ({ ...c, updatedAt: '2026-06-02T00:00:00.000Z' }));
+    const out = applyBoardEvent({ ...before, cards }, changed, ctx);
+    expect(out.board.cards[0]).toMatchObject({ checklistTotal: 2, checklistDone: 1 });
+    expect(out.board.cards[1]).toBe(cards[1]);
+    expect(out.resync).toBe(false);
+  });
+
+  it('is idempotent on the board', () => {
+    const once = applyBoardEvent(board(), changed, ctx).board;
+    expect(applyBoardEvent(once, changed, ctx).board.cards[0]).toBe(once.cards[0]);
+  });
+
+  it('drops a deleted card, resyncs for an unknown card or an item in flight', () => {
+    const before = board();
+    expect(applyBoardEvent(before, changed, context([], [C1]))).toMatchObject({
+      board: before,
+      resync: false,
+    });
+    const unknown = event('checklist:changed', { cardId: 'unknown', items });
+    expect(applyBoardEvent(before, unknown, ctx).resync).toBe(true);
+    const inFlight = applyBoardEvent(before, changed, context(['i1']));
+    expect(inFlight.board).toBe(before);
+    expect(inFlight.resync).toBe(true);
+  });
+
+  it('replaces the items of the open card, sorted, whatever the card updatedAt is', () => {
+    const detail = detailOf([item('gone')], { updatedAt: '2026-06-02T00:00:00.000Z' });
+    const out = applyCardDetailEvent(detail, changed, ctx);
+    expect(out.refetch).toBe(false);
+    expect(out.detail?.checklist.map((i) => i.id)).toEqual(['i1', 'i2']);
+    expect(out.detail).toMatchObject({ checklistTotal: 2, checklistDone: 1 });
+  });
+
+  it('refetches the open card instead of undoing something newer or in flight', () => {
+    const newer = detailOf([item('i1', { updatedAt: '2026-06-01T14:00:00.000Z' })]);
+    expect(applyCardDetailEvent(newer, changed, ctx)).toEqual({ detail: newer, refetch: true });
+    const detail = detailOf([item('i1')]);
+    expect(applyCardDetailEvent(detail, changed, context(['i1']))).toEqual({
+      detail,
+      refetch: true,
+    });
+  });
+
+  it('keeps the checklist when a card:updated carries other counters', () => {
+    const detail = detailOf(items, { checklistTotal: 2, checklistDone: 1 });
+    const out = applyCardDetailEvent(
+      detail,
+      event('card:updated', { card: card(C1, { title: 'New', updatedAt: NEW }) }),
+      ctx,
+    );
+    expect(out.detail).toMatchObject({ title: 'New', checklistTotal: 2, checklistDone: 1 });
   });
 });
