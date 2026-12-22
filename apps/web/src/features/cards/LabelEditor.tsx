@@ -71,7 +71,6 @@ export function LabelEditor({
         autoComplete="off"
         autoFocus
         error={formState.errors.name}
-        className="h-10"
         {...register('name')}
       />
       <Controller

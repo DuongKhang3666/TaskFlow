@@ -22,6 +22,9 @@ import {
 
 const MAX_OPTIONS = 6;
 
+/** The field may sit at the bottom edge of the dialog, which scrolls. */
+const showWhole = (list: HTMLUListElement | null) => list?.scrollIntoView({ block: 'nearest' });
+
 type TextAreaBaseProps = Omit<
   ComponentPropsWithRef<typeof TextArea>,
   'value' | 'defaultValue' | 'onChange' | 'ref'
@@ -154,6 +157,7 @@ export function MentionTextArea({
       />
       {open ? (
         <ul
+          ref={showWhole}
           id={listId}
           role="listbox"
           aria-label={t('comment.mention.listLabel')}

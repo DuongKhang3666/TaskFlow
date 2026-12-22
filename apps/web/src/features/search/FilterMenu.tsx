@@ -91,7 +91,7 @@ export function FilterMenu({
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'inline-flex h-10 items-center gap-1.5 rounded-[10px] border px-3 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand',
+          'inline-flex h-11 items-center gap-1.5 rounded-[10px] border px-3.5 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand',
           count > 0
             ? 'border-brand bg-brand-soft text-brand-ink hover:bg-brand-soft'
             : 'border-line-strong bg-raised text-ink hover:bg-sunken',

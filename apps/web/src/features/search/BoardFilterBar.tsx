@@ -148,7 +148,6 @@ export function BoardFilterBar({
               maxLength={LIMITS.searchQueryMax}
               onChange={(event) => setKeyword(event.target.value)}
               autoComplete="off"
-              className="h-10"
             />
           </div>
           <FilterMenu
@@ -179,7 +178,6 @@ export function BoardFilterBar({
             <Select
               label={t('filter.completed')}
               hideLabel
-              dense
               value={completedValue}
               onChange={(event) => {
                 const value = event.target.value as CompletedValue;

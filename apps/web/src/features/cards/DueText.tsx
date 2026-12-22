@@ -61,7 +61,8 @@ export function DueText({
       title={full}
       className={cn(
         'inline-flex items-center gap-1.5 whitespace-nowrap',
-        DUE_STYLES[status],
+        // In the modal the date is a value next to its label, not a quiet hint.
+        withTime && status === 'later' ? 'text-ink' : DUE_STYLES[status],
         className,
       )}
     >

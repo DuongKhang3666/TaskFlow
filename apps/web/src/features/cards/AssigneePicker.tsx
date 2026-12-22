@@ -54,7 +54,6 @@ export function AssigneePicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           autoComplete="off"
-          className="h-10"
         />
       ) : null}
       {visible.length === 0 ? (

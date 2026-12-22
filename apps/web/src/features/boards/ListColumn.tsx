@@ -115,7 +115,7 @@ function ListColumnImpl({
       {isDropTarget ? (
         <span
           aria-hidden="true"
-          className="absolute -inset-x-2 -top-2 -bottom-1 rounded-2xl bg-tone/10 motion-safe:animate-[tf-fade-in_150ms_ease-out]"
+          className="absolute -inset-x-2 -top-2 -bottom-1 rounded-2xl bg-tone/5 motion-safe:animate-[tf-fade-in_150ms_ease-out]"
         />
       ) : null}
       {/* The whole bar is the pointer / touch handle; the grip is the keyboard one. */}
@@ -182,13 +182,17 @@ function ListColumnImpl({
               items={menuItems}
               footer={
                 permissions.canWriteList ? (
-                  <ColorPicker
-                    label={t('list.color')}
-                    colors={LIST_COLORS}
-                    value={list.color}
-                    onChange={(color) => actions.updateList(list.id, { color })}
-                    labelFor={(color) => t(`board.colors.${color}`)}
-                  />
+                  // Two rows of colors: the menu stays as narrow as a list, so it never leaves the
+                  // screen on the left of the first one.
+                  <div className="w-50">
+                    <ColorPicker
+                      label={t('list.color')}
+                      colors={LIST_COLORS}
+                      value={list.color}
+                      onChange={(color) => actions.updateList(list.id, { color })}
+                      labelFor={(color) => t(`board.colors.${color}`)}
+                    />
+                  </div>
                 ) : undefined
               }
               className="[&>button]:text-white [&>button]:hover:bg-black/15 [&>button]:focus-visible:-outline-offset-2 [&>button]:focus-visible:outline-white"
