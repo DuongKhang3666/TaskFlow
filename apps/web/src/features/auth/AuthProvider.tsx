@@ -58,6 +58,8 @@ export interface AuthContextValue {
   loggedOutByUser: boolean;
   /** Where the guest-only guard sends the user after a demo login; `null` for the usual target. */
   landing: string | null;
+  /** Forgets `landing`; called when the user leaves the guest-only pages. */
+  clearLanding: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -78,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [booted, setBooted] = useState(() => getSession() !== null);
   const [loggedOutByUser, setLoggedOutByUser] = useState(false);
   const [landing, setLanding] = useState<string | null>(null);
+  const clearLanding = useCallback(() => setLanding(null), []);
   const localeRequestRef = useRef(0);
 
   const user = session?.user ?? null;
@@ -92,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoggedOutByUser(false);
         if (lastUserId !== null && lastUserId !== auth.user.id) {
           queryClient.clear(); // another account took over this browser: drop its data
+          setLanding(null);
         }
         lastUserId = auth.user.id;
         queryClient.setQueryData(queryKeys.me(), auth.user);
@@ -217,8 +221,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, login, register, demoLogin, logout, loggedOutByUser, landing }),
-    [status, user, login, register, demoLogin, logout, loggedOutByUser, landing],
+    () => ({
+      status,
+      user,
+      login,
+      register,
+      demoLogin,
+      logout,
+      loggedOutByUser,
+      landing,
+      clearLanding,
+    }),
+    [status, user, login, register, demoLogin, logout, loggedOutByUser, landing, clearLanding],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

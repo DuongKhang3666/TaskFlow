@@ -184,6 +184,7 @@ export const vi = {
     },
     list: {
       title: 'Workspace của bạn',
+      joined: 'Workspace đã tham gia',
       create: 'Tạo workspace',
       loadFailed: 'Không tải được danh sách workspace.',
       memberCount: { one: '{count} thành viên', other: '{count} thành viên' },
@@ -302,6 +303,8 @@ export const vi = {
       resultTitle: 'Lời mời đã sẵn sàng',
       resultDescription:
         'Gửi liên kết này cho {email}. Liên kết có hiệu lực 7 ngày và chỉ hiển thị một lần.',
+      resultDescriptionEmailed:
+        'TaskFlow sẽ gửi email lời mời tới {email}. Bạn cũng có thể tự gửi liên kết này. Liên kết có hiệu lực 7 ngày và chỉ hiển thị một lần.',
       link: 'Liên kết mời',
       copy: 'Sao chép',
       copied: 'Đã sao chép liên kết.',

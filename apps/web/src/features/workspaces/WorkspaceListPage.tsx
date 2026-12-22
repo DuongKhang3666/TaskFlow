@@ -56,25 +56,26 @@ export function WorkspaceListPage() {
           >
             <Link
               to={`/w/${workspace.id}`}
-              className="flex h-full min-h-32 flex-col rounded-xl bg-tone-soft p-5 transition-colors hover:bg-tone-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="flex h-full min-h-32 flex-col overflow-hidden rounded-xl bg-tone-soft transition-colors hover:bg-tone-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
-              <span aria-hidden="true" className="mb-3 h-1.5 w-10 rounded-full bg-tone" />
-              <span className="text-lg leading-snug font-semibold break-words text-ink">
-                {workspace.name}
+              <span className="flex items-end bg-tone px-4 pt-8 pb-3 text-[19px] leading-snug font-bold text-white">
+                <span className="min-w-0 break-words">{workspace.name}</span>
               </span>
-              {workspace.description ? (
-                <span className="mt-1 line-clamp-2 text-[15px] leading-relaxed break-words text-muted">
-                  {workspace.description}
+              <span className="flex flex-1 flex-col gap-3 px-4 py-3 text-sm text-muted">
+                {workspace.description ? (
+                  <span className="line-clamp-2 text-[15px] leading-relaxed break-words text-ink">
+                    {workspace.description}
+                  </span>
+                ) : null}
+                <span className="mt-auto flex justify-between gap-3">
+                  <span>
+                    {plural(workspace.memberCount, {
+                      one: 'workspace.list.memberCount.one',
+                      other: 'workspace.list.memberCount.other',
+                    })}
+                  </span>
+                  <RoleLabel role={workspace.myRole} />
                 </span>
-              ) : null}
-              <span className="mt-auto flex justify-between gap-3 pt-4 text-sm text-muted">
-                <span>
-                  {plural(workspace.memberCount, {
-                    one: 'workspace.list.memberCount.one',
-                    other: 'workspace.list.memberCount.other',
-                  })}
-                </span>
-                <RoleLabel role={workspace.myRole} />
               </span>
             </Link>
           </li>
@@ -99,7 +100,14 @@ export function WorkspaceListPage() {
           <MyInvitationsList invitations={pending} />
         </section>
       ) : null}
-      {content}
+      {pending.length > 0 && workspaces.data?.length !== 0 ? (
+        <section aria-labelledby="joined-workspaces" className="flex flex-col gap-4">
+          <SectionTitle id="joined-workspaces">{t('workspace.list.joined')}</SectionTitle>
+          {content}
+        </section>
+      ) : (
+        content
+      )}
       {dialog.mounted ? (
         <CreateWorkspaceDialog
           open={creating}

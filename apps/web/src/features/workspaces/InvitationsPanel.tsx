@@ -22,6 +22,7 @@ import { Select } from '../../components/ui/Select';
 import { RowsSkeleton } from '../../components/ui/Skeleton';
 import { useToast } from '../../components/ui/Toaster';
 import { useFormat, useT } from '../../i18n/I18nProvider';
+import { useAppConfig } from '../../lib/app-config';
 import { applyApiErrorOrToast, zodFormResolver } from '../../lib/form';
 import { usePresence } from '../../lib/use-presence';
 import { useCreateInvitation, useRevokeInvitation, useWorkspaceInvitations } from './queries';
@@ -143,6 +144,7 @@ function InviteDialog({
   const t = useT();
   const toast = useToast();
   const formId = useId();
+  const { config } = useAppConfig();
   const create = useCreateInvitation(workspace.id);
   const [created, setCreated] = useState<CreateInvitationResponse | null>(null);
   const roles = INVITABLE_ROLES.filter(
@@ -192,7 +194,12 @@ function InviteDialog({
       title={created ? t('invitation.invite.resultTitle') : t('invitation.invite.title')}
       description={
         created
-          ? t('invitation.invite.resultDescription', { email: created.invitation.email })
+          ? t(
+              config?.mailEnabled
+                ? 'invitation.invite.resultDescriptionEmailed'
+                : 'invitation.invite.resultDescription',
+              { email: created.invitation.email },
+            )
           : undefined
       }
       footer={

@@ -31,7 +31,7 @@ import { WorkspaceShell } from './WorkspaceShell';
 
 const FIELDS = ['name', 'description'] as const;
 
-/** `/w/:workspaceId/settings`: info, members, invitations and the danger zone (US-WS-03..06). */
+/** `/w/:workspaceId/settings`: info, members, invitations, leaving or deleting (US-WS-03..06). */
 export function WorkspaceSettingsPage() {
   return (
     <WorkspaceShell>
@@ -42,7 +42,7 @@ export function WorkspaceSettingsPage() {
           {can(workspace.myRole, 'invitation:manage') ? (
             <InvitationsPanel workspace={workspace} />
           ) : null}
-          <DangerZone workspace={workspace} />
+          <LeaveOrDeleteSection workspace={workspace} />
         </div>
       )}
     </WorkspaceShell>
@@ -141,7 +141,7 @@ function DangerAction({
 }
 
 /** Leaving (admins, members) or deleting (owner) the workspace. */
-function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
+function LeaveOrDeleteSection({ workspace }: { workspace: WorkspaceDto }) {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
