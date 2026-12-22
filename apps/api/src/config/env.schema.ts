@@ -64,6 +64,8 @@ export const envSchema = z
     MAIL_ENABLED: bool(false),
     SMTP_HOST: z.string().default('localhost'),
     SMTP_PORT: int(1025),
+    SMTP_USER: optionalString,
+    SMTP_PASS: optionalString,
     MAIL_FROM: z.string().default('TaskFlow <no-reply@taskflow.test>'),
     REDIS_URL: optionalString,
     APP_VERSION: optionalString,
@@ -76,6 +78,13 @@ export const envSchema = z
         code: 'custom',
         path: ['JWT_ACCESS_SECRET'],
         message: 'The public demo secret may only be used when WEB_URL is localhost',
+      });
+    }
+    if ((env.SMTP_USER === undefined) !== (env.SMTP_PASS === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.SMTP_USER === undefined ? 'SMTP_USER' : 'SMTP_PASS'],
+        message: 'SMTP_USER and SMTP_PASS must be set together',
       });
     }
   });

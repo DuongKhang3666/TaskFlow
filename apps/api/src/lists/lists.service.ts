@@ -80,8 +80,8 @@ export class ListsService {
       const updated = await tx.list.update({
         where: { id: listId },
         data: {
-          ...(input.title !== undefined && { title: input.title }),
-          ...(input.color !== undefined && { color: input.color }),
+          ...(input.title !== current.title && { title: input.title }),
+          ...(input.color !== current.color && { color: input.color }),
         },
         select: LIST_SELECT,
       });
