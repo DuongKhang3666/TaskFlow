@@ -416,7 +416,7 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 - AC2: Mô tả hiển thị dạng plain text giữ xuống dòng; nội dung HTML được hiển thị nguyên văn (không thực thi).
 
 **US-CARD-02 — Hạn chót & hoàn thành (GĐ2).**
-- AC1: Given tôi đặt hạn chót (ngày + giờ, theo giờ địa phương), Then lưu `dueAt` UTC; card trên board hiển thị badge: xám (còn > 24h), vàng (≤ 24h), đỏ (quá hạn), xanh (đã hoàn thành).
+- AC1: Given tôi đặt hạn chót (ngày + giờ, theo giờ địa phương), Then lưu `dueAt` UTC; card trên board hiển thị hạn: chữ phụ (còn > 24h), chữ đậm "Hôm nay"/"Ngày mai" (≤ 24h), đỏ "Trễ, …" (quá hạn). Card đã hoàn thành thu gọn còn dấu tích + tiêu đề (theo 6.5 và mẫu v1.1).
 - AC2: Given tôi tích "Hoàn thành", Then `completedAt = now`; bỏ tích thì `completedAt = null`.
 - AC3: Given tôi xoá hạn chót hoặc đổi `dueAt`, Then `dueReminderSentAt` reset về `null` (để nhắc lại theo hạn mới).
 
@@ -510,7 +510,7 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 
 **US-CARD-06 — Checklist.**
 - AC1: Thành viên thêm, đổi tên, đánh dấu xong, sắp xếp, xoá mục; tối đa 100 mục/card (`409 CHECKLIST_FULL`), tiêu đề 1–200 ký tự.
-- AC2: Modal hiện tiến độ ("3/5") và thanh tiến độ; mặt card hiện `3/5` khi có ít nhất 1 mục, màu thành công khi đủ.
+- AC2: Modal hiện tiến độ ("3/5") và thanh tiến độ; mặt card hiện `3/5` khi có ít nhất 1 mục, màu thành công khi đủ (card đã hoàn thành thu gọn một dòng nên không hiện).
 - AC3: Người khác thấy thay đổi qua `checklist:changed`. Checklist **không** ghi activity, **không** tạo thông báo, **không** đổi `cards.updated_at`.
 - AC4: Optimistic + rollback như mọi mutation; nhập nhiều mục liên tiếp bằng Enter.
 
@@ -2465,7 +2465,7 @@ Hướng dẫn WP 2.9 (Cloudinary, gói free):
 | ADR-27 | `checklist:changed` gửi cả checklist (≤ 100 mục) | Event riêng cho từng thao tác | Idempotent, client không phải ghép thứ tự; dữ liệu nhỏ | Tốn băng thông hơn một chút |
 | ADR-28 | Mention lưu ở bảng nối, nội dung vẫn là plain text `@tên` | Cú pháp đặc biệt trong nội dung | Không cần parser, comment cũ vẫn đúng | Đổi tên hiển thị thì mention cũ không còn được tô nổi |
 | ADR-29 | Presence tính từ socket đang ở trong room (`fetchSockets`) | Bảng/khoá Redis riêng | Không có trạng thái phải dọn; chạy đúng qua Redis adapter | Mỗi lần vào/rời phải đếm lại room |
-| ADR-30 | Redis là tuỳ chọn (`REDIS_URL`): Socket.IO adapter + cache | Bắt buộc Redis | Chạy thử vẫn một lệnh, không thêm container | Hai cấu hình phải test |
+| ADR-30 | Redis là tuỳ chọn (`REDIS_URL`): Socket.IO adapter + cache | Bắt buộc Redis | Chạy thử vẫn một lệnh, không thêm container | Hai cấu hình phải test. Pub/sub không bảo đảm gửi tới: nếu lệnh thu hồi quyền bị mất khi Redis sập, người đã bị xoá có thể còn nhận sự kiện của board đang mở trên instance khác tới lần quét kế tiếp (45 s); `board:join` và REST luôn kiểm tra database nên từ chối ngay |
 | ADR-31 | Cache phần chung của board detail với số phiên bản trong khoá, tăng phiên bản sau commit, TTL ngắn; quyền và `myRole` **không** cache | Xoá khoá khi có thay đổi | Người đọc chậm không ghi đè dữ liệu cũ lên dữ liệu mới | Redis lỗi → đọc thẳng DB, chỉ log |
 | ADR-32 | Playwright cho luồng chính (Chromium) | Chỉ kịch bản thủ công 11.4 | Bắt được lỗi chỉ thấy trên trình duyệt thật, gồm real-time hai người | CI lâu hơn vài phút |
 

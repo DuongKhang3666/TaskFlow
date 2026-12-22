@@ -34,7 +34,7 @@
 | 3         | 3.1–3.6 Hoàn thiện (3.7 Redis, 3.8 Mail: chuyển sang 4.2)                        | nhiều agent                                | done (`v1.0`)                 |
 | 4         | 4.0 Hợp đồng v1.1, token giao diện                                               | Lead                                       | done                          |
 | 4         | 4.1 Checklist, mention, màu list, seed                                           | backend-core                               | done                          |
-| 4         | 4.2 Presence, mail, Redis                                                        | realtime-notifications                     | review                        |
+| 4         | 4.2 Presence, mail, Redis                                                        | realtime-notifications                     | done                          |
 | 4         | 4.3 Giao diện khung, auth, workspace, dark mode                                  | frontend-shell                             | done                          |
 | 4         | 4.4 Giao diện board, card, checklist, animation                                  | frontend-board                             | in progress                   |
 | 4         | 4.5 Quét bảo mật, sao lưu, compose                                               | files-devops                               | done                          |
