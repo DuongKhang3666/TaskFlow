@@ -26,6 +26,8 @@ describe('loginPath', () => {
     expect(loginPath('/b/1')).toBe('/login?next=%2Fb%2F1');
     expect(loginPath('/login')).toBe('/login');
     expect(loginPath('/')).toBe('/login');
+    expect(loginPath('/w')).toBe('/login');
+    expect(loginPath('/w/1')).toBe('/login?next=%2Fw%2F1');
     expect(loginPath('//x')).toBe('/login');
   });
 });

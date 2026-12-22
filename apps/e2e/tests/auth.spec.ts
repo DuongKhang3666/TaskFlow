@@ -33,7 +33,7 @@ test('register, log out and log in again', async ({ page }) => {
 });
 
 test('the demo button opens the seeded workspace', async ({ page }) => {
-  await page.goto('/login');
+  await page.goto('/'); // the address a visitor gets, not /login
   await page.getByRole('button', { name: 'Try the demo account' }).click();
   // No password typed: the visitor lands in the seeded workspace.
   await expect(page.getByRole('heading', { level: 1, name: 'TaskFlow Demo' })).toBeVisible();

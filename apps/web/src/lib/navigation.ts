@@ -1,3 +1,5 @@
+export const DEFAULT_AFTER_LOGIN_PATH = '/w';
+
 /** `/login` and `/register` only show to guests; the router matches paths case-insensitively. */
 function isGuestOnlyPath(path: string): boolean {
   try {
@@ -27,10 +29,10 @@ export function safeNextPath(raw: string | null | undefined): string | null {
 /** `/login?next=<path>`, or plain `/login` when there is nothing worth returning to. */
 export function loginPath(next?: string | null): string {
   const safe = safeNextPath(next);
-  if (!safe || safe === '/') {
+  // `/` and `/w` are where a plain sign-in ends anyway; as a target they would keep the demo login
+  // from opening the demo workspace.
+  if (!safe || safe === '/' || safe === DEFAULT_AFTER_LOGIN_PATH) {
     return '/login';
   }
   return `/login?next=${encodeURIComponent(safe)}`;
 }
-
-export const DEFAULT_AFTER_LOGIN_PATH = '/w';
