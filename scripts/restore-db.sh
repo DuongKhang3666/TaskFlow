@@ -83,8 +83,15 @@ admin_sql() {
   in_postgres 'exec psql -v ON_ERROR_STOP=1 -qtA -U "$POSTGRES_USER" -d postgres' <<<"$1"
 }
 
-restart_api=0
+restart_api=0 swapping=0
 cleanup() {
+  # A failure between "no new connections" and the end of the swap must not leave a database closed.
+  if [ "$swapping" = "1" ]; then
+    local name
+    for name in "$DATABASE" "$previous"; do
+      admin_sql "ALTER DATABASE \"$name\" ALLOW_CONNECTIONS true;" >/dev/null 2>&1 || true
+    done
+  fi
   admin_sql "DROP DATABASE IF EXISTS \"$incoming\" WITH (FORCE);" >/dev/null 2>&1 || true
   if [ "$restart_api" = "1" ]; then
     log "starting the api service again"
@@ -111,16 +118,17 @@ exists="$(admin_sql "SELECT 1 FROM pg_database WHERE datname = '$DATABASE';")"
 if [ -n "$exists" ]; then
   # One transaction: both renames happen or neither does.
   admin_sql "DROP DATABASE IF EXISTS \"$previous\" WITH (FORCE);" >/dev/null
+  swapping=1
   admin_sql "ALTER DATABASE \"$DATABASE\" ALLOW_CONNECTIONS false;
 SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = '$DATABASE';" >/dev/null
   if ! admin_sql "BEGIN;
 ALTER DATABASE \"$DATABASE\" RENAME TO \"$previous\";
 ALTER DATABASE \"$incoming\" RENAME TO \"$DATABASE\";
 COMMIT;" >/dev/null; then
-    admin_sql "ALTER DATABASE \"$DATABASE\" ALLOW_CONNECTIONS true;" >/dev/null || true
     die "could not swap the databases; $DATABASE was not changed"
   fi
   admin_sql "ALTER DATABASE \"$previous\" ALLOW_CONNECTIONS true;" >/dev/null
+  swapping=0
   log "done. To go back, restore a dump or rename $previous; drop it when you no longer need it"
 else
   admin_sql "ALTER DATABASE \"$incoming\" RENAME TO \"$DATABASE\";" >/dev/null

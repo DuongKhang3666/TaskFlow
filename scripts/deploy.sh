@@ -134,7 +134,9 @@ fi
 # Backup / restore tooling travels with the release (spec 12.9).
 remote "mkdir -p '$REMOTE_DIR/scripts'" </dev/null
 for script in backup-db.sh restore-db.sh; do
-  remote "cat > '$REMOTE_DIR/scripts/$script' && chmod 755 '$REMOTE_DIR/scripts/$script'" <"$SCRIPT_DIR/$script"
+  # Upload next to the target and rename: a broken connection never leaves a truncated script behind.
+  target="$REMOTE_DIR/scripts/$script"
+  remote "cat > '$target.upload' && chmod 755 '$target.upload' && mv '$target.upload' '$target'" <"$SCRIPT_DIR/$script"
 done
 remote "test -f '$REMOTE_DIR/.env'" </dev/null || die "no $REMOTE_DIR/.env on the server: pass --env-file on the first deploy"
 

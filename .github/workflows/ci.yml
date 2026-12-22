@@ -167,7 +167,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       # Downloads only what the cache does not have; the OS packages are needed on every runner.
       - run: pnpm --filter @taskflow/e2e exec playwright install --with-deps chromium
-      - run: pnpm --filter @taskflow/e2e test
+      - run: pnpm --filter @taskflow/e2e test:e2e
       - name: Upload the Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

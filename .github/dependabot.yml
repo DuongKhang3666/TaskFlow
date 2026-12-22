@@ -35,6 +35,25 @@ updates:
       # The type definitions follow the Node version in use (24).
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
+      # The rest of the locked stack: a new major is a planned migration, not an automatic pull request.
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major]
+      - dependency-name: react-router
+        update-types: [version-update:semver-major]
+      - dependency-name: vite
+        update-types: [version-update:semver-major]
+      - dependency-name: tailwindcss
+        update-types: [version-update:semver-major]
+      - dependency-name: prisma
+        update-types: [version-update:semver-major]
+      - dependency-name: '@prisma/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: zod
+        update-types: [version-update:semver-major]
+      - dependency-name: jest
+        update-types: [version-update:semver-major]
 
   # Base images. Majors are ignored: Node 24 and PostgreSQL 16 are locked, and a new PostgreSQL major
   # cannot read the existing data volume.

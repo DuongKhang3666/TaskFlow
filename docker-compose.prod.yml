@@ -100,7 +100,8 @@ services:
     profiles: ['mail', 'mailpit']
     restart: unless-stopped
     # Web inbox on the server's loopback only (reach a remote one with `ssh -L 8025:localhost:8025`);
-    # SMTP (1025) stays inside the compose network.
+    # SMTP (1025) stays inside the compose network. This is the one published port of an optional service, and
+    # deliberately so: the inbox is the point of the profile, it is opt-in and unreachable from other machines.
     ports:
       - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
     logging: *logging
