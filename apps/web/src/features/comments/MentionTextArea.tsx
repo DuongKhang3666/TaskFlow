@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { Avatar } from '../../components/ui/Avatar';
 import { TextArea } from '../../components/ui/Input';
 import { useT } from '../../i18n/I18nProvider';
@@ -100,13 +101,14 @@ export function MentionTextArea({
     }
     const next = insertMention(element.value, mention, user.name);
     onPick({ id: user.id, name: user.name });
-    onValueChange(next.text);
-    setClosedAt(mention.start);
-    setMention(null);
-    requestAnimationFrame(() => {
-      element.focus();
-      element.setSelectionRange(next.caret, next.caret);
+    // Synchronous: the next key typed must already land after the inserted name.
+    flushSync(() => {
+      onValueChange(next.text);
+      setClosedAt(mention.start);
+      setMention(null);
     });
+    element.focus();
+    element.setSelectionRange(next.caret, next.caret);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
