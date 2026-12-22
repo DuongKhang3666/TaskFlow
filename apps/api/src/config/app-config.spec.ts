@@ -57,6 +57,13 @@ describe('loadAppConfig', () => {
     );
   });
 
+  it('takes the SMTP login only as a pair, and an empty one as none', () => {
+    expect(loadAppConfig({ ...base, SMTP_USER: '', SMTP_PASS: '' }).env.SMTP_USER).toBeUndefined();
+    expect(loadAppConfig({ ...base, SMTP_USER: 'u', SMTP_PASS: 'p' }).env.SMTP_PASS).toBe('p');
+    expect(() => loadAppConfig({ ...base, SMTP_USER: 'u' })).toThrow(/SMTP_PASS/);
+    expect(() => loadAppConfig({ ...base, SMTP_PASS: 'p' })).toThrow(/SMTP_USER/);
+  });
+
   it('builds the public config DTO', () => {
     const dto = loadAppConfig(base).toPublicDto();
     expect(dto.locales).toEqual(['vi', 'en']);
