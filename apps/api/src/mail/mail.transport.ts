@@ -12,8 +12,8 @@ export interface MailMessage {
 const SMTPS_PORT = 465;
 
 /**
- * SMTP connection pool of nodemailer (`SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`). It exists only with
- * `MAIL_ENABLED=true` and connects on the first mail. Short timeouts: a dead server must not keep
+ * SMTP connection pool of nodemailer (`SMTP_HOST`, `SMTP_PORT`, optional `SMTP_USER` / `SMTP_PASS`,
+ * `MAIL_FROM`). It exists only with `MAIL_ENABLED=true` and connects on the first mail. Short timeouts: a dead server must not keep
  * messages, which hold personal data, in memory for minutes.
  */
 @Injectable()
@@ -23,7 +23,7 @@ export class MailTransport {
 
   constructor({ env, features }: AppConfig) {
     this.from = env.MAIL_FROM;
-    this.pool = features.mailEnabled ? createPool(env.SMTP_HOST, env.SMTP_PORT) : null;
+    this.pool = features.mailEnabled ? createPool(env) : null;
   }
 
   get enabled(): boolean {
@@ -48,12 +48,19 @@ export class MailTransport {
   }
 }
 
-function createPool(host: string, port: number) {
+function createPool(env: AppConfig['env']) {
+  const { SMTP_HOST: host, SMTP_PORT: port, SMTP_USER: user, SMTP_PASS: pass } = env;
+  const secure = port === SMTPS_PORT;
+  const auth = user !== undefined && pass !== undefined ? { user, pass } : undefined;
   return createTransport({
     pool: true,
     host,
     port,
-    secure: port === SMTPS_PORT,
+    secure,
+    // The login (and the mails of a real provider) must not travel in clear text when the server,
+    // or someone in between, does not offer STARTTLS.
+    requireTLS: auth !== undefined && !secure,
+    ...(auth && { auth }),
     maxConnections: 3,
     maxRequeues: 1,
     connectionTimeout: 5_000,

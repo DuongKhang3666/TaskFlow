@@ -93,6 +93,15 @@ describe('renderNotificationMail', () => {
     });
     expect(due.text).toMatch(/Due: Dec 24, 2026.*9:15.*\(UTC\)/);
 
+    const vi = renderNotificationMail('vi', {
+      ...notification,
+      type: 'CARD_DUE_SOON',
+      dueAt: '2026-12-24T09:15:00.000Z',
+    });
+    for (const body of [due.html, vi.text, vi.html]) {
+      expect(body).toMatch(/(Due|Hạn): .*\(UTC\)/);
+    }
+
     const mention = renderNotificationMail('en', {
       ...notification,
       type: 'MENTIONED',
