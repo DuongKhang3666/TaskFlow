@@ -36,16 +36,37 @@ test('R1: a list added by one person appears for the other', async ({ signUp }) 
 
 test('R6: a board that was offline catches up once the network is back', async ({ signUp }) => {
   const { an, binh, board } = await pair(signUp, { Todo: ['Alpha'], Doing: [] });
-  await binh.page.context().setOffline(true);
-  await expect(binh.page.getByText('Reconnecting…', { exact: true }).first()).toBeAttached();
+  // `setOffline` leaves an open WebSocket open (and socket.io ignores `offline` on localhost), so
+  // the connection is cut here. Without that the test would pass without any reconnect.
+  const cuts: (() => Promise<void>)[] = [];
+  await binh.page.routeWebSocket(/\/socket\.io\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      server.send(message);
+      // Engine.IO "upgrade": from here on nothing travels over long polling any more. Cut earlier,
+      // a poll that is already waiting would still deliver the event.
+      if (message === '5') {
+        cuts.push(async () => {
+          await server.close();
+          await socket.close();
+        });
+      }
+    });
+  });
+  await openBoard(binh.page, board.boardId);
+  await expect.poll(() => cuts.length).toBe(1);
 
+  await binh.page.context().setOffline(true);
+  await cuts[0]?.();
+  await expect(binh.page.getByText('Reconnecting…', { exact: true }).first()).toBeAttached();
   await an.api.card(board.listIds['Doing'] ?? '', 'Added meanwhile');
   await expectCards(an.page, 'Doing', ['Added meanwhile']);
   await expectCards(binh.page, 'Doing', []);
 
   await binh.page.context().setOffline(false);
-  await expect(binh.page.getByText('Live', { exact: true }).first()).toBeAttached();
   await expectCards(binh.page, 'Doing', ['Added meanwhile']);
+  await expect(binh.page.getByText('Live', { exact: true }).first()).toBeAttached();
+  expect(cuts, 'a second connection').toHaveLength(2);
 });
 
 test('R3: a list dragged to the front moves for the other person', async ({ signUp }) => {
