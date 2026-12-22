@@ -1,9 +1,91 @@
-# Keeps the SHA-pinned GitHub Actions up to date (the `# vX.Y.Z` comment is updated together with the SHA).
+# Weekly updates. Minor and patch releases are grouped into one pull request per ecosystem; majors of the
+# locked stack (CLAUDE.md) are ignored and upgraded deliberately.
 version: 2
 updates:
+  # Keeps the SHA-pinned GitHub Actions up to date (the `# vX.Y.Z` comment is updated together with the SHA).
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     commit-message:
       prefix: 'chore(ci)'
+
+  # pnpm workspace: the root entry covers every package through the single pnpm-lock.yaml.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore'
+    groups:
+      minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # NestJS 12 is ESM-only and breaks ts-jest.
+      - dependency-name: '@nestjs/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # eslint-plugin-react does not support ESLint 10 yet.
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: '@eslint/js'
+        update-types: [version-update:semver-major]
+      # The type definitions follow the Node version in use (24).
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+      # The rest of the locked stack: a new major is a planned migration, not an automatic pull request.
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major]
+      - dependency-name: react-router
+        update-types: [version-update:semver-major]
+      - dependency-name: vite
+        update-types: [version-update:semver-major]
+      - dependency-name: tailwindcss
+        update-types: [version-update:semver-major]
+      - dependency-name: prisma
+        update-types: [version-update:semver-major]
+      - dependency-name: '@prisma/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: zod
+        update-types: [version-update:semver-major]
+      - dependency-name: jest
+        update-types: [version-update:semver-major]
+
+  # Base images. Majors are ignored: Node 24 and PostgreSQL 16 are locked, and a new PostgreSQL major
+  # cannot read the existing data volume.
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/web
+      - /infra/fake-vps
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(infra)'
+    groups:
+      base-images:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: docker
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /infra/fake-vps
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(infra)'
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+      - dependency-name: redis
+        update-types: [version-update:semver-major]

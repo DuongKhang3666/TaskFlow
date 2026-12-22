@@ -1,4 +1,9 @@
 # Dev only: Postgres in Docker, the apps run on the host with `pnpm dev` (spec 12.2).
+#   docker compose up -d                                   Postgres only (enough for TaskFlow)
+#   docker compose --profile redis up -d                   + Redis: set REDIS_URL=redis://localhost:6379
+#   docker compose --profile mail up -d                    + Mailpit: set MAIL_ENABLED=true, SMTP_HOST=localhost,
+#                                                            SMTP_PORT=1025; inbox at http://localhost:8025
+# (the variables go in apps/api/.env)
 services:
   postgres:
     image: postgres:16-alpine
@@ -15,11 +20,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-  mailpit: # bonus (email)
+  mailpit: # optional: catches every outgoing mail, nothing is delivered
     image: axllent/mailpit
     profiles: ['mail']
     ports: ['8025:8025', '1025:1025']
-  redis: # bonus
+  redis: # optional: Socket.IO adapter + board cache (ADR-30)
     image: redis:7-alpine
     profiles: ['redis']
     ports: ['6379:6379']

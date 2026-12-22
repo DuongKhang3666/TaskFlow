@@ -2,6 +2,12 @@
 #   local-prod:  docker compose -f docker-compose.prod.yml --env-file .env.demo up -d
 #   server:      /opt/taskflow/.env (written by scripts/deploy.sh), compose reads it automatically.
 #
+# Optional services, off by default (ADR-30). Enable them with `--profile redis --profile mail`, or with
+# COMPOSE_PROFILES=redis,mail in the env file (so scripts/deploy.sh starts them too), and point the API at
+# them in the same env file:
+#   redis  REDIS_URL=redis://redis:6379
+#   mail   MAIL_ENABLED=true, SMTP_HOST=mailpit, SMTP_PORT=1025   (test inbox: http://127.0.0.1:8025)
+#
 # API_ENV_FILE selects the file injected into the api container (see env_file below). It defaults to
 # `.env` (servers); .env.demo sets API_ENV_FILE=.env.demo so the three documented commands work as is.
 name: taskflow-prod
@@ -64,6 +70,40 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    logging: *logging
+
+  redis: # cache + Socket.IO adapter only: nothing to persist, never published on the host
+    image: redis:7-alpine
+    profiles: ['redis']
+    restart: unless-stopped
+    command:
+      [
+        'redis-server',
+        '--save',
+        '',
+        '--appendonly',
+        'no',
+        '--maxmemory',
+        '128mb',
+        '--maxmemory-policy',
+        'allkeys-lru',
+      ]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+  mailpit: # catches mail instead of delivering it: for demos and rehearsals, not for real users
+    image: axllent/mailpit:v1.30
+    profiles: ['mail', 'mailpit']
+    restart: unless-stopped
+    # Web inbox on the server's loopback only (reach a remote one with `ssh -L 8025:localhost:8025`);
+    # SMTP (1025) stays inside the compose network. This is the one published port of an optional service, and
+    # deliberately so: the inbox is the point of the profile, it is opt-in and unreachable from other machines.
+    ports:
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
     logging: *logging
 
 volumes:

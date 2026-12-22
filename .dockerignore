@@ -24,3 +24,9 @@ infra
 docker
 docker-compose*.yml
 caddy-root.crt
+
+# database dumps and Playwright output
+backups
+**/*.dump
+**/playwright-report
+**/test-results

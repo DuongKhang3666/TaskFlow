@@ -8,3 +8,9 @@ onlyBuiltDependencies:
   - prisma
   - '@tailwindcss/oxide'
   - esbuild
+
+# Security overrides for transitive dependencies of the Prisma CLI (`pnpm audit --prod`). Each one is scoped to
+# the single parent that pulls it in; remove it once that package ships a patched version itself.
+overrides:
+  '@prisma/config>effect': '~3.22.1' # GHSA-7589-6fvf-x4pw
+  'prisma>mysql2': '^3.25.0' # GHSA-f763-mv98-7rv9

@@ -101,6 +101,10 @@ jobs:
           context: .
           file: apps/${{ matrix.image }}/Dockerfile
           push: true
+          # The runtime stages (and the Caddy build) run `apk upgrade` / pull Go fixes: a cached layer would
+          # publish older packages than the ones the security workflow has scanned.
+          pull: true
+          no-cache-filters: ${{ matrix.image == 'web' && 'caddy,runtime' || 'runtime' }}
           build-args: |
             APP_VERSION=${{ needs.meta.outputs.tag }}
           tags: |
