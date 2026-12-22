@@ -1,4 +1,10 @@
-import { can, canWithOwnership, type CommentDto, type Role } from '@taskflow/shared';
+import {
+  type BoardMemberDto,
+  can,
+  canWithOwnership,
+  type CommentDto,
+  type Role,
+} from '@taskflow/shared';
 import { useCallback, useMemo, useState } from 'react';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { translateApiError } from '../../i18n/error-messages';
@@ -11,6 +17,7 @@ import { CommentsSkeleton } from './CommentsSkeleton';
 import { CommentItem } from './CommentItem';
 import { isCommentPending, threadComments } from './comments-cache';
 import { useCommentThread } from './use-comment-thread';
+import type { CommentDraft } from './use-mention-form';
 import { useCreateComment, useDeleteComment, useUpdateComment } from './use-comment-mutations';
 
 export interface CardCommentsProps {
@@ -18,6 +25,8 @@ export interface CardCommentsProps {
   cardId: string;
   role: Role;
   currentUserId: string;
+  /** Board members: who can be mentioned (US-CARD-07). */
+  members: readonly BoardMemberDto[];
   /** The heading is only for assistive tech (a visible tab already names the section). */
   hideHeading?: boolean;
 }
@@ -34,6 +43,7 @@ export function CardComments({
   cardId,
   role,
   currentUserId,
+  members,
   hideHeading = false,
 }: CardCommentsProps) {
   const t = useT();
@@ -49,12 +59,13 @@ export function CardComments({
   const headingId = `comments-${cardId}`;
 
   const onCreate = useCallback(
-    (body: string, onFailed: (body: string) => void) =>
+    ({ body, mentions }: CommentDraft, onFailed: (body: string) => void) =>
       createComment({
         mutationId: createMutationId(),
         cardId,
         id: crypto.randomUUID(),
         body,
+        mentions,
         author: { id: user.id, name: user.name, avatarUrl: user.avatarUrl },
         createdAt: new Date().toISOString(),
         onFailed,
@@ -63,19 +74,27 @@ export function CardComments({
   );
 
   const onEdit = useCallback(
-    (comment: CommentDto, body: string) =>
-      updateComment({ mutationId: createMutationId(), cardId, commentId: comment.id, body }),
+    (comment: CommentDto, { body, mentions }: CommentDraft) =>
+      updateComment({
+        mutationId: createMutationId(),
+        cardId,
+        commentId: comment.id,
+        body,
+        mentions,
+      }),
     [updateComment, cardId],
   );
 
   const onDelete = useCallback((comment: CommentDto) => setDeleting(comment), []);
 
   return (
-    <section aria-labelledby={headingId} className="space-y-3">
-      <h3 id={headingId} className={hideHeading ? 'sr-only' : 'text-sm font-semibold text-ink'}>
+    <section aria-labelledby={headingId} className="flex flex-col gap-4">
+      <h3 id={headingId} className={hideHeading ? 'sr-only' : 'text-[17px] font-semibold text-ink'}>
         {t('comment.title')}
       </h3>
-      {canWrite ? <CommentForm onCreate={onCreate} /> : null}
+      {canWrite ? (
+        <CommentForm members={members} currentUserId={currentUserId} onCreate={onCreate} />
+      ) : null}
       {query.isPending ? (
         <CommentsSkeleton />
       ) : query.isError && comments.length === 0 ? (
@@ -90,15 +109,17 @@ export function CardComments({
           </button>
         </p>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-muted">{t('comment.empty')}</p>
+        <p className="text-[15px] text-muted">{t('comment.empty')}</p>
       ) : (
-        <ul aria-label={t('comment.listLabel')} className="flex flex-col gap-4">
+        <ul aria-label={t('comment.listLabel')} className="flex flex-col gap-5">
           {comments.map((comment) => {
             const isAuthor = comment.author.id === currentUserId;
             return (
               <CommentItem
                 key={comment.id}
                 comment={comment}
+                currentUserId={currentUserId}
+                members={members}
                 pending={isCommentPending(comment)}
                 canEdit={isAuthor}
                 canDelete={canWithOwnership(role, 'comment:delete', isAuthor)}

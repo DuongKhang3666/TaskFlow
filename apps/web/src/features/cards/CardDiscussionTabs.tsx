@@ -69,12 +69,12 @@ export function CardDiscussionTabs(props: CardModalSlotProps) {
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <div
         role="tablist"
         aria-label={t('card.modal.tabsLabel')}
         onKeyDown={onKeyDown}
-        className="flex gap-1 border-b border-line"
+        className="flex gap-6"
       >
         {TABS.map((tab) => (
           <button
@@ -90,10 +90,10 @@ export function CardDiscussionTabs(props: CardModalSlotProps) {
             tabIndex={selected === tab ? 0 : -1}
             onClick={() => select(tab)}
             className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand',
+              'border-b-3 pb-1.5 text-[17px] transition-colors focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               selected === tab
-                ? 'border-brand text-brand-ink'
-                : 'border-transparent text-muted hover:text-ink',
+                ? 'border-brand font-semibold text-ink'
+                : 'border-transparent font-medium text-muted hover:text-ink',
             )}
           >
             {labels[tab]}

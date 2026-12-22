@@ -11,8 +11,9 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { useT } from '../../i18n/I18nProvider';
+import { cn } from '../../lib/cn';
 import { usePluralKey } from '../boards/plural';
-import { LabelChip } from '../cards/LabelChip';
+import { LabelTag } from '../cards/LabelTag';
 import { ASSIGNEE_ME, ASSIGNEE_NONE, type BoardFilter, isBoardFilterActive } from './board-filter';
 import { FilterMenu, type FilterOption } from './FilterMenu';
 import { useDraftText } from './use-draft-text';
@@ -25,6 +26,10 @@ const MATCH_KEYS = { one: 'filter.matchCountOne', other: 'filter.matchCountOther
 type CompletedValue = 'any' | 'true' | 'false';
 
 export interface BoardFilterBarProps {
+  /** Element id (the header toggle's `aria-controls`). */
+  id: string;
+  /** Show the controls. Closed with a filter on, one line still says what is hidden and why. */
+  expanded: boolean;
   filter: BoardFilter;
   onChange: (filter: BoardFilter) => void;
   onClear: () => void;
@@ -45,6 +50,8 @@ export interface BoardFilterBarProps {
  * (spec 8.8) and completed. State lives in the URL (AC2); dragging cards is off while it filters.
  */
 export function BoardFilterBar({
+  id,
+  expanded,
   filter,
   onChange,
   onClear,
@@ -67,7 +74,7 @@ export function BoardFilterBar({
     () =>
       labels.map((label) => ({
         value: label.id,
-        content: <LabelChip label={label} size="md" className="flex-1" />,
+        content: <LabelTag label={label} showColorName className="flex-1" />,
       })),
     [labels],
   );
@@ -118,68 +125,74 @@ export function BoardFilterBar({
 
   return (
     <div
+      id={id}
       role="search"
       aria-label={t('filter.label')}
-      className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-3 py-2 sm:px-4"
+      className={cn(
+        'flex flex-wrap items-center gap-2 px-4 sm:px-8',
+        (expanded || active) && 'pb-4',
+      )}
     >
-      <div className="w-full sm:w-56">
-        <Input
-          ref={keywordRef}
-          type="search"
-          aria-keyshortcuts="/"
-          title={t('filter.keywordShortcut')}
-          label={t('filter.keywordLabel')}
-          hideLabel
-          placeholder={t('filter.keywordPlaceholder')}
-          value={keyword}
-          maxLength={LIMITS.searchQueryMax}
-          onChange={(event) => setKeyword(event.target.value)}
-          autoComplete="off"
-          className="h-8"
-        />
-      </div>
-      <FilterMenu
-        label={t('filter.labels')}
-        options={labelOptions}
-        selected={filter.labels}
-        onChange={(values) => onChange({ ...filter, labels: values })}
-        empty={t('filter.noLabels')}
-      />
-      <FilterMenu
-        label={t('filter.assignees')}
-        options={assigneeOptions}
-        selected={filter.assignees}
-        onChange={(values) => onChange({ ...filter, assignees: values })}
-      />
-      <FilterMenu
-        label={t('filter.due')}
-        options={dueOptions}
-        selected={filter.due}
-        onChange={(values) =>
-          onChange({
-            ...filter,
-            due: DUE_FILTERS.filter((due: DueFilter) => values.includes(due)),
-          })
-        }
-      />
-      <div className="w-40">
-        <Select
-          label={t('filter.completed')}
-          hideLabel
-          dense
-          value={completedValue}
-          onChange={(event) => {
-            const value = event.target.value as CompletedValue;
-            onChange({ ...filter, completed: value === 'any' ? null : value === 'true' });
-          }}
-        >
-          <option value="any">{t('filter.completedAny')}</option>
-          <option value="false">{t('filter.completedOpen')}</option>
-          <option value="true">{t('filter.completedDone')}</option>
-        </Select>
-      </div>
+      {expanded ? (
+        <>
+          <div className="w-full sm:w-60">
+            <Input
+              ref={keywordRef}
+              type="search"
+              aria-keyshortcuts="/"
+              title={t('filter.keywordShortcut')}
+              label={t('filter.keywordLabel')}
+              hideLabel
+              placeholder={t('filter.keywordPlaceholder')}
+              value={keyword}
+              maxLength={LIMITS.searchQueryMax}
+              onChange={(event) => setKeyword(event.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <FilterMenu
+            label={t('filter.labels')}
+            options={labelOptions}
+            selected={filter.labels}
+            onChange={(values) => onChange({ ...filter, labels: values })}
+            empty={t('filter.noLabels')}
+          />
+          <FilterMenu
+            label={t('filter.assignees')}
+            options={assigneeOptions}
+            selected={filter.assignees}
+            onChange={(values) => onChange({ ...filter, assignees: values })}
+          />
+          <FilterMenu
+            label={t('filter.due')}
+            options={dueOptions}
+            selected={filter.due}
+            onChange={(values) =>
+              onChange({
+                ...filter,
+                due: DUE_FILTERS.filter((due: DueFilter) => values.includes(due)),
+              })
+            }
+          />
+          <div className="w-44">
+            <Select
+              label={t('filter.completed')}
+              hideLabel
+              value={completedValue}
+              onChange={(event) => {
+                const value = event.target.value as CompletedValue;
+                onChange({ ...filter, completed: value === 'any' ? null : value === 'true' });
+              }}
+            >
+              <option value="any">{t('filter.completedAny')}</option>
+              <option value="false">{t('filter.completedOpen')}</option>
+              <option value="true">{t('filter.completedDone')}</option>
+            </Select>
+          </div>
+        </>
+      ) : null}
       {/* Always mounted: a live region only announces changes of content it already had. */}
-      <p role="status" className="text-sm font-medium text-ink empty:hidden">
+      <p role="status" className="text-sm font-semibold text-ink empty:hidden sm:ml-1">
         {active
           ? t(pluralKey(totalCount, MATCH_KEYS), { count: matchCount, total: totalCount })
           : null}
@@ -189,7 +202,7 @@ export function BoardFilterBar({
           <Button variant="ghost" size="sm" onClick={onClear}>
             {t('filter.clear')}
           </Button>
-          {canReorder ? <p className="text-xs text-muted">{t('filter.dragDisabledHint')}</p> : null}
+          {canReorder ? <p className="text-sm text-muted">{t('filter.dragDisabledHint')}</p> : null}
         </>
       ) : null}
     </div>

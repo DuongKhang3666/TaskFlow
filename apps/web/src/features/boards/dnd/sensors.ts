@@ -1,6 +1,7 @@
 import {
   type CollisionDetection,
   closestCenter,
+  type KeyboardCoordinateGetter,
   KeyboardSensor,
   PointerSensor,
   pointerWithin,
@@ -21,6 +22,31 @@ export function dragData(value: { data: { current?: Record<string, unknown> } })
 }
 
 /**
+ * Arrow keys jump to the closest sortable in that direction. While a list is dragged only the other
+ * lists count: its own cards are a few pixels off its corner and would swallow the first key press.
+ */
+const boardKeyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+  const { context } = args;
+  if (!context.active || dragData(context.active)?.type !== 'list') {
+    return sortableKeyboardCoordinates(event, args);
+  }
+  const droppableRects = new Map(context.droppableRects);
+  for (const container of context.droppableContainers.getEnabled()) {
+    if (dragData(container)?.type !== 'list') {
+      droppableRects.delete(container.id); // the getter skips containers without a rect
+    }
+  }
+  return sortableKeyboardCoordinates(event, { ...args, context: { ...context, droppableRects } });
+};
+
+/** Spread on controls inside a draggable (menu, buttons, inputs): pressing them never drags. */
+export const NO_DRAG = { 'data-no-drag': '' } as const;
+
+function isNoDragTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-no-drag]') !== null;
+}
+
+/**
  * Mouse/pen only: touch is handled by `TouchSensor` with a 200 ms press delay (US-BOARD-04 AC6),
  * so a finger can still scroll the board horizontally without starting a drag.
  */
@@ -32,6 +58,9 @@ class MousePenSensor extends PointerSensor {
         if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch') {
           return false;
         }
+        if (isNoDragTarget(event.target)) {
+          return false;
+        }
         onActivation?.({ event });
         return true;
       },
@@ -39,13 +68,38 @@ class MousePenSensor extends PointerSensor {
   ];
 }
 
-/** Pointer (5 px to start, so clicks still work), touch (200 ms hold) and keyboard sensors. */
-export function useBoardSensors() {
+class PressTouchSensor extends TouchSensor {
+  static override activators: typeof TouchSensor.activators = [
+    {
+      eventName: 'onTouchStart',
+      handler: ({ nativeEvent: event }, { onActivation }) => {
+        if (event.touches.length > 1 || isNoDragTarget(event.target)) {
+          return false;
+        }
+        onActivation?.({ event });
+        return true;
+      },
+    },
+  ];
+}
+
+/**
+ * Pointer (5 px to start, so clicks still work), touch (200 ms hold) and keyboard sensors for any
+ * sortable. The plain `PointerSensor` must not be used: it also takes touches, which the browser
+ * then cancels to scroll the page.
+ */
+export function useSortableSensors(
+  coordinateGetter: KeyboardCoordinateGetter = sortableKeyboardCoordinates,
+) {
   return useSensors(
     useSensor(MousePenSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(PressTouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter }),
   );
+}
+
+export function useBoardSensors() {
+  return useSortableSensors(boardKeyboardCoordinates);
 }
 
 /**

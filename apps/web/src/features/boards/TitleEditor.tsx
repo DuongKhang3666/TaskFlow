@@ -147,12 +147,12 @@ export function EditableTitle({
           type="button"
           title={hint}
           onClick={() => setEditing(true)}
-          className="max-w-full cursor-text rounded px-1 text-left break-words hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
+          className="-mx-1.5 max-w-full cursor-text rounded-lg px-1.5 text-left break-words hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
         >
           {value}
         </button>
       ) : (
-        <span className="px-1">{value}</span>
+        value
       )}
     </Tag>
   );

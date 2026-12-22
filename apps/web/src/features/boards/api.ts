@@ -3,15 +3,19 @@ import type {
   BoardDto,
   CardDetailDto,
   CardSummaryDto,
+  ChecklistItemDto,
   CreateCardInput,
+  CreateChecklistItemInput,
   CreateLabelInput,
   CreateListInput,
   LabelDto,
   ListDto,
   MoveCardInput,
+  MoveChecklistItemInput,
   MoveListInput,
   UpdateBoardInput,
   UpdateCardInput,
+  UpdateChecklistItemInput,
   UpdateLabelInput,
   UpdateListInput,
 } from '@taskflow/shared';
@@ -62,6 +66,16 @@ export const boardApi = {
     attached
       ? api.put<void>(`/cards/${seg(cardId)}/labels/${seg(labelId)}`, undefined, { mutationId })
       : api.delete(`/cards/${seg(cardId)}/labels/${seg(labelId)}`, { mutationId }),
+
+  // --- checklist (US-CARD-06) ---
+  createChecklistItem: (cardId: string, input: CreateChecklistItemInput, mutationId: string) =>
+    api.post<ChecklistItemDto>(`/cards/${seg(cardId)}/checklist`, input, { mutationId }),
+  updateChecklistItem: (itemId: string, input: UpdateChecklistItemInput, mutationId: string) =>
+    api.patch<ChecklistItemDto>(`/checklist-items/${seg(itemId)}`, input, { mutationId }),
+  moveChecklistItem: (itemId: string, input: MoveChecklistItemInput, mutationId: string) =>
+    api.post<ChecklistItemDto>(`/checklist-items/${seg(itemId)}/move`, input, { mutationId }),
+  deleteChecklistItem: (itemId: string, mutationId: string) =>
+    api.delete(`/checklist-items/${seg(itemId)}`, { mutationId }),
 
   // --- board labels ---
   createLabel: (boardId: string, input: CreateLabelInput, mutationId: string) =>

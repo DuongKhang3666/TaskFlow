@@ -1,12 +1,11 @@
 import { createCardSchema, LIMITS } from '@taskflow/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button, IconButton } from '../../components/ui/Button';
-import { CloseIcon } from '../../components/ui/icons';
+import { CloseIcon, PlusIcon } from '../../components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import { useT } from '../../i18n/I18nProvider';
 import { zodFormResolver } from '../../lib/form';
-import { PlusIcon } from '../boards/icons';
 import type { BoardActions } from '../boards/types';
 
 const addCardSchema = createCardSchema.pick({ title: true });
@@ -17,17 +16,22 @@ interface AddCardValues {
 
 /**
  * Quick add at the bottom of a list (US-BOARD-03): Enter creates the card optimistically, the field
- * is cleared and keeps focus for the next one; if the API fails the title comes back.
+ * is cleared and keeps focus for the next one; if the API fails the title comes back. It also opens
+ * whenever `openSignal` changes (header button, `n` key).
  */
 export function AddCardForm({
   listId,
+  openSignal,
   createCard,
 }: {
   listId: string;
+  openSignal: number;
   createCard: BoardActions['createCard'];
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [seenSignal, setSeenSignal] = useState(openSignal);
+  const formRef = useRef<HTMLFormElement>(null);
   const { register, handleSubmit, reset, setValue, getValues, setFocus, formState } = useForm<
     AddCardValues,
     unknown,
@@ -36,6 +40,20 @@ export function AddCardForm({
     resolver: zodFormResolver(addCardSchema),
     defaultValues: { title: '' },
   });
+
+  if (seenSignal !== openSignal) {
+    setSeenSignal(openSignal);
+    if (openSignal > 0) {
+      setOpen(true);
+    }
+  }
+  useEffect(() => {
+    if (openSignal > 0) {
+      // Open already: `autoFocus` does not run again.
+      formRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      setFocus('title');
+    }
+  }, [openSignal, setFocus]);
 
   const submit = handleSubmit(({ title }) => {
     reset({ title: '' });
@@ -51,17 +69,15 @@ export function AddCardForm({
 
   if (!open) {
     return (
-      <Button
-        variant="ghost"
-        size="sm"
+      <button
+        type="button"
         data-add-card=""
-        fullWidth
-        className="justify-start text-ink"
         onClick={() => setOpen(true)}
+        className="flex h-10 w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[15px] font-semibold text-muted transition-colors hover:bg-tone-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
       >
-        <PlusIcon />
+        <PlusIcon width={18} height={18} />
         {t('card.add')}
-      </Button>
+      </button>
     );
   }
 
@@ -72,9 +88,10 @@ export function AddCardForm({
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-2 rounded-[10px] bg-tone-soft p-2"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault();

@@ -4,10 +4,11 @@ import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useT } from '../../i18n/I18nProvider';
 import { createMutationId } from '../../lib/mutation-registry';
-import { PencilIcon, PlusIcon } from '../boards/icons';
+import { PlusIcon } from '../../components/ui/icons';
+import { PencilIcon } from '../boards/icons';
 import type { BoardPermissions } from '../boards/types';
-import { LabelChip } from './LabelChip';
 import { LabelEditor } from './LabelEditor';
+import { LabelTag } from './LabelTag';
 import { useCreateLabel, useDeleteLabel, useUpdateLabel } from './use-label-mutations';
 
 type View = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; labelId: string };
@@ -118,7 +119,7 @@ export function LabelPicker({
             const name = label.name === '' ? t(`label.colors.${label.color}`) : label.name;
             return (
               <li key={label.id} className="flex items-center gap-1">
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-sunken has-[:disabled]:cursor-not-allowed">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-sunken has-[:disabled]:cursor-not-allowed">
                   <input
                     type="checkbox"
                     checked={labelIds.includes(label.id)}
@@ -126,7 +127,7 @@ export function LabelPicker({
                     onChange={(event) => onToggle(label.id, event.target.checked)}
                     className="size-4 shrink-0 accent-brand"
                   />
-                  <LabelChip label={label} size="md" className="flex-1" />
+                  <LabelTag label={label} showColorName className="flex-1 text-[15px] text-ink" />
                 </label>
                 {permissions.canWriteLabel ? (
                   <button
@@ -134,7 +135,7 @@ export function LabelPicker({
                     onClick={() => setView({ kind: 'edit', labelId: label.id })}
                     aria-label={t('label.edit', { name })}
                     title={t('label.edit', { name })}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded text-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
                   >
                     <PencilIcon width={14} height={14} />
                   </button>

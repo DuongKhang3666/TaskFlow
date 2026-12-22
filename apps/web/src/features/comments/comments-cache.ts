@@ -107,13 +107,16 @@ export function commitCreatedComment(thread: CommentThread, comment: CommentDto)
     : prependComment(thread, comment);
 }
 
-export function patchCommentBody(
+/** New text and the people it mentions (they always change together). */
+export function patchComment(
   thread: CommentThread,
   commentId: string,
-  body: string,
+  { body, mentions }: Pick<CommentDto, 'body' | 'mentions'>,
 ): CommentThread {
   return mapComment(thread, commentId, (current) =>
-    current.body === body ? current : { ...current, body },
+    current.body === body && current.mentions === mentions
+      ? current
+      : { ...current, body, mentions },
   );
 }
 

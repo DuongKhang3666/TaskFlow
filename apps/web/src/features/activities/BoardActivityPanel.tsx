@@ -59,14 +59,14 @@ export function BoardActivityPanel({
           onClose();
         }
       }}
-      className="absolute inset-y-0 right-0 z-20 flex w-full max-w-sm flex-col border-l border-line bg-raised shadow-xl md:static md:z-auto md:w-80 md:shrink-0 md:shadow-none"
+      className="absolute inset-y-0 right-0 z-20 flex w-full flex-col bg-raised shadow-float motion-safe:animate-[tf-toast-in_220ms_var(--ease-out-soft)] sm:max-w-sm md:static md:z-auto md:w-[22rem] md:shrink-0 md:border-l md:border-line md:bg-surface md:shadow-none"
     >
-      <header className="flex items-center gap-2 border-b border-line px-4 py-2">
+      <header className="flex items-center gap-2 px-5 pt-1 pb-2">
         <h2
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="flex-1 text-base font-semibold text-ink outline-none"
+          className="flex-1 text-lg font-bold text-ink outline-none"
         >
           {t('activity.panelLabel')}
         </h2>
@@ -74,7 +74,7 @@ export function BoardActivityPanel({
           <CloseIcon />
         </IconButton>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-6">
         <ActivityFeed
           query={query}
           empty={t('activity.empty')}

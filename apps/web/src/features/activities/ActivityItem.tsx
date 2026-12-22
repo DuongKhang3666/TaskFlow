@@ -5,7 +5,7 @@ import { Avatar } from '../../components/ui/Avatar';
 import { useFormat, useT } from '../../i18n/I18nProvider';
 import { ActivityIcon } from '../boards/icons';
 import { useNow } from '../boards/now-context';
-import { LabelChip } from '../cards/LabelChip';
+import { LabelTag } from '../cards/LabelTag';
 import { type ActivityParam, describeActivity, splitTemplate } from './activity-text';
 
 export interface ActivityItemProps {
@@ -53,10 +53,10 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
     if (name === 'label' && labelColor !== null) {
       const labelName = activity.data.labelName;
       return (
-        <LabelChip
+        <LabelTag
           label={{ name: typeof labelName === 'string' ? labelName : '', color: labelColor }}
-          size="md"
-          className="mx-0.5 min-h-5 align-middle"
+          showColorName
+          className="px-0.5 align-bottom font-medium text-ink"
         />
       );
     }
@@ -73,7 +73,7 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
         </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-sm break-words text-ink">
+        <p className="text-[15px] leading-snug break-words text-muted">
           {splitTemplate(t(description.key)).map((part, index) => (
             <Fragment key={index}>
               {part.kind === 'text'
@@ -87,7 +87,7 @@ export const ActivityItem = memo(function ActivityItem({ activity, cardLink }: A
         <time
           dateTime={activity.createdAt}
           title={format.dateTime(activity.createdAt)}
-          className="text-xs text-muted"
+          className="text-[13px] text-muted"
         >
           {format.relativeTime(activity.createdAt, now)}
         </time>

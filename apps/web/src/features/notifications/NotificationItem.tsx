@@ -33,8 +33,8 @@ export const NotificationItem = memo(function NotificationItem({
         type="button"
         onClick={() => onOpen(notification)}
         className={cn(
-          'flex w-full gap-3 rounded-md px-3 py-2 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand',
-          unread && 'bg-brand-soft/60',
+          'flex w-full gap-3 rounded-[10px] px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+          unread ? 'bg-brand-soft hover:bg-brand-soft/70' : 'hover:bg-sunken',
         )}
       >
         {notification.actor ? (
@@ -45,15 +45,20 @@ export const NotificationItem = memo(function NotificationItem({
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={cn('text-sm break-words text-ink', unread && 'font-medium')}>
+          <span
+            className={cn(
+              'text-[15px] leading-snug break-words text-ink',
+              unread && 'font-semibold',
+            )}
+          >
             {message}
           </span>
           {detail !== null ? (
-            <span className="line-clamp-2 text-xs break-words whitespace-pre-wrap text-muted">
+            <span className="line-clamp-2 text-sm break-words whitespace-pre-wrap text-muted">
               {detail}
             </span>
           ) : null}
-          <span className="flex flex-wrap gap-x-2 text-xs text-muted">
+          <span className="flex flex-wrap gap-x-2 text-[13px] text-muted">
             <time dateTime={notification.createdAt} title={format.dateTime(notification.createdAt)}>
               {format.relativeTime(notification.createdAt)}
             </time>
@@ -61,7 +66,7 @@ export const NotificationItem = memo(function NotificationItem({
           </span>
         </span>
         {unread ? (
-          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand">
+          <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-brand">
             <span className="sr-only">{t('notification.unread')}</span>
           </span>
         ) : null}
