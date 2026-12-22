@@ -234,7 +234,7 @@ Cột **Action key** là khoá dùng trong `packages/shared/src/permissions.ts` 
 | 18 | Xoá list (kéo theo toàn bộ card) | `list:delete` | ✅ | ✅ | ❌ | 🔒 |
 | **Card** |||||||
 | 19 | Tạo card, sửa tiêu đề/mô tả/hạn/hoàn thành, kéo thả | `card:write` | ✅ | ✅ | ✅ | 🔒 |
-| 20 | Gán / bỏ gán người, gắn / gỡ nhãn | `card:write` | ✅ | ✅ | ✅ | 🔒 |
+| 20 | Gán / bỏ gán người, gắn / gỡ nhãn, sửa checklist | `card:write` | ✅ | ✅ | ✅ | 🔒 |
 | 21 | Xoá card | `card:delete` | ✅ | ✅ | 🟡 | 🔒 |
 | **Label** |||||||
 | 22 | Tạo / sửa label của board | `label:write` | ✅ | ✅ | ✅ | 🔒 |
@@ -516,7 +516,7 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 
 **US-CARD-07 — Mention trong comment.**
 - AC1: Gõ `@` trong ô bình luận mở danh sách thành viên board, lọc theo tên (không phân biệt dấu/hoa thường), chọn bằng phím hoặc chuột; chèn `@<tên>` dạng chữ thường.
-- AC2: Comment gửi kèm `mentionedUserIds` (≤ 20, chỉ những tên còn trong nội dung); người không thuộc workspace → `422 TARGET_NOT_MEMBER`.
+- AC2: Comment gửi kèm `mentionedUserIds` (≤ 20, chỉ những tên còn trong nội dung); người mới được nhắc mà không thuộc workspace → `422 TARGET_NOT_MEMBER` (người đã được nhắc từ trước rồi rời nhóm thì vẫn sửa comment được).
 - AC3: Người được nhắc (≠ tác giả) nhận `MENTIONED`, **không** nhận thêm `COMMENT_ADDED` cho cùng comment. Sửa comment chỉ báo người mới được nhắc.
 - AC4: `@<tên>` của người trong `mentions` được tô nổi trong nội dung; vẫn là plain text, không dùng HTML.
 
@@ -1013,6 +1013,7 @@ forList(userId, listId): Promise<AccessContext & { listId }>;
 forCard(userId, cardId): Promise<AccessContext & { cardId; listId; createdById }>;
 forLabel(userId, labelId): Promise<AccessContext & { labelId }>;
 forComment(userId, commentId): Promise<AccessContext & { commentId; cardId; authorId }>;
+forChecklistItem(userId, itemId): Promise<AccessContext & { itemId; cardId }>;
 forAttachment(userId, attachmentId): Promise<AccessContext & { attachmentId; cardId; uploadedById }>;
 assert(ctx, action): void;                                   // 403 FORBIDDEN
 assertWithOwnership(ctx, action, isOwner: boolean): void;    // cho các ô 🟡
@@ -1568,6 +1569,7 @@ Prisma không biểu diễn được các ràng buộc sau trong `schema.prisma`
 ```sql
 ALTER TABLE "lists" ALTER COLUMN "position" TYPE TEXT COLLATE "C";
 ALTER TABLE "cards" ALTER COLUMN "position" TYPE TEXT COLLATE "C";
+-- v1.1: "checklist_items"."position" tạo sẵn với COLLATE "C" trong migration 20261222000000_v1_1
 CREATE UNIQUE INDEX "workspace_members_one_owner" ON "workspace_members" ("workspace_id") WHERE "role" = 'OWNER';
 CREATE UNIQUE INDEX "workspace_invitations_one_pending" ON "workspace_invitations" ("workspace_id", "email") WHERE "status" = 'PENDING';
 -- Điểm cộng (Giai đoạn 3):

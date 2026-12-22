@@ -339,6 +339,69 @@ describe('boards and lists (e2e)', () => {
     });
   });
 
+  describe('list colors (US-LIST-02)', () => {
+    const colorsOf = async (boardId: string) =>
+      (await apiGetBoard(t, owner(), boardId)).lists.map((list) => list.color);
+
+    it('hands out the cycle to new lists and keeps an explicit color', async () => {
+      const board = await apiCreateBoard(t, owner(), fx.workspace.id);
+      for (let i = 0; i < 6; i += 1) {
+        await apiCreateList(t, member(), board.id);
+      }
+      expect(await colorsOf(board.id)).toEqual([
+        'BLUE',
+        'PURPLE',
+        'ORANGE',
+        'PINK',
+        'GREEN',
+        'BLUE',
+      ]);
+
+      const teal = await t
+        .post(`/boards/${board.id}/lists`, { title: 'T', color: 'TEAL' }, { token: member() })
+        .expect(201);
+      expect(listDtoSchema.parse(teal.body).color).toBe('TEAL');
+      // A hand-picked color outside the cycle starts it over.
+      expect((await apiCreateList(t, member(), board.id)).color).toBe('BLUE');
+    });
+
+    it('lets a MEMBER recolor a list without a title and reports the change', async () => {
+      const board = await apiCreateBoard(t, owner(), fx.workspace.id);
+      const list = await apiCreateList(t, owner(), board.id, { title: 'Keep me' });
+      events.clear();
+      const res = await t
+        .patch(`/lists/${list.id}`, { color: 'PINK' }, { token: member() })
+        .expect(200);
+      expect(listDtoSchema.parse(res.body)).toMatchObject({ title: 'Keep me', color: 'PINK' });
+      expect(events.names()).toEqual(['list.updated']);
+      expect(events.payloads('list.updated')[0]).toMatchObject({
+        list: { id: list.id, color: 'PINK' },
+        changes: [{ field: 'color', from: 'BLUE', to: 'PINK' }],
+      });
+      // A color change is not part of the activity log (US-LIST-02 AC2).
+      expect(await t.prisma.activity.count({ where: { type: 'LIST_RENAMED' } })).toBe(0);
+
+      events.clear();
+      await t.patch(`/lists/${list.id}`, { color: 'PINK' }, { token: member() }).expect(200);
+      await t.patch(`/lists/${list.id}`, {}, { token: member() }).expect(200);
+      expect(events.names()).toEqual([]);
+    });
+
+    it.each([{ color: 'RED' }, { color: 'blue' }, { color: null }])(
+      'answers 400 for %j',
+      async (body) => {
+        const board = await apiCreateBoard(t, owner(), fx.workspace.id);
+        const list = await apiCreateList(t, owner(), board.id);
+        expectError(
+          await t.patch(`/lists/${list.id}`, body, { token: owner() }),
+          400,
+          ErrorCode.VALIDATION_ERROR,
+        );
+        expect(await colorsOf(board.id)).toEqual(['BLUE']);
+      },
+    );
+  });
+
   describe('POST /lists/:listId/move (US-BOARD-02 AC2)', () => {
     let boardId: string;
     let ids: Record<'a' | 'b' | 'c' | 'd', string>;
