@@ -7,6 +7,7 @@ import {
   type UpdateBoardInput,
 } from '@taskflow/shared';
 import { AccessService } from '../access/access.service';
+import { BoardCache } from '../cache/board-cache';
 import type { MutationContext } from '../common/decorators/mutation-context';
 import { AppError } from '../common/errors/app-error';
 import { findBoardCardSummaries } from '../cards/card.queries';
@@ -30,6 +31,7 @@ export class BoardsService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly events: DomainEvents,
+    private readonly cache: BoardCache,
   ) {}
 
   /** Boards of a workspace, newest first (`workspace:read`). */
@@ -72,14 +74,27 @@ export class BoardsService {
   }
 
   /**
-   * Board detail with a fixed number of Prisma calls (spec 10.2): 1 access query, then in parallel
-   * board + lists + labels (one nested read), cards (one raw statement with
-   * aggregated ids and counters) and workspace members. No per-list or per-card queries.
+   * Access and `myRole` always come from the database; the rest is the same for every member and
+   * may come from the optional Redis cache (ADR-31).
    */
   async get(userId: string, boardId: string): Promise<BoardDetailDto> {
     const access = await this.access.forBoard(userId, boardId);
     this.access.assert(access, 'board:read');
+    const shared = await this.cache.getBoard({ boardId, workspaceId: access.workspaceId }, () =>
+      this.loadShared(boardId, access.workspaceId),
+    );
+    return { ...shared, myRole: access.role };
+  }
 
+  /**
+   * Board detail with a fixed number of Prisma calls (spec 10.2): after the access query, in
+   * parallel board + lists + labels (one nested read), cards (one raw statement with
+   * aggregated ids and counters) and workspace members. No per-list or per-card queries.
+   */
+  private async loadShared(
+    boardId: string,
+    workspaceId: string,
+  ): Promise<Omit<BoardDetailDto, 'myRole'>> {
     const [board, cards, members] = await Promise.all([
       this.prisma.board.findUnique({
         where: { id: boardId },
@@ -94,7 +109,7 @@ export class BoardsService {
       }),
       findBoardCardSummaries(this.prisma, boardId),
       this.prisma.workspaceMember.findMany({
-        where: { workspaceId: access.workspaceId },
+        where: { workspaceId },
         select: { role: true, user: { select: USER_SUMMARY_SELECT } },
       }),
     ]);
@@ -104,7 +119,6 @@ export class BoardsService {
 
     return {
       board: toBoardDto(board),
-      myRole: access.role,
       lists: board.lists.map(toListDto),
       cards: cards.map(toCardSummaryDto),
       labels: board.labels.map(toLabelDto),

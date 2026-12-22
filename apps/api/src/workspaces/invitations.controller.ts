@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, HttpCode, Post } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   ErrorCode,
@@ -22,6 +22,7 @@ import { ApiOk, ApiErrors, ApiEmpty, R, ApiSecured } from '../common/swagger/api
 import { Mutation, type MutationContext } from '../common/decorators/mutation-context';
 import { ZodBody, ZodParam } from '../common/decorators/zod-body';
 import { InvitationsService } from './invitations.service';
+import { InviteRateLimitGuard } from './invite-rate-limit.guard';
 
 /** Invitations managed by OWNER / ADMIN inside one workspace. */
 @ApiTags('invitations')
@@ -31,12 +32,14 @@ export class WorkspaceInvitationsController {
   constructor(private readonly invitations: InvitationsService) {}
 
   @Post()
+  @UseGuards(InviteRateLimitGuard)
   @ApiOk(R.createdInvitation, 201)
   @ApiErrors(
     ErrorCode.NOT_FOUND,
     ErrorCode.FORBIDDEN,
     ErrorCode.ALREADY_MEMBER,
     ErrorCode.INVITATION_PENDING_EXISTS,
+    ErrorCode.RATE_LIMITED,
   )
   @ApiOperation({
     summary: 'Invite by e-mail; returns the invite link (invitation:create_member / create_admin)',

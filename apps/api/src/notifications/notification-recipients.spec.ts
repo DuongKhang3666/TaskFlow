@@ -5,6 +5,7 @@ import {
   commentExcerpt,
   computeRecipients,
   dueSoonRecipients,
+  mentionedRecipients,
 } from './notification-recipients';
 
 const ACTOR = 'actor';
@@ -60,38 +61,58 @@ describe('cardAssignedRecipients (CARD_ASSIGNED)', () => {
 describe('commentAddedRecipients (COMMENT_ADDED)', () => {
   it('assignees + creator, minus the author', () => {
     expect(
-      commentAddedRecipients(
-        { assigneeIds: [A, ACTOR], createdById: B },
-        { actorId: ACTOR, memberIds: members(A, B, ACTOR) },
-      ),
+      commentAddedRecipients({ assigneeIds: [A, ACTOR], createdById: B }, [], {
+        actorId: ACTOR,
+        memberIds: members(A, B, ACTOR),
+      }),
     ).toEqual([A, B]);
   });
 
   it('the creator who is also an assignee is notified once', () => {
     expect(
-      commentAddedRecipients(
-        { assigneeIds: [A, B], createdById: A },
-        { actorId: ACTOR, memberIds: members(A, B) },
-      ),
+      commentAddedRecipients({ assigneeIds: [A, B], createdById: A }, [], {
+        actorId: ACTOR,
+        memberIds: members(A, B),
+      }),
     ).toEqual([A, B]);
   });
 
   it('keeps only current members and tolerates a deleted creator (null)', () => {
     expect(
-      commentAddedRecipients(
-        { assigneeIds: [GONE, A], createdById: null },
-        { actorId: ACTOR, memberIds: members(A) },
-      ),
+      commentAddedRecipients({ assigneeIds: [GONE, A], createdById: null }, [], {
+        actorId: ACTOR,
+        memberIds: members(A),
+      }),
     ).toEqual([A]);
   });
 
   it('nobody when the author is the only assignee and creator', () => {
     expect(
-      commentAddedRecipients(
-        { assigneeIds: [ACTOR], createdById: ACTOR },
-        { actorId: ACTOR, memberIds: members(ACTOR) },
-      ),
+      commentAddedRecipients({ assigneeIds: [ACTOR], createdById: ACTOR }, [], {
+        actorId: ACTOR,
+        memberIds: members(ACTOR),
+      }),
     ).toEqual([]);
+  });
+
+  it('people mentioned in the comment are left out: they get MENTIONED (US-CARD-07 AC3)', () => {
+    expect(
+      commentAddedRecipients({ assigneeIds: [A, B], createdById: C }, [A, C], {
+        actorId: ACTOR,
+        memberIds: members(A, B, C),
+      }),
+    ).toEqual([B]);
+  });
+});
+
+describe('mentionedRecipients (MENTIONED)', () => {
+  it('mentioned members once, never the author nor a former member', () => {
+    expect(
+      mentionedRecipients([A, ACTOR, GONE, A, B], {
+        actorId: ACTOR,
+        memberIds: members(ACTOR, A, B),
+      }),
+    ).toEqual([A, B]);
   });
 });
 

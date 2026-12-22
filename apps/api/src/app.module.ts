@@ -7,6 +7,7 @@ import { AppConfigModule } from './app-config/app-config.module';
 import { AttachmentsModule } from './attachments/attachments.module';
 import { AuthModule } from './auth/auth.module';
 import { BoardsModule } from './boards/boards.module';
+import { CacheModule } from './cache/cache.module';
 import { CardsModule } from './cards/cards.module';
 import { ChecklistModule } from './checklist/checklist.module';
 import { CommentsModule } from './comments/comments.module';
@@ -16,6 +17,7 @@ import { EventsModule } from './events/events.module';
 import { HealthModule } from './health/health.module';
 import { LabelsModule } from './labels/labels.module';
 import { ListsModule } from './lists/lists.module';
+import { MailModule } from './mail/mail.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RealtimeModule } from './realtime/realtime.module';
@@ -33,6 +35,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     PrismaModule,
     EventsModule,
     AccessModule,
+    CacheModule,
     ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 1_000 }] }),
     HealthModule,
     AppConfigModule,
@@ -49,6 +52,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     RealtimeModule,
     NotificationsModule,
     ActivitiesModule,
+    MailModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })

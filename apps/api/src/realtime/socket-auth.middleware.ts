@@ -35,15 +35,29 @@ export function extractHandshakeToken(auth: unknown): string | null {
 /** The part of a socket the handshake check touches. */
 export interface HandshakeSocket {
   id: string;
-  handshake: { auth: unknown };
+  handshake: { auth: unknown; headers: unknown; query: unknown; url: string };
   data: Partial<SocketData>;
+}
+
+/**
+ * Nothing reads the handshake after this check, but the Redis adapter publishes it to the other
+ * instances whenever one of them calls `fetchSockets()` (presence). So the token must not stay in
+ * it, nor anything else a client may have sent a credential in: headers (`Cookie`,
+ * `Authorization`) and the query string.
+ */
+function forgetCredentials(handshake: HandshakeSocket['handshake']): void {
+  handshake.auth = {};
+  handshake.headers = {};
+  handshake.query = {};
+  handshake.url = '';
 }
 
 type SocketMiddleware = (socket: HandshakeSocket, next: (err?: ExtendedError) => void) => void;
 
 /**
  * `io.use` middleware: verifies the access token of the handshake (HS256, `JWT_ACCESS_SECRET`).
- * - valid -> `socket.data.userId = sub`, connection accepted;
+ * - valid -> `socket.data.userId = sub`, the token is erased from the handshake, connection
+ *   accepted;
  * - expired -> `connect_error` `{ message: 'UNAUTHORIZED', data: { code: 'AUTH_TOKEN_EXPIRED' } }`
  *   (the client refreshes its token and reconnects, US-RT-03 AC3);
  * - missing / malformed / bad signature / wrong claims -> same error with `code: 'UNAUTHORIZED'`.
@@ -68,6 +82,7 @@ export function createSocketAuthMiddleware(
       (result) => {
         if (result.ok) {
           socket.data.userId = result.user.id;
+          forgetCredentials(socket.handshake);
           next();
           return;
         }

@@ -51,7 +51,15 @@ RUN cd /out \
 
 # ---- runtime: production dependencies + compiled output only ----
 FROM node:24-alpine AS runtime
-RUN apk add --no-cache openssl
+# `apk upgrade`: take Alpine security fixes published after the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache openssl
+# No package manager at runtime: npm ships its own vulnerable copies of libraries and nothing installs
+# anything here. The documented `npx prisma migrate deploy` keeps working through a minimal `npx` that only
+# runs binaries installed with the app.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && printf '%s\n' '#!/bin/sh' 'bin="$1"; shift' 'exec "/app/node_modules/.bin/$bin" "$@"' >/usr/local/bin/npx \
+ && chmod 755 /usr/local/bin/npx
 ARG APP_VERSION=dev
 ENV NODE_ENV=production \
     APP_VERSION=${APP_VERSION}

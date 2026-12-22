@@ -30,7 +30,10 @@
 		file_server
 	}
 
-	# SPA: static files with a fallback to index.html for client-side routes (always revalidated).
+	# SPA: static files with a fallback to index.html for client-side routes. Everything here has a stable name
+	# (index.html, /theme.js, favicon), so it is always revalidated; only hashed /assets files are immutable.
+	# CSP: scripts (/theme.js, the bundle) and the self-hosted fonts are same-origin, covered by default-src
+	# 'self'. Inline scripts and data: fonts stay blocked.
 	handle {
 		root * /srv
 		header Content-Security-Policy "default-src 'self'; img-src 'self' https://res.cloudinary.com https://lh3.googleusercontent.com data:; connect-src 'self'; style-src 'self' 'unsafe-inline'"

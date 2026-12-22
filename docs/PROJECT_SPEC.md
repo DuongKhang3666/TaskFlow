@@ -416,7 +416,7 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 - AC2: Mô tả hiển thị dạng plain text giữ xuống dòng; nội dung HTML được hiển thị nguyên văn (không thực thi).
 
 **US-CARD-02 — Hạn chót & hoàn thành (GĐ2).**
-- AC1: Given tôi đặt hạn chót (ngày + giờ, theo giờ địa phương), Then lưu `dueAt` UTC; card trên board hiển thị badge: xám (còn > 24h), vàng (≤ 24h), đỏ (quá hạn), xanh (đã hoàn thành).
+- AC1: Given tôi đặt hạn chót (ngày + giờ, theo giờ địa phương), Then lưu `dueAt` UTC; card trên board hiển thị hạn: chữ phụ (còn > 24h), chữ đậm "Hôm nay"/"Ngày mai" (≤ 24h), đỏ "Trễ, …" (quá hạn). Card đã hoàn thành thu gọn còn dấu tích + tiêu đề (theo 6.5 và mẫu v1.1).
 - AC2: Given tôi tích "Hoàn thành", Then `completedAt = now`; bỏ tích thì `completedAt = null`.
 - AC3: Given tôi xoá hạn chót hoặc đổi `dueAt`, Then `dueReminderSentAt` reset về `null` (để nhắc lại theo hạn mới).
 
@@ -510,7 +510,7 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 
 **US-CARD-06 — Checklist.**
 - AC1: Thành viên thêm, đổi tên, đánh dấu xong, sắp xếp, xoá mục; tối đa 100 mục/card (`409 CHECKLIST_FULL`), tiêu đề 1–200 ký tự.
-- AC2: Modal hiện tiến độ ("3/5") và thanh tiến độ; mặt card hiện `3/5` khi có ít nhất 1 mục, màu thành công khi đủ.
+- AC2: Modal hiện tiến độ ("3/5") và thanh tiến độ; mặt card hiện `3/5` khi có ít nhất 1 mục, màu thành công khi đủ (card đã hoàn thành thu gọn một dòng nên không hiện).
 - AC3: Người khác thấy thay đổi qua `checklist:changed`. Checklist **không** ghi activity, **không** tạo thông báo, **không** đổi `cards.updated_at`.
 - AC4: Optimistic + rollback như mọi mutation; nhập nhiều mục liên tiếp bằng Enter.
 
@@ -1844,7 +1844,7 @@ Domain event không broadcast: `board.created`, `workspace.updated`, `invitation
 | S5 | OAuth | State ngẫu nhiên qua cookie `tf_oauth_state`; chỉ liên kết khi `email_verified=true`; không đặt token lên URL. |
 | S6 | Headers | `helmet()` cho API; Caddy thêm `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy: strict-origin-when-cross-origin`, CSP cho SPA: `default-src 'self'; img-src 'self' https://res.cloudinary.com https://lh3.googleusercontent.com data:; connect-src 'self'; style-src 'self' 'unsafe-inline'`. |
 | S7 | CORS | Whitelist `CORS_ORIGINS` (dấu phẩy), `credentials: true`, `allowedHeaders: ['Authorization','Content-Type','X-Client-Mutation-Id','X-Request-Id']`, `exposedHeaders: ['X-Request-Id','Retry-After']`. Áp dụng cho cả Socket.IO. |
-| S8 | Rate limit | `@nestjs/throttler`: register 5/phút/IP, login 10/phút/IP, refresh 30/phút/IP, demo-login 20/phút/IP, upload 30/phút/user. Mọi ngưỡng ghi đè được bằng env `THROTTLE_*` (mục 12.1). `app.set('trust proxy', TRUST_PROXY)` để lấy IP thật sau Caddy. |
+| S8 | Rate limit | `@nestjs/throttler`: register 5/phút/IP, login 10/phút/IP, refresh 30/phút/IP, demo-login 20/phút/IP, upload 30/phút/user, tạo lời mời 20/phút/user. Mọi ngưỡng ghi đè được bằng env `THROTTLE_*` (mục 12.1). `app.set('trust proxy', TRUST_PROXY)` để lấy IP thật sau Caddy. |
 | S9 | IDOR | Mọi truy cập tài nguyên đi qua `AccessService` (một query join tới `workspace_members`). Không bao giờ tin `workspaceId`/`boardId` trong body; suy ra từ tài nguyên. |
 | S10 | Input | Zod ở mọi body/query/param (param id dùng `z.uuid()`); `express.json({ limit: '100kb' })`; giới hạn độ dài mọi chuỗi. Prisma tham số hoá; cấm `$queryRawUnsafe`. |
 | S11 | XSS | React escape mặc định; cấm `dangerouslySetInnerHTML`. Mô tả/comment hiển thị plain text (`whitespace-pre-wrap`). |
@@ -2063,7 +2063,7 @@ File `.env.example` ở gốc repo liệt kê tất cả (giá trị giả). Dev
 | `UPLOAD_MAX_BYTES` | | `10485760` | 10 MB (Q6) |
 | `DUE_SOON_CHECK_INTERVAL_MS` | | `300000` | 5 phút |
 | `DUE_SOON_WINDOW_HOURS` | | `24` | |
-| `THROTTLE_REGISTER_PER_MIN` / `THROTTLE_LOGIN_PER_MIN` / `THROTTLE_REFRESH_PER_MIN` / `THROTTLE_DEMO_LOGIN_PER_MIN` / `THROTTLE_UPLOAD_PER_MIN` | | `5` / `10` / `30` / `20` / `30` | Ghi đè ngưỡng rate limit (Q10) |
+| `THROTTLE_REGISTER_PER_MIN` / `THROTTLE_LOGIN_PER_MIN` / `THROTTLE_REFRESH_PER_MIN` / `THROTTLE_DEMO_LOGIN_PER_MIN` / `THROTTLE_UPLOAD_PER_MIN` / `THROTTLE_INVITE_PER_MIN` | | `5` / `10` / `30` / `20` / `30` / `20` | Ghi đè ngưỡng rate limit (Q10) |
 | `DEMO_MODE` | | `false` (`true` trong `.env.demo`) | Bật `POST /auth/demo-login` và nút demo |
 | `DEMO_USER_EMAIL` | khi `DEMO_MODE` | `an@taskflow.test` | User mà demo-login đăng nhập vào |
 | `SEED_DEMO_PASSWORD` | khi seed | | Mật khẩu chung cho các tài khoản demo (để thử đăng nhập bằng mật khẩu và vai trò khác) |
@@ -2465,7 +2465,7 @@ Hướng dẫn WP 2.9 (Cloudinary, gói free):
 | ADR-27 | `checklist:changed` gửi cả checklist (≤ 100 mục) | Event riêng cho từng thao tác | Idempotent, client không phải ghép thứ tự; dữ liệu nhỏ | Tốn băng thông hơn một chút |
 | ADR-28 | Mention lưu ở bảng nối, nội dung vẫn là plain text `@tên` | Cú pháp đặc biệt trong nội dung | Không cần parser, comment cũ vẫn đúng | Đổi tên hiển thị thì mention cũ không còn được tô nổi |
 | ADR-29 | Presence tính từ socket đang ở trong room (`fetchSockets`) | Bảng/khoá Redis riêng | Không có trạng thái phải dọn; chạy đúng qua Redis adapter | Mỗi lần vào/rời phải đếm lại room |
-| ADR-30 | Redis là tuỳ chọn (`REDIS_URL`): Socket.IO adapter + cache | Bắt buộc Redis | Chạy thử vẫn một lệnh, không thêm container | Hai cấu hình phải test |
+| ADR-30 | Redis là tuỳ chọn (`REDIS_URL`): Socket.IO adapter + cache | Bắt buộc Redis | Chạy thử vẫn một lệnh, không thêm container | Hai cấu hình phải test. Pub/sub không bảo đảm gửi tới: nếu lệnh thu hồi quyền bị mất khi Redis sập, người đã bị xoá có thể còn nhận sự kiện của board đang mở trên instance khác tới lần quét kế tiếp (45 s); `board:join` và REST luôn kiểm tra database nên từ chối ngay |
 | ADR-31 | Cache phần chung của board detail với số phiên bản trong khoá, tăng phiên bản sau commit, TTL ngắn; quyền và `myRole` **không** cache | Xoá khoá khi có thay đổi | Người đọc chậm không ghi đè dữ liệu cũ lên dữ liệu mới | Redis lỗi → đọc thẳng DB, chỉ log |
 | ADR-32 | Playwright cho luồng chính (Chromium) | Chỉ kịch bản thủ công 11.4 | Bắt được lỗi chỉ thấy trên trình duyệt thật, gồm real-time hai người | CI lâu hơn vài phút |
 

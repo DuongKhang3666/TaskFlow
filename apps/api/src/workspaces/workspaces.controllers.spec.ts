@@ -9,6 +9,7 @@ import type { AppRequest } from '../common/http/request-context';
 import { requestIdMiddleware } from '../common/interceptors/request-id.middleware';
 import { MyInvitationsController, WorkspaceInvitationsController } from './invitations.controller';
 import { InvitationsService } from './invitations.service';
+import { InviteRateLimitGuard } from './invite-rate-limit.guard';
 import { MembersController } from './members.controller';
 import { MembersService } from './members.service';
 import { WorkspacesController } from './workspaces.controller';
@@ -66,7 +67,10 @@ describe('workspace controllers (HTTP)', () => {
         { provide: InvitationsService, useValue: invitations },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
       ],
-    }).compile();
+    })
+      .overrideGuard(InviteRateLimitGuard) // covered by invitations.e2e-spec.ts
+      .useValue({ canActivate: () => true })
+      .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     app.use(requestIdMiddleware);
     // Stand-in for the JWT guard (owned by backend-auth): "Authorization: Bearer user" signs in.

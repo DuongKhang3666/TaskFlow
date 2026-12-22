@@ -56,6 +56,7 @@ export const envSchema = z
     THROTTLE_REFRESH_PER_MIN: int(30),
     THROTTLE_DEMO_LOGIN_PER_MIN: int(20),
     THROTTLE_UPLOAD_PER_MIN: int(30),
+    THROTTLE_INVITE_PER_MIN: int(20),
     DEMO_MODE: bool(false),
     DEMO_USER_EMAIL: z.string().trim().toLowerCase().pipe(z.email()).default('an@taskflow.test'),
     SEED_DEMO_PASSWORD: optionalString,

@@ -31,11 +31,27 @@
 | 2         | 2.7 Transfer ownership                                                           | backend-core, frontend-shell               | done                          |
 | 2         | 2.8 Integration test GĐ2                                                         | qa-docs                                    | done                          |
 | 2         | 2.9 Tài khoản Cloudinary                                                         | Chủ dự án                                  | done                          |
-| 3         | 3.1–3.6 Hoàn thiện (3.7 Redis, 3.8 Mail: tuỳ chọn, chưa làm)                     | nhiều agent                                | done (`v1.0`)                 |
+| 3         | 3.1–3.6 Hoàn thiện (3.7 Redis, 3.8 Mail: chuyển sang 4.2)                        | nhiều agent                                | done (`v1.0`)                 |
+| 4         | 4.0 Hợp đồng v1.1, token giao diện                                               | Lead                                       | done                          |
+| 4         | 4.1 Checklist, mention, màu list, seed                                           | backend-core                               | done                          |
+| 4         | 4.2 Presence, mail, Redis                                                        | realtime-notifications                     | done                          |
+| 4         | 4.3 Giao diện khung, auth, workspace, dark mode                                  | frontend-shell                             | done                          |
+| 4         | 4.4 Giao diện board, card, checklist, animation                                  | frontend-board                             | in progress                   |
+| 4         | 4.5 Quét bảo mật, sao lưu, compose                                               | files-devops                               | done                          |
+| 4         | 4.6 Playwright, p95, README                                                      | qa-docs                                    | in progress                   |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-22 — Giai đoạn 4 (v1.1), đợt 1: 4.0, 4.1, 4.3, 4.5 (Lead)
+
+- **4.0 Hợp đồng (Lead, 61e2aca):** spec 1.3; migration `20261222000000_v1_1` (màu list, checklist, mention, `email_notifications`); schema, DTO, event và mã lỗi mới trong shared; token màu + font Be Vietnam Pro; mẫu giao diện đã duyệt ở `docs/design/`.
+- **4.1 (backend-core, merge 8876cc7):** 4 route checklist (tối đa 100 mục, khoá dòng card), mention trong bình luận (chỉ người mới được nhắc phải là thành viên), seed có checklist/mention/màu. Review: APPROVE. Sau merge: unit API 961, e2e 834/834.
+- **4.3 (frontend-shell, merge 7e310bf):** UI kit mới, đăng nhập/đăng ký theo mẫu, workspace, thành viên, lời mời, `/account`, trang lỗi, dark mode không nháy (`/theme.js`), tiêu đề tab. Sửa lỗi đăng nhập demo không vào thẳng workspace demo. Review đã sửa: trả focus khi đóng dialog, `?next=/login` gây trang trắng. Web 195 test.
+- **4.5 (files-devops, merge 25cd1c9):** `security.yml` (audit, CodeQL, Trivy), job Playwright, Redis trong CI, Dependabot npm, vá `effect` + `mysql2`, `backup-db.sh` / `restore-db.sh`, profile Redis/Mailpit. Review chặn được lỗi `caddy validate` ghi khoá CA vào image web trước khi merge.
+- **Lead:** `SMTP_USER`/`SMTP_PASS` (tuỳ chọn, đi theo cặp); giới hạn 20 lời mời/phút/user (`THROTTLE_INVITE_PER_MIN`); UUID được đổi về chữ thường ngay ở schema.
+- **Follow-up:** một test bình luận (body trống → 400) từng đỏ một lần rồi xanh khi chạy lại, chưa rõ nguyên nhân.
 
 ### 2026-12-15 — Round H: Giai đoạn 3 xong (`v1.0`) (Lead)
 
