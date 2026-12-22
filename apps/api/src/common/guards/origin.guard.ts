@@ -14,19 +14,26 @@ export class OriginGuard implements CanActivate {
   private readonly allowed: ReadonlySet<string>;
 
   constructor(config: AppConfig) {
-    this.allowed = new Set(config.env.CORS_ORIGINS.map(normalizeOrigin));
+    this.allowed = new Set(config.env.CORS_ORIGINS.map((origin) => trimSlashes(normalize(origin))));
   }
 
   canActivate(context: ExecutionContext): boolean {
     const origin = context.switchToHttp().getRequest<Request>().header('origin');
-    if (!origin || !this.allowed.has(normalizeOrigin(origin))) {
+    if (!origin || !this.allowed.has(normalize(origin))) {
       throw AppError.forbidden('Origin not allowed');
     }
     return true;
   }
 }
 
-/** `Origin` never has a path or a trailing slash; env values might. */
-function normalizeOrigin(value: string): string {
-  return value.trim().replace(/\/+$/, '').toLowerCase();
+function normalize(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/**
+ * For the env values only: the header never has a trailing slash, and this pattern takes quadratic
+ * time on a long run of slashes, so it must not see input from a client.
+ */
+function trimSlashes(value: string): string {
+  return value.replace(/\/+$/, '');
 }

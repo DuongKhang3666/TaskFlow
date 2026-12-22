@@ -165,7 +165,7 @@ refresh cookie is first-party and CORS stays trivial. The API never calls the ga
 and activity rows (ADR-09).
 
 ```mermaid
-flowchart LR
+flowchart TD
   Browser["Browser<br/>React + TanStack Query"] -- "HTTPS /, /api, /socket.io" --> Caddy
   subgraph Server["docker compose (one image per service)"]
     Caddy["web: Caddy<br/>static SPA + reverse proxy"] -- "/api, /socket.io" --> API

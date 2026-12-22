@@ -49,6 +49,8 @@ Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 - **4.2 (realtime-notifications, merge 16c2224):** `checklist:changed`, `presence:updated`, thông báo MENTIONED, email tuỳ chọn, Redis tuỳ chọn (Socket.IO adapter, cache board, quét phòng 45 s, client tự kết nối lại sau sự cố). Review đã sửa: access token bị phát qua Redis pub/sub; người bị xoá vẫn nhận sự kiện sau khi Redis hồi phục.
 - **4.4 (frontend-board, merge 23b74a4):** board và cửa sổ card theo mẫu đã duyệt (sáng/tối, 390 px), checklist, nhắc tên, người đang xem, chuyển động, phím tắt, màu list. Review đã sửa: checklist không kéo được bằng cảm ứng; trùng tên thì báo nhầm người; cùng 9 điểm nhỏ. Web 257 test.
 - **4.6 (qa-docs):** `apps/e2e` (35 test Playwright: hai người dùng, mất mạng rồi có lại, bàn phím, vai trò, dark mode, reduced motion, 390 px, axe), `scripts/bench.mjs`, `docs/PERFORMANCE.md`, README + ảnh/GIF mới.
+- **GitHub:** CI (có Playwright) và Security xanh ngay lần chạy đầu. CodeQL báo 3 điểm: regex trong `origin.guard.ts` chậm khi header có rất nhiều dấu `/` (đã sửa); 2 cảnh báo cookie là báo nhầm (`httpOnly` luôn bật, `Secure` theo `COOKIE_SECURE`, đều có test).
+- **R6:** test ngắt mạng phải tự cắt WebSocket (`setOffline` không đóng socket đang mở); đã thử tắt phần tải bù thì test trượt đúng như mong đợi.
 - **Lead:** nút tài khoản lấy tên từ nội dung (WCAG 2.5.3); CI build web ở chế độ production cho Playwright; thêm test R1, R6.
 - **Kiểm tra trên main sau 4.2:** API 1042, shared 109, e2e 865 (có Redis).
 - **Follow-up:** thử trên điện thoại thật, Firefox, Safari, trình đọc màn hình; `pg` cảnh báo truy vấn chồng nhau phát ra từ bên trong Prisma (chỉ cần xử lý khi lên pg 9); chưa đo hiệu năng trên máy 2 vCPU.
