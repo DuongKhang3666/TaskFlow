@@ -2,7 +2,7 @@
 name: frontend-board
 description: Frontend board-screen engineer (React, dnd-kit, TanStack Query optimistic updates, socket sync). The Lead calls it for WP 1.6 board UI with drag and drop, WP 1.7 frontend part (useBoardRealtime, ConnectionIndicator), WP 2.2 card modal (description, due date, assignees, labels, badges), WP 2.3 comments UI, WP 2.4 NotificationBell + list, WP 2.6 board filters + workspace search page, WP 3.2 activity panel/tab and board-level polish. Not for auth/workspace pages, the API client, or attachments.
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch
-model: opus
+model: claude-opus-5-6
 effort: high
 isolation: worktree
 color: cyan

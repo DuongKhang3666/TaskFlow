@@ -2,7 +2,7 @@
 name: backend-auth
 description: Backend authentication specialist. The Lead calls it for WP 1.1 and any later auth work - register/login/logout, JWT access token, opaque refresh token with rotation + reuse detection + grace period, Google OAuth 2.0 (state cookie, account linking, password disabling), demo-login, rate limits on auth routes, the global JwtAuthGuard + @Public(), @CurrentUser, GET/PATCH /users/me. Not for workspace/board logic, sockets or frontend.
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch
-model: opus
+model: claude-opus-5-6
 effort: high
 isolation: worktree
 color: orange

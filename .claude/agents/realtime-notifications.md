@@ -2,7 +2,7 @@
 name: realtime-notifications
 description: Real-time and event-listener engineer for the API. The Lead calls it for WP 1.7 (backend part) - Socket.IO gateway, handshake auth, board/user rooms, RealtimeListener broadcasting every domain event of spec §9.4, access revocation - for WP 2.4 (backend part) - NotificationsModule, recipient rules, DueSoonScheduler, notifications API - for WP 3.2 (backend part) ActivitiesModule, and optional WP 3.7 Redis adapter / WP 3.8 MailModule. Not for core CRUD or any frontend code.
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch
-model: opus
+model: claude-opus-5-6
 effort: high
 isolation: worktree
 color: purple
