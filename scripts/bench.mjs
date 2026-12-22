@@ -310,7 +310,10 @@ async function run(data) {
   }
   // The same read right after a change: with Redis this is the miss that rebuilds the cache.
   await add('GET /boards/:boardId after a write', 200, 1, async (_, i) => {
-    await call('PATCH', `/cards/${cardIds[i % CARDS]}`, { token, body: { title: `Edit ${randomUUID()}` } });
+    await call('PATCH', `/cards/${cardIds[i % CARDS]}`, {
+      token,
+      body: { title: `Edit ${randomUUID()}` },
+    });
     return timed(getBoard);
   });
   for (const concurrency of [1, CONCURRENCY]) {
