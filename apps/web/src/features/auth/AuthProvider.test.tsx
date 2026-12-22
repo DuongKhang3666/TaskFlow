@@ -113,4 +113,21 @@ describe('demoLogin', () => {
     expect(getAccessToken()).toBe('demo-token');
     expect(navigate).toHaveBeenCalledWith('/w/demo', { replace: true });
   });
+
+  it.each(['/login', '/register'])('ignores next=%s and lands on the workspace', async (next) => {
+    fetchMock.mockImplementation((input) =>
+      Promise.resolve(
+        String(input).endsWith('/workspaces')
+          ? json(200, [workspace('demo', '2026-01-01T00:00:00.000Z')])
+          : json(200, AUTH),
+      ),
+    );
+    await act(async () => {
+      await auth?.demoLogin(next);
+    });
+    expect(auth?.landing).toBe('/w/demo');
+    expect(navigate).toHaveBeenCalledWith('/w/demo', { replace: true });
+    act(() => auth?.clearLanding());
+    expect(auth?.landing).toBeNull();
+  });
 });

@@ -199,11 +199,24 @@ describe('boards / lists / cards controllers (HTTP)', () => {
       expect(response.error?.code).toBe(ErrorCode.ID_ALREADY_EXISTS);
     });
 
-    it('PATCH /lists/:id -> 200 and requires a title', async () => {
+    it('PATCH /lists/:id -> 200; title and color are both optional', async () => {
       lists.update.mockResolvedValue({ id: LIST });
       expect((await call('PATCH', `/lists/${LIST}`, { title: 'Doing' })).status).toBe(200);
       expect(lists.update).toHaveBeenCalledWith(ctx, LIST, { title: 'Doing' });
-      expect((await call('PATCH', `/lists/${LIST}`, {})).status).toBe(400);
+      expect((await call('PATCH', `/lists/${LIST}`, { color: 'TEAL' })).status).toBe(200);
+      expect(lists.update).toHaveBeenCalledWith(ctx, LIST, { color: 'TEAL' });
+      expect((await call('PATCH', `/lists/${LIST}`, {})).status).toBe(200);
+      expect(lists.update).toHaveBeenCalledWith(ctx, LIST, {});
+    });
+
+    it('rejects an empty title and a color outside the palette (400)', async () => {
+      expect((await call('PATCH', `/lists/${LIST}`, { title: '' })).status).toBe(400);
+      expect((await call('PATCH', `/lists/${LIST}`, { color: 'RED' })).status).toBe(400);
+      expect(
+        (await call('POST', `/boards/${BOARD}/lists`, { title: 'a', color: 'RED' })).status,
+      ).toBe(400);
+      expect(lists.update).not.toHaveBeenCalled();
+      expect(lists.create).not.toHaveBeenCalled();
     });
 
     it('POST /lists/:id/move -> 200; afterListId must be present (uuid or null)', async () => {

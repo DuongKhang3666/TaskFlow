@@ -27,6 +27,13 @@ export interface CardAccess extends AccessContext {
   createdById: string | null;
 }
 
+export interface ChecklistItemAccess extends AccessContext {
+  boardId: string;
+  /** As stored (lower case), so it can be compared with rows read later. */
+  itemId: string;
+  cardId: string;
+}
+
 export interface LabelAccess extends AccessContext {
   boardId: string;
   labelId: string;

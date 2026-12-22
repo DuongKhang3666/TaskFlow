@@ -61,7 +61,7 @@ export function OAuthCallbackPage() {
     return (
       <AuthLayout title={t('auth.callback.noticeTitle')}>
         <Alert tone="info">{t('auth.callback.passwordDisabled')}</Alert>
-        <Button fullWidth onClick={leave}>
+        <Button size="lg" fullWidth onClick={leave}>
           {t('common.continue')}
         </Button>
       </AuthLayout>
@@ -69,7 +69,7 @@ export function OAuthCallbackPage() {
   }
   return (
     <AuthLayout title={t('auth.callback.title')}>
-      <div className="flex justify-center py-4">
+      <div className="flex py-4">
         <Spinner size="lg" />
       </div>
     </AuthLayout>

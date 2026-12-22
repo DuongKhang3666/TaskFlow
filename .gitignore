@@ -9,6 +9,8 @@ apps/api/src/generated/
 
 # tests
 coverage/
+playwright-report/
+test-results/
 
 # env (only examples/demo values are committed)
 .env
@@ -36,6 +38,7 @@ Thumbs.db
 
 # misc
 caddy-root.crt
+backups/
 
 # git worktrees created for subagents
 .claude/worktrees/

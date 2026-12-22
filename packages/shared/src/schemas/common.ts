@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { LIMITS, PAGINATION } from '../constants.js';
 
-/** Every id is a UUID (spec 0). */
-export const uuidSchema = z.uuid();
+/** Every id is a UUID (spec 0), lower-cased like the ids PostgreSQL returns. */
+export const uuidSchema = z.uuid().toLowerCase();
 
 /** Trimmed, non-empty single-line title. */
 export function titleSchema(max: number) {

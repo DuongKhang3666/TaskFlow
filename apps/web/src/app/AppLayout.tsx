@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { Avatar } from '../components/ui/Avatar';
 import { Dropdown, type DropdownItem } from '../components/ui/Dropdown';
 import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
-import { LogoMark } from '../components/ui/icons';
+import { LogoLink } from '../components/ui/LogoLink';
+import { ThemeSwitcher } from '../components/ui/ThemeSwitcher';
 import { useAuth, useCurrentUser } from '../features/auth/AuthProvider';
 import { useT } from '../i18n/I18nProvider';
 import { useWorkspaceRealtime } from '../features/realtime/use-workspace-realtime';
@@ -14,12 +15,12 @@ function UserMenu() {
   const user = useCurrentUser();
   const { logout } = useAuth();
   const items: DropdownItem[] = [
+    { key: 'account', label: t('layout.account'), to: '/account' },
     { key: 'invitations', label: t('layout.myInvitations'), to: '/invitations' },
     {
       key: 'logout',
       label: t('layout.logout'),
       onSelect: () => void logout(),
-      separatorBefore: true,
     },
   ];
   return (
@@ -28,14 +29,22 @@ function UserMenu() {
       items={items}
       header={
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-ink">{user.name}</p>
-          <p className="truncate text-xs text-muted">{user.email}</p>
+          <p className="truncate text-[15px] font-semibold text-ink">{user.name}</p>
+          <p className="truncate text-sm text-muted">{user.email}</p>
         </div>
+      }
+      footer={
+        <>
+          <p className="text-sm font-semibold text-ink">{t('common.theme')}</p>
+          <ThemeSwitcher />
+          <p className="mt-2 text-sm font-semibold text-ink">{t('common.language')}</p>
+          <LanguageSwitcher />
+        </>
       }
       trigger={
         <>
           <Avatar name={user.name} src={user.avatarUrl} size="sm" />
-          <span className="hidden max-w-32 truncate text-sm font-medium sm:inline">
+          <span className="hidden max-w-32 truncate text-[15px] font-medium sm:inline">
             {user.name}
           </span>
         </>
@@ -44,7 +53,7 @@ function UserMenu() {
   );
 }
 
-/** Shell of every signed-in page: header (logo, status slot, actions slot, language, user menu). */
+/** Shell of every signed-in page: header (logo, status slot, actions slot, user menu with theme and language). */
 export function AppLayout() {
   // Workspace-level socket events (access revoked, membership changed) on every page.
   useWorkspaceRealtime();
@@ -64,23 +73,15 @@ export function AppLayout() {
     <div className="flex min-h-full flex-col">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-raised focus:px-3 focus:py-2 focus:text-sm focus:shadow"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[10px] focus:bg-raised focus:px-4 focus:py-2 focus:font-semibold focus:shadow-float"
       >
         {t('layout.skipToContent')}
       </a>
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-raised px-3 sm:px-6">
-        <Link
-          to="/w"
-          aria-label={t('layout.homeLink')}
-          className="flex items-center gap-2 rounded-md text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        >
-          <LogoMark />
-          <span className="hidden text-lg font-semibold sm:inline">{t('common.appName')}</span>
-        </Link>
-        <div className="flex items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-8">
+        <LogoLink to="/w" compact />
+        <div className="flex items-center gap-2 sm:gap-4">
           <HeaderStatusSlot />
           <HeaderActionsSlot />
-          <LanguageSwitcher />
           <UserMenu />
         </div>
       </header>

@@ -57,7 +57,7 @@ export function RegisterPage() {
           {t('auth.register.hasAccount')}{' '}
           <Link
             to={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}
-            className="font-medium text-brand-ink underline-offset-2 hover:underline"
+            className="font-semibold text-brand-ink underline underline-offset-2 hover:no-underline"
           >
             {t('auth.register.loginLink')}
           </Link>
@@ -65,8 +65,13 @@ export function RegisterPage() {
       }
     >
       <MessageAlert message={formError} />
-      <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-4">
+      <form
+        onSubmit={(event) => void onSubmit(event)}
+        noValidate
+        className="flex flex-col gap-[18px]"
+      >
         <Input
+          size="lg"
           label={t('auth.fields.name')}
           autoComplete="name"
           maxLength={LIMITS.userName}
@@ -74,6 +79,7 @@ export function RegisterPage() {
           {...register('name')}
         />
         <Input
+          size="lg"
           label={t('auth.fields.email')}
           type="email"
           autoComplete="email"
@@ -83,6 +89,7 @@ export function RegisterPage() {
           {...register('email')}
         />
         <PasswordInput
+          size="lg"
           label={t('auth.fields.password')}
           hint={t('auth.fields.passwordHint')}
           autoComplete="new-password"
@@ -90,7 +97,7 @@ export function RegisterPage() {
           error={errors.password}
           {...register('password')}
         />
-        <Button type="submit" fullWidth loading={isSubmitting}>
+        <Button type="submit" size="lg" fullWidth loading={isSubmitting}>
           {t('auth.register.submit')}
         </Button>
       </form>

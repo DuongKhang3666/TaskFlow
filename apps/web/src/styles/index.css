@@ -168,9 +168,19 @@ body {
   color: var(--ink);
 }
 
-/* Entrance motion shared by dialogs, menus, toasts and new cards. */
+/* Edge draws its own reveal button next to ours. */
+input::-ms-reveal {
+  display: none;
+}
+
+/* Motion shared by dialogs, menus and toasts. Exit times match EXIT_MS in lib/motion.ts. */
 @keyframes tf-fade-in {
   from {
+    opacity: 0;
+  }
+}
+@keyframes tf-fade-out {
+  to {
     opacity: 0;
   }
 }
@@ -180,11 +190,62 @@ body {
     transform: translateY(6px) scale(0.98);
   }
 }
+@keyframes tf-pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes tf-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes tf-toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+/* The dragged card of the sign-in illustration: lifted out of its slot once. */
+@keyframes tf-lift {
+  from {
+    transform: none;
+  }
+}
+
+/* `data-state` comes from `usePresence`. */
+@utility motion-fade {
+  &[data-state='open'] {
+    animation: tf-fade-in 180ms ease-out;
+  }
+  &[data-state='closing'] {
+    animation: tf-fade-out 160ms ease-in forwards;
+  }
+}
+@utility motion-pop {
+  &[data-state='open'] {
+    animation: tf-pop-in 220ms var(--ease-out-soft);
+  }
+  &[data-state='closing'] {
+    animation: tf-pop-out 160ms ease-in forwards;
+  }
+}
+@utility motion-toast {
+  &[data-state='open'] {
+    animation: tf-toast-in 240ms var(--ease-out-soft);
+  }
+  &[data-state='closing'] {
+    animation: tf-toast-out 160ms ease-in forwards;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    animation-delay: 0ms !important;
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;

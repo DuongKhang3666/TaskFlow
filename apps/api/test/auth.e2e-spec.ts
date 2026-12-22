@@ -363,6 +363,18 @@ describe('auth and users (e2e)', () => {
       expect({ locale: stored.locale, name: stored.name }).toEqual({ locale: 'en', name: 'After' });
     });
 
+    it('PATCH saves the e-mail preference, on by default', async () => {
+      const session = await registerAndLogin(t);
+      expect(session.user.emailNotifications).toBe(true);
+      const token = session.accessToken;
+      const res = await t.patch('/users/me', { emailNotifications: false }, { token }).expect(200);
+      expect(userDtoSchema.parse(res.body).emailNotifications).toBe(false);
+      // Another field leaves it alone.
+      await t.patch('/users/me', { locale: 'en' }, { token }).expect(200);
+      const me = await t.get('/users/me', { token }).expect(200);
+      expect(userDtoSchema.parse(me.body).emailNotifications).toBe(false);
+    });
+
     it('PATCH with an empty body changes nothing', async () => {
       const session = await registerAndLogin(t, { name: 'Same' });
       const res = await t.patch('/users/me', {}, { token: session.accessToken }).expect(200);
@@ -371,6 +383,7 @@ describe('auth and users (e2e)', () => {
 
     it.each([
       ['unsupported locale', { locale: 'fr' }, 'locale'],
+      ['a non-boolean e-mail preference', { emailNotifications: 'no' }, 'emailNotifications'],
       ['empty name', { name: '   ' }, 'name'],
       ['name over 50 characters', { name: 'y'.repeat(51) }, 'name'],
     ])('PATCH answers 400 VALIDATION_ERROR for %s', async (_label, payload, path) => {

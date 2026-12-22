@@ -167,6 +167,22 @@ describe('OpenAPI document', () => {
     expect(problems).toEqual([]);
   });
 
+  it('documents the checklist routes of v1.1 with their bodies and errors', () => {
+    const path = (suffix: string) => `/${GLOBAL_PREFIX}${suffix}`;
+    const operations = [
+      doc.paths[path('/cards/{cardId}/checklist')]?.post,
+      doc.paths[path('/checklist-items/{itemId}')]?.patch,
+      doc.paths[path('/checklist-items/{itemId}/move')]?.post,
+    ] as ((OpenApiOperation & { requestBody?: unknown }) | undefined)[];
+    for (const operation of operations) {
+      expect(operation?.requestBody).toBeDefined();
+    }
+    expect(doc.paths[path('/checklist-items/{itemId}')]?.delete?.responses).toHaveProperty('204');
+    expect(operations[0]?.responses?.['409']?.content?.['application/json']?.examples).toEqual(
+      expect.objectContaining({ CHECKLIST_FULL: expect.anything() }),
+    );
+  });
+
   it('documents request bodies of mutating routes that take one', () => {
     const post = doc.paths[`/${GLOBAL_PREFIX}/lists/{listId}/cards`]?.post as
       | (OpenApiOperation & { requestBody?: { content: Record<string, { schema: unknown }> } })

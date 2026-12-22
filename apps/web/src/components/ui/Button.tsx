@@ -13,9 +13,12 @@ const VARIANTS = {
 } as const;
 
 const SIZES = {
-  sm: 'h-8 px-3 text-sm',
-  md: 'h-10 px-4 text-sm',
-  lg: 'h-11 px-5 text-base',
+  sm: 'h-9 px-3.5 text-sm',
+  /** 44px: comfortable touch target for the main actions. */
+  md: 'h-11 px-5 text-[15px]',
+  lg: 'h-[52px] px-6 text-base',
+  /** Square, see `IconButton`. */
+  icon: 'size-10 shrink-0',
 } as const;
 
 export interface ButtonProps extends ComponentPropsWithRef<'button'> {
@@ -24,6 +27,21 @@ export interface ButtonProps extends ComponentPropsWithRef<'button'> {
   /** Shows a spinner and disables the button while an action is running. */
   loading?: boolean;
   fullWidth?: boolean;
+}
+
+/** Button look for links that act as the main action of an area. */
+export function buttonClass({
+  variant = 'primary',
+  size = 'md',
+  fullWidth = false,
+}: Pick<ButtonProps, 'variant' | 'size' | 'fullWidth'> = {}): string {
+  return cn(
+    'inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold whitespace-nowrap transition-colors',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed',
+    VARIANTS[variant],
+    SIZES[size],
+    fullWidth && 'w-full',
+  );
 }
 
 export function Button({
@@ -42,14 +60,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed',
-        VARIANTS[variant],
-        SIZES[size],
-        fullWidth && 'w-full',
-        className,
-      )}
+      className={cn(buttonClass({ variant, size, fullWidth }), className)}
       {...rest}
     >
       {loading ? <Spinner size="sm" tone="current" /> : null}
@@ -61,21 +72,14 @@ export function Button({
 /** Square icon-only button; `label` becomes the accessible name. */
 export function IconButton({
   label,
-  className,
   children,
   ...rest
-}: Omit<ButtonProps, 'children' | 'fullWidth' | 'loading'> & {
+}: Omit<ButtonProps, 'children' | 'fullWidth' | 'loading' | 'size'> & {
   label: string;
   children: ButtonProps['children'];
 }) {
   return (
-    <Button
-      variant="ghost"
-      aria-label={label}
-      title={label}
-      className={cn('size-9 !px-0', className)}
-      {...rest}
-    >
+    <Button variant="ghost" size="icon" aria-label={label} title={label} {...rest}>
       {children}
     </Button>
   );

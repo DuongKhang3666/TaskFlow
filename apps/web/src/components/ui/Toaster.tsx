@@ -16,6 +16,7 @@ import { useT } from '../../i18n/I18nProvider';
 import type { MessageKey, MessageParams } from '../../i18n/messages';
 import { isSessionEndedError } from '../../lib/api-error';
 import { cn } from '../../lib/cn';
+import { EXIT_MS, prefersReducedMotion } from '../../lib/motion';
 import { AlertCircleIcon, CheckCircleIcon, CloseIcon, InfoIcon } from './icons';
 
 type ToastTone = 'success' | 'error' | 'info';
@@ -25,6 +26,8 @@ interface ToastItem {
   tone: ToastTone;
   /** Stored as a key so a visible toast follows the language switch. */
   message: TranslatableMessage;
+  /** Playing its exit animation; removed right after. */
+  closing?: boolean;
 }
 
 export interface ToastApi {
@@ -41,17 +44,9 @@ const MAX_VISIBLE = 4;
 const DURATION_MS: Record<ToastTone, number> = { success: 4000, info: 5000, error: 8000 };
 
 const TONE_STYLES = {
-  success: {
-    box: 'border-success text-success-ink',
-    Icon: CheckCircleIcon,
-    iconClass: 'text-success-ink',
-  },
-  info: { box: 'border-brand text-ink', Icon: InfoIcon, iconClass: 'text-brand-ink' },
-  error: {
-    box: 'border-danger text-danger-ink',
-    Icon: AlertCircleIcon,
-    iconClass: 'text-danger-ink',
-  },
+  success: { Icon: CheckCircleIcon, iconClass: 'text-success-ink' },
+  info: { Icon: InfoIcon, iconClass: 'text-brand-ink' },
+  error: { Icon: AlertCircleIcon, iconClass: 'text-danger-ink' },
 } as const;
 
 function ToastView({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: number) => void }) {
@@ -59,33 +54,31 @@ function ToastView({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: num
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (paused) {
+    if (paused || toast.closing) {
       return;
     }
     const timer = setTimeout(() => onDismiss(toast.id), DURATION_MS[toast.tone]);
     return () => clearTimeout(timer);
-  }, [paused, toast.id, toast.tone, onDismiss]);
+  }, [paused, toast.closing, toast.id, toast.tone, onDismiss]);
 
-  const { box, Icon, iconClass } = TONE_STYLES[toast.tone];
+  const { Icon, iconClass } = TONE_STYLES[toast.tone];
   return (
     <div
+      data-state={toast.closing ? 'closing' : 'open'}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className={cn(
-        'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-raised p-3 text-sm shadow-lg',
-        box,
-      )}
+      className="motion-toast pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-line bg-raised p-4 text-[15px] leading-snug font-medium text-ink shadow-float"
     >
-      <Icon className={cn('mt-0.5 shrink-0', iconClass)} />
+      <Icon width={20} height={20} className={cn('shrink-0', iconClass)} />
       <p className="min-w-0 flex-1">{translateMessage(t, toast.message)}</p>
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label={t('ui.toastDismiss')}
         title={t('ui.toastDismiss')}
-        className="-m-1 inline-flex size-7 shrink-0 items-center justify-center rounded text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
+        className="-m-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand"
       >
         <CloseIcon />
       </button>
@@ -101,7 +94,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismiss = useCallback((id: number) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+    const remove = () => setToasts((current) => current.filter((toast) => toast.id !== id));
+    if (prefersReducedMotion()) {
+      remove();
+      return;
+    }
+    setToasts((current) =>
+      current.map((toast) => (toast.id === id ? { ...toast, closing: true } : toast)),
+    );
+    setTimeout(remove, EXIT_MS);
   }, []);
 
   const push = useCallback((tone: ToastTone, message: TranslatableMessage) => {
