@@ -138,7 +138,7 @@ export function AuthBoardIllustration() {
         <CardFace card={DOING_FIRST} />
         <div className="relative rounded-xl outline-2 -outline-offset-2 outline-tone outline-dashed">
           <CardFace card={DRAGGED} className="invisible" />
-          <div className="absolute inset-0 translate-x-10 translate-y-3 rotate-[4deg] animate-[tf-lift_900ms_var(--ease-out-soft)_500ms_backwards]">
+          <div className="absolute inset-0 translate-x-10 translate-y-3 rotate-[4deg] animate-[tf-lift_600ms_var(--ease-out-soft)_250ms_backwards]">
             <CardFace
               card={DRAGGED}
               className="shadow-float outline-3 -outline-offset-3 outline-tone"

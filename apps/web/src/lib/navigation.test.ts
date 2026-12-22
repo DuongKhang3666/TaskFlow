@@ -10,6 +10,15 @@ describe('safeNextPath', () => {
     expect(safeNextPath('/a\r\nb')).toBeNull();
     expect(safeNextPath(null)).toBeNull();
   });
+
+  it.each(['/login', '/register', '/login?next=%2Fw', '/Register/', '/x/../login', '/%6Cogin'])(
+    'treats the guest-only page %s as no target',
+    (path) => expect(safeNextPath(path)).toBeNull(),
+  );
+
+  it('keeps pages that only start like a guest page', () => {
+    expect(safeNextPath('/logins')).toBe('/logins');
+  });
 });
 
 describe('loginPath', () => {

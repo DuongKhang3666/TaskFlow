@@ -31,7 +31,7 @@ function InvitationRow({ invitation }: { invitation: MyInvitationDto }) {
     });
 
   return (
-    <li className="flex flex-col gap-4 rounded-xl bg-brand-soft p-5 sm:flex-row sm:items-center sm:justify-between">
+    <li className="flex flex-col gap-4 rounded-xl bg-sunken p-5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <p className="text-[15px] text-ink">
           {invitation.invitedBy

@@ -2069,7 +2069,8 @@ File `.env.example` ở gốc repo liệt kê tất cả (giá trị giả). Dev
 | `SEED_DEMO_PASSWORD` | khi seed | | Mật khẩu chung cho các tài khoản demo (để thử đăng nhập bằng mật khẩu và vai trò khác) |
 | `SWAGGER_ENABLED` | | `true` (dev, demo), `false` (vps) | |
 | `LOG_LEVEL` | | `log` | |
-| `MAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | | `false`, `mailpit`, `1025` | *(Điểm cộng)* Nodemailer gửi vào Mailpit |
+| `MAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | | `false`, `mailpit`, `1025` | *(Tuỳ chọn)* Nodemailer gửi vào Mailpit (dev) hoặc SMTP thật |
+| `SMTP_USER`, `SMTP_PASS` | | | *(Tuỳ chọn)* đăng nhập SMTP thật; phải đặt đủ cả hai hoặc để trống cả hai |
 | `REDIS_URL` | | | *(Điểm cộng)* bật cache + Socket.IO adapter khi có |
 
 **Web (`apps/web`, build-time)** — chỉ còn hai biến, có mặc định nên image build một lần dùng mọi nơi:
@@ -2285,7 +2286,10 @@ Trigger: `pull_request` vào `main`, `push` lên `main`. Concurrency theo branch
 |---|---|---|
 | `quality` | checkout → setup pnpm + Node 24 (cache pnpm) → `pnpm install --frozen-lockfile` → `pnpm lint` → `pnpm typecheck` (gồm kiểm tra khoá i18n) → `pnpm build` | — |
 | `test-api` | service `postgres:16-alpine` (DB `taskflow_test`) → install → build shared → `prisma migrate deploy` → `pnpm --filter @taskflow/api test --coverage` → `test:e2e` → upload coverage artifact | — |
+| `test-e2e` | Postgres → API đã build (`:3000`) + `vite preview` (`:4173`) → Playwright (`apps/e2e`, 11.5) → upload report khi lỗi | — |
 | `docker-build` | `docker/build-push-action` build `api` và `web` **không push**, cache `type=gha` | `quality` |
+
+`test-api` có thêm service `redis:7-alpine` và `REDIS_URL_TEST` cho test nhiều instance. Workflow riêng `security.yml` (push/PR `main` + hằng tuần): `pnpm audit`, CodeQL, Trivy cho hai image.
 
 `test-api` không cần Google/Cloudinary thật: Google không cấu hình (tính năng tắt), Cloudinary dùng fake provider.
 
@@ -2310,7 +2314,7 @@ Ghi tag đã deploy và kết quả smoke vào `$GITHUB_STEP_SUMMARY`. Rollback:
 5. Tạo file env thật (từ `.env.example`): secrets mạnh, `DOMAIN=<domain>`, `WEB_URL=https://<domain>`, `CORS_ORIGINS=https://<domain>`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `SWAGGER_ENABLED` tuỳ ý, `DEMO_MODE` tuỳ ý; lưu nội dung vào secret `VPS_ENV_FILE`.
 6. Google Cloud Console: thêm redirect URI `https://<domain>/api/v1/auth/google/callback`.
 7. GitHub: thêm Secrets `VPS_*`, Variables `PROD_DOMAIN`, đặt `DEPLOY_TARGET=vps` → push `main`.
-8. Backup: cron hằng ngày `docker compose -f /opt/taskflow/docker-compose.prod.yml exec -T postgres pg_dump -U $POSTGRES_USER $POSTGRES_DB | gzip > /opt/taskflow/backups/$(date +%F).sql.gz`, giữ 7 bản.
+8. Backup: cron hằng ngày của user `deploy` chạy `/opt/taskflow/scripts/backup-db.sh --keep 7` (deploy tự chép script lên VPS). Khôi phục: `restore-db.sh --file <bản sao lưu> --yes-overwrite-database`, sau đó chạy `prisma migrate deploy`. Nên chép bản sao lưu ra ngoài VPS và thử khôi phục định kỳ.
 
 ---
 

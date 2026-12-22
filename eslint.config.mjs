@@ -12,6 +12,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
       'apps/api/src/generated/**',
       'apps/api/prisma/migrations/**',
       '.claude/**',

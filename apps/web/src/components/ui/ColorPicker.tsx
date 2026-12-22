@@ -31,7 +31,7 @@ export function ColorPicker<T extends string>({
             key={color}
             data-tone={color}
             title={labelFor(color)}
-            className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-[10px] bg-tone transition-transform hover:scale-105 has-checked:bg-tone-deep has-checked:outline-2 has-checked:outline-offset-2 has-checked:outline-tone-deep has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+            className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-[10px] bg-tone transition-transform hover:scale-105 has-checked:bg-tone-deep has-checked:outline-2 has-checked:outline-offset-2 has-checked:outline-tone-deep has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
           >
             <input
               type="radio"

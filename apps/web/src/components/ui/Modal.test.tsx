@@ -50,6 +50,25 @@ describe('Modal', () => {
     expect(onExited).toHaveBeenCalledTimes(1);
   });
 
+  it('returns focus to the opener when a child takes it with autoFocus', () => {
+    const modal = (open: boolean) => (
+      <Modal open={open} onClose={() => undefined} title="Invite">
+        <button type="button" />
+        <input autoFocus />
+      </Modal>
+    );
+    render(modal(true));
+    expect(document.activeElement?.tagName).toBe('INPUT');
+    render(modal(false));
+    expect(document.activeElement).toBe(opener);
+
+    render(null);
+    render(modal(true)); // open on its first render, then dropped by the parent
+    expect(document.activeElement?.tagName).toBe('INPUT');
+    render(null);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('restores focus and scrolling when the parent unmounts it abruptly', () => {
     render(<Modal open onClose={() => undefined} title="Card" tone="ORANGE" />);
     expect(dialog()?.getAttribute('data-tone')).toBe('ORANGE');

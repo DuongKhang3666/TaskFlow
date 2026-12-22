@@ -182,6 +182,7 @@ export const en: Messages = {
     },
     list: {
       title: 'Your workspaces',
+      joined: 'Workspaces you are in',
       create: 'Create workspace',
       loadFailed: 'Could not load your workspaces.',
       memberCount: { one: '{count} member', other: '{count} members' },
@@ -301,6 +302,8 @@ export const en: Messages = {
       resultTitle: 'Invitation ready',
       resultDescription:
         'Send this link to {email}. It is valid for 7 days and is shown only once.',
+      resultDescriptionEmailed:
+        'TaskFlow emails the invitation to {email}. You can also share this link yourself. It is valid for 7 days and is shown only once.',
       link: 'Invite link',
       copy: 'Copy',
       copied: 'Link copied.',

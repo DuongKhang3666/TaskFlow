@@ -1,5 +1,5 @@
 import type { ListColor } from '@taskflow/shared';
-import { memo, type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
+import { memo, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
@@ -112,6 +112,16 @@ export function Modal({
     onExitedRef.current = onExited;
   });
 
+  // Taken while rendering: an `autoFocus` child moves the focus before any effect can look.
+  const [wasOpen, setWasOpen] = useState(false);
+  const [focusedBefore, setFocusedBefore] = useState<Element | null>(null);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setFocusedBefore(document.activeElement);
+    }
+  }
+
   const { mounted, state } = usePresence(open);
   const closing = state === 'closing';
   const wasMountedRef = useRef(false);
@@ -132,15 +142,17 @@ export function Modal({
     }
     const token = Symbol('modal');
     modalStack.push(token);
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Prefer the current focus: a dialog closing in the same commit has just handed it back.
+    const focusInside = dialog.contains(document.activeElement);
+    const opener = focusInside ? focusedBefore : document.activeElement;
     const unlockScroll = lockScroll();
 
     const focusables = () => Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first =
-      initialFocusRef?.current ??
-      focusables().find((el) => el.dataset.modalClose === undefined) ??
-      dialog;
-    first.focus();
+    if (initialFocusRef?.current) {
+      initialFocusRef.current.focus();
+    } else if (!focusInside) {
+      (focusables().find((el) => el.dataset.modalClose === undefined) ?? dialog).focus();
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (modalStack[modalStack.length - 1] !== token) {
@@ -180,9 +192,11 @@ export function Modal({
       document.removeEventListener('keydown', onKeyDown);
       modalStack.splice(modalStack.indexOf(token), 1);
       unlockScroll();
-      opener?.focus();
+      if (opener instanceof HTMLElement) {
+        opener.focus();
+      }
     };
-  }, [open, initialFocusRef]);
+  }, [open, initialFocusRef, focusedBefore]);
 
   if (!mounted) {
     return null;

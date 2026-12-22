@@ -36,7 +36,7 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
 
   const canRemove = (member: MemberDto) => {
     if (member.user.id === me.id || member.role === 'OWNER') {
-      return false; // leaving is in the danger zone; the owner can never be removed
+      return false; // leaving has its own section; the owner can never be removed
     }
     return can(myRole, member.role === 'ADMIN' ? 'member:remove_admin' : 'member:remove_member');
   };
