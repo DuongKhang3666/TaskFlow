@@ -36,7 +36,7 @@ Không agent nào có `Agent` (không gọi được agent khác), `WebSearch`, 
 ### Ghi chú về trường frontmatter (đã kiểm tra trong tài liệu, không đoán)
 
 - Bắt buộc: `name`, `description`. Đang dùng thêm: `tools`, `disallowedTools`, `model`, `effort`, `isolation`, `color`.
-- `model`: alias `sonnet` | `opus` | `haiku` | `fable`, full ID (vd. `claude-opus-5-6`) hoặc `inherit`. Các agent dùng Opus ghim `claude-opus-5-6` để biết chắc phiên bản đang chạy; khi có bản mới thì sửa ở frontmatter và bảng mục 1. Agent còn lại dùng alias `sonnet`.
+- `model`: alias `sonnet` | `opus` | `haiku` | `fable`, full ID (vd. `claude-opus-5-6`) hoặc `inherit`. Các agent dùng Opus ghim `claude-opus-5-6` để biết chắc phiên bản đang chạy; khi có bản mới thì sửa ở frontmatter và bảng mục 2. Agent còn lại dùng alias `sonnet`.
 - `effort`: `low` | `medium` | `high` | `xhigh` | `max` (mức khả dụng tuỳ model). Phiên bản Claude Code hiện tại **có hỗ trợ** trường này, nên mức effort đã ghi thẳng vào frontmatter. Biến môi trường `CLAUDE_CODE_EFFORT_LEVEL` sẽ ghi đè trường này nếu được đặt.
 - `isolation: worktree`: agent chạy trong git worktree tạm; **cần repo git** (Lead chạy `git init` + commit đầu ở Giai đoạn 0 trước khi gọi agent viết code).
 - Field sai tên bị bỏ qua im lặng → khi sửa frontmatter, chạy `claude --debug` để thấy cảnh báo.
