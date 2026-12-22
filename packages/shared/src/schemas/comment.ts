@@ -6,8 +6,9 @@ import { uuidSchema } from './common.js';
 export const commentBodySchema = z.string().trim().min(1).max(LIMITS.commentBody);
 
 /**
- * Members mentioned in the body. Every id must be a workspace member (`422 TARGET_NOT_MEMBER`);
- * duplicates are dropped. On update a missing value keeps the current mentions.
+ * Members mentioned in the body; duplicates are dropped. Every newly mentioned id must be a
+ * workspace member (`422 TARGET_NOT_MEMBER`); someone mentioned before may have left since.
+ * On update a missing value keeps the current mentions.
  */
 export const mentionedUserIdsSchema = z.array(uuidSchema).max(LIMITS.commentMentions);
 

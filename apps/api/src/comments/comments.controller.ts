@@ -40,7 +40,12 @@ export class CommentsController {
 
   @Post('cards/:cardId/comments')
   @ApiOk(R.comment, 201)
-  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.ID_ALREADY_EXISTS)
+  @ApiErrors(
+    ErrorCode.NOT_FOUND,
+    ErrorCode.FORBIDDEN,
+    ErrorCode.ID_ALREADY_EXISTS,
+    ErrorCode.TARGET_NOT_MEMBER,
+  )
   @ApiOperation({ summary: 'Add a comment (comment:write); `id` may be client-made' })
   create(
     @Mutation() ctx: MutationContext,
@@ -52,7 +57,7 @@ export class CommentsController {
 
   @Patch('comments/:commentId')
   @ApiOk(R.comment)
-  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN)
+  @ApiErrors(ErrorCode.NOT_FOUND, ErrorCode.FORBIDDEN, ErrorCode.TARGET_NOT_MEMBER)
   @ApiOperation({ summary: 'Edit a comment (author only)' })
   update(
     @Mutation() ctx: MutationContext,

@@ -234,7 +234,7 @@ Cột **Action key** là khoá dùng trong `packages/shared/src/permissions.ts` 
 | 18 | Xoá list (kéo theo toàn bộ card) | `list:delete` | ✅ | ✅ | ❌ | 🔒 |
 | **Card** |||||||
 | 19 | Tạo card, sửa tiêu đề/mô tả/hạn/hoàn thành, kéo thả | `card:write` | ✅ | ✅ | ✅ | 🔒 |
-| 20 | Gán / bỏ gán người, gắn / gỡ nhãn | `card:write` | ✅ | ✅ | ✅ | 🔒 |
+| 20 | Gán / bỏ gán người, gắn / gỡ nhãn, sửa checklist | `card:write` | ✅ | ✅ | ✅ | 🔒 |
 | 21 | Xoá card | `card:delete` | ✅ | ✅ | 🟡 | 🔒 |
 | **Label** |||||||
 | 22 | Tạo / sửa label của board | `label:write` | ✅ | ✅ | ✅ | 🔒 |
@@ -516,7 +516,7 @@ export function canWithOwnership(role: Role, action: Action, isOwner: boolean): 
 
 **US-CARD-07 — Mention trong comment.**
 - AC1: Gõ `@` trong ô bình luận mở danh sách thành viên board, lọc theo tên (không phân biệt dấu/hoa thường), chọn bằng phím hoặc chuột; chèn `@<tên>` dạng chữ thường.
-- AC2: Comment gửi kèm `mentionedUserIds` (≤ 20, chỉ những tên còn trong nội dung); người không thuộc workspace → `422 TARGET_NOT_MEMBER`.
+- AC2: Comment gửi kèm `mentionedUserIds` (≤ 20, chỉ những tên còn trong nội dung); người mới được nhắc mà không thuộc workspace → `422 TARGET_NOT_MEMBER` (người đã được nhắc từ trước rồi rời nhóm thì vẫn sửa comment được).
 - AC3: Người được nhắc (≠ tác giả) nhận `MENTIONED`, **không** nhận thêm `COMMENT_ADDED` cho cùng comment. Sửa comment chỉ báo người mới được nhắc.
 - AC4: `@<tên>` của người trong `mentions` được tô nổi trong nội dung; vẫn là plain text, không dùng HTML.
 
@@ -1013,6 +1013,7 @@ forList(userId, listId): Promise<AccessContext & { listId }>;
 forCard(userId, cardId): Promise<AccessContext & { cardId; listId; createdById }>;
 forLabel(userId, labelId): Promise<AccessContext & { labelId }>;
 forComment(userId, commentId): Promise<AccessContext & { commentId; cardId; authorId }>;
+forChecklistItem(userId, itemId): Promise<AccessContext & { itemId; cardId }>;
 forAttachment(userId, attachmentId): Promise<AccessContext & { attachmentId; cardId; uploadedById }>;
 assert(ctx, action): void;                                   // 403 FORBIDDEN
 assertWithOwnership(ctx, action, isOwner: boolean): void;    // cho các ô 🟡
@@ -1568,6 +1569,7 @@ Prisma không biểu diễn được các ràng buộc sau trong `schema.prisma`
 ```sql
 ALTER TABLE "lists" ALTER COLUMN "position" TYPE TEXT COLLATE "C";
 ALTER TABLE "cards" ALTER COLUMN "position" TYPE TEXT COLLATE "C";
+-- v1.1: "checklist_items"."position" tạo sẵn với COLLATE "C" trong migration 20261222000000_v1_1
 CREATE UNIQUE INDEX "workspace_members_one_owner" ON "workspace_members" ("workspace_id") WHERE "role" = 'OWNER';
 CREATE UNIQUE INDEX "workspace_invitations_one_pending" ON "workspace_invitations" ("workspace_id", "email") WHERE "status" = 'PENDING';
 -- Điểm cộng (Giai đoạn 3):
@@ -2067,7 +2069,8 @@ File `.env.example` ở gốc repo liệt kê tất cả (giá trị giả). Dev
 | `SEED_DEMO_PASSWORD` | khi seed | | Mật khẩu chung cho các tài khoản demo (để thử đăng nhập bằng mật khẩu và vai trò khác) |
 | `SWAGGER_ENABLED` | | `true` (dev, demo), `false` (vps) | |
 | `LOG_LEVEL` | | `log` | |
-| `MAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | | `false`, `mailpit`, `1025` | *(Điểm cộng)* Nodemailer gửi vào Mailpit |
+| `MAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | | `false`, `mailpit`, `1025` | *(Tuỳ chọn)* Nodemailer gửi vào Mailpit (dev) hoặc SMTP thật |
+| `SMTP_USER`, `SMTP_PASS` | | | *(Tuỳ chọn)* đăng nhập SMTP thật; phải đặt đủ cả hai hoặc để trống cả hai |
 | `REDIS_URL` | | | *(Điểm cộng)* bật cache + Socket.IO adapter khi có |
 
 **Web (`apps/web`, build-time)** — chỉ còn hai biến, có mặc định nên image build một lần dùng mọi nơi:
@@ -2283,7 +2286,10 @@ Trigger: `pull_request` vào `main`, `push` lên `main`. Concurrency theo branch
 |---|---|---|
 | `quality` | checkout → setup pnpm + Node 24 (cache pnpm) → `pnpm install --frozen-lockfile` → `pnpm lint` → `pnpm typecheck` (gồm kiểm tra khoá i18n) → `pnpm build` | — |
 | `test-api` | service `postgres:16-alpine` (DB `taskflow_test`) → install → build shared → `prisma migrate deploy` → `pnpm --filter @taskflow/api test --coverage` → `test:e2e` → upload coverage artifact | — |
+| `test-e2e` | Postgres → API đã build (`:3000`) + `vite preview` (`:4173`) → Playwright (`apps/e2e`, 11.5) → upload report khi lỗi | — |
 | `docker-build` | `docker/build-push-action` build `api` và `web` **không push**, cache `type=gha` | `quality` |
+
+`test-api` có thêm service `redis:7-alpine` và `REDIS_URL_TEST` cho test nhiều instance. Workflow riêng `security.yml` (push/PR `main` + hằng tuần): `pnpm audit`, CodeQL, Trivy cho hai image.
 
 `test-api` không cần Google/Cloudinary thật: Google không cấu hình (tính năng tắt), Cloudinary dùng fake provider.
 
@@ -2308,7 +2314,7 @@ Ghi tag đã deploy và kết quả smoke vào `$GITHUB_STEP_SUMMARY`. Rollback:
 5. Tạo file env thật (từ `.env.example`): secrets mạnh, `DOMAIN=<domain>`, `WEB_URL=https://<domain>`, `CORS_ORIGINS=https://<domain>`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `SWAGGER_ENABLED` tuỳ ý, `DEMO_MODE` tuỳ ý; lưu nội dung vào secret `VPS_ENV_FILE`.
 6. Google Cloud Console: thêm redirect URI `https://<domain>/api/v1/auth/google/callback`.
 7. GitHub: thêm Secrets `VPS_*`, Variables `PROD_DOMAIN`, đặt `DEPLOY_TARGET=vps` → push `main`.
-8. Backup: cron hằng ngày `docker compose -f /opt/taskflow/docker-compose.prod.yml exec -T postgres pg_dump -U $POSTGRES_USER $POSTGRES_DB | gzip > /opt/taskflow/backups/$(date +%F).sql.gz`, giữ 7 bản.
+8. Backup: cron hằng ngày của user `deploy` chạy `/opt/taskflow/scripts/backup-db.sh --keep 7` (deploy tự chép script lên VPS). Khôi phục: `restore-db.sh --file <bản sao lưu> --yes-overwrite-database`, sau đó chạy `prisma migrate deploy`. Nên chép bản sao lưu ra ngoài VPS và thử khôi phục định kỳ.
 
 ---
 
