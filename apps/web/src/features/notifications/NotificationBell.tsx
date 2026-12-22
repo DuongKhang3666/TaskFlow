@@ -79,7 +79,7 @@ export function NotificationBell() {
       return;
     }
     if (!prefersReducedMotion()) {
-      iconRef.current?.animate(BELL_SHAKE, { duration: 280, iterations: 2, easing: 'ease-in-out' });
+      iconRef.current?.animate(BELL_SHAKE, { duration: 280, easing: 'ease-in-out' });
     }
   }, [unread]);
 
@@ -226,7 +226,7 @@ function NotificationPanel({
         <Button
           variant="ghost"
           size="sm"
-          className="text-brand-ink"
+          className="enabled:text-brand-ink!"
           disabled={unreadCount === 0}
           loading={markingAll}
           onClick={() => markAllRead()}

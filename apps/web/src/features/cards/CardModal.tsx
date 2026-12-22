@@ -335,13 +335,10 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
               />
             </SideSection>
             {canDelete ? (
-              <button
-                type="button"
+              <DeleteCardButton
                 onClick={() => setConfirmingDelete(true)}
-                className="-mx-2 mt-auto self-start rounded-lg px-2 py-1 text-[15px] font-semibold text-danger-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-danger"
-              >
-                {t('card.deleteConfirm')}
-              </button>
+                className="mt-auto max-md:hidden"
+              />
             ) : null}
           </aside>
           <div className="flex min-w-0 flex-col gap-8 px-5 pt-6 pb-8 sm:px-7 md:pt-0">
@@ -385,6 +382,10 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
               members={data.members}
               permissions={permissions}
             />
+            {/* On phones the side column comes before the content: deleting stays the last thing. */}
+            {canDelete ? (
+              <DeleteCardButton onClick={() => setConfirmingDelete(true)} className="md:hidden" />
+            ) : null}
           </div>
         </div>
       </Modal>
@@ -403,6 +404,22 @@ export function CardModal({ cardId, boardId, data, lookups, permissions, search 
         confirmLabel={t('card.deleteConfirm')}
       />
     </>
+  );
+}
+
+function DeleteCardButton({ onClick, className }: { onClick: () => void; className: string }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        '-mx-2 self-start rounded-lg px-2 py-1 text-[15px] font-semibold text-danger-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-danger',
+        className,
+      )}
+    >
+      {t('card.deleteConfirm')}
+    </button>
   );
 }
 
