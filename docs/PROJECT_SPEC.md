@@ -2016,7 +2016,7 @@ Chuẩn bị: Cửa sổ 1 (Chrome thường) đăng nhập `an@taskflow.test` (
 | R10 | Cửa sổ 2 (MEMBER) cố xoá list qua DevTools `fetch` | API trả 403; không có event nào | — |
 | R11 | Mở cùng board ở 2 tab của cùng user An, kéo card ở tab 1 | Tab 2 cập nhật (mutationId chỉ bỏ qua ở tab 1) | — |
 | R12 | Cửa sổ 1 upload ảnh vào card | Cửa sổ 2 thấy bộ đếm đính kèm tăng, modal hiện thumbnail | — |
-| R13 | Cửa sổ 1 đổi ngôn ngữ sang English trong lúc đang mở modal card | Cửa sổ 2 (user khác) giữ ngôn ngữ của mình | Toàn bộ UI, ngày giờ, toast đổi ngay; modal vẫn mở |
+| R13 | Cửa sổ 1 đổi ngôn ngữ sang English ở menu người dùng khi đang xem board | Cửa sổ 2 (user khác) giữ ngôn ngữ của mình | Toàn bộ UI, ngày giờ, toast đổi ngay, không tải lại trang |
 
 Kết quả ghi vào checklist trong PR release; quay GIF R2 + R5 cho README.
 
