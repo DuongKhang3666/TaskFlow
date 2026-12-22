@@ -26,6 +26,7 @@ import { RealtimeBroadcaster } from './realtime-broadcaster';
 import { PresencePublisher } from './presence';
 import {
   type InterServerEvents,
+  type LocalViewer,
   type MemberRevocation,
   REALTIME_LIMITS,
   type RealtimeServer,
@@ -52,6 +53,7 @@ const BOARD_ROOM_PREFIX = boardRoom('');
  * own sockets wait for a Redis round trip, and until then they would still receive broadcasts.
  * Instead each instance revokes its own sockets synchronously and tells the others to do the same;
  * that message uses the same Redis connection as the broadcasts, so the order is kept.
+ * A message lost while Redis is down is made up for by RoomSweeper.
  *
  * CORS (spec 10.1 S7) comes from RealtimeIoAdapter once `configureApp` installs it; without it the
  * server sends no CORS headers, i.e. same-origin only (the production setup behind Caddy, ADR-05).
@@ -98,8 +100,8 @@ export class RealtimeGateway
     server.use(createSocketAuthMiddleware(this.tokens, this.logger));
     // Emitted for every way out of a room, after the socket is gone from it.
     server.of('/').adapter.on('leave-room', (room: string) => {
-      if (room.startsWith(BOARD_ROOM_PREFIX)) {
-        this.presence.schedule(room.slice(BOARD_ROOM_PREFIX.length));
+      for (const boardId of boardIdsOf([room])) {
+        this.presence.schedule(boardId);
       }
     });
     server.on('access:member_revoked', (payload) => this.revokeMemberHere(payload));
@@ -170,7 +172,8 @@ export class RealtimeGateway
 
   // ---- revocation on this instance -------------------------------------------------------------
 
-  private revokeMemberHere({ userId, workspaceId, boardIds }: MemberRevocation): void {
+  /** Also called by RoomSweeper for a revocation that never arrived. */
+  revokeMemberHere({ userId, workspaceId, boardIds }: MemberRevocation): void {
     this.tracker.revokeUser(userId);
     const rooms = this.tracker.boardsOf(workspaceId, boardIds).map(boardRoom);
     if (rooms.length > 0) {
@@ -199,7 +202,29 @@ export class RealtimeGateway
     }
   }
 
+  /** Distinct viewers of this instance per workspace (RoomSweeper checks that they are members). */
+  localViewers(): LocalViewer[] {
+    const viewers = new Map<string, LocalViewer>();
+    for (const socket of this.server.of('/').sockets.values()) {
+      for (const boardId of boardIdsOf(socket.rooms)) {
+        const workspaceId = this.tracker.workspaceOf(boardId);
+        if (workspaceId !== undefined) {
+          const { userId } = socket.data;
+          viewers.set(`${workspaceId}:${userId}`, { userId, workspaceId });
+        }
+      }
+    }
+    return [...viewers.values()];
+  }
+
   // ---- presence --------------------------------------------------------------------------------
+
+  /** Publishes presence again for every board somebody has open on this instance. */
+  recountPresence(): void {
+    for (const boardId of boardIdsOf(this.server.of('/').adapter.rooms.keys())) {
+      this.presence.schedule(boardId);
+    }
+  }
 
   private async viewersOf(boardId: string, scope: 'cluster' | 'local'): Promise<string[]> {
     const target = scope === 'local' ? this.server.local : this.server;
@@ -229,6 +254,12 @@ export class RealtimeGateway
     // evaluate for a generic K; the signature of this method keeps every caller type-checked.
     (operator.emit as (name: string, payload: unknown) => boolean).call(operator, event, envelope);
   }
+}
+
+function boardIdsOf(rooms: Iterable<string>): string[] {
+  return [...rooms]
+    .filter((room) => room.startsWith(BOARD_ROOM_PREFIX))
+    .map((room) => room.slice(BOARD_ROOM_PREFIX.length));
 }
 
 type AckCallback = (response: BoardJoinAck | BoardLeaveAck) => void;

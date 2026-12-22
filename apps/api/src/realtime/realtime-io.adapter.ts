@@ -6,6 +6,7 @@ import type { Redis } from 'ioredis';
 import type { Server, ServerOptions } from 'socket.io';
 import { createRedisClient } from '../cache/redis-client';
 import { AppConfig } from '../config/app-config';
+import { RedisRecovery } from './redis-recovery';
 
 /** How long presence waits for the other instances before it falls back to its own sockets. */
 const PEER_ANSWER_TIMEOUT_MS = 1_000;
@@ -23,13 +24,16 @@ const PEER_ANSWER_TIMEOUT_MS = 1_000;
  *
  * With `REDIS_URL` it also installs the Redis adapter (ADR-30), so rooms span several API
  * instances. Without it the in-memory adapter stays and nothing connects. When Redis is down,
- * every instance keeps serving its own sockets; broadcasts to the others are lost meanwhile
- * (clients refetch when they reconnect).
+ * every instance keeps serving its own sockets and broadcasts to the others are lost. The clients
+ * do not notice that by themselves, their connection to the API is fine. So after the recovery
+ * each instance closes its client connections: the browsers reconnect, join their boards again
+ * (which checks access again) and refetch, exactly as after a network failure (US-RT-03).
  */
 export class RealtimeIoAdapter extends IoAdapter {
   private readonly corsOrigins: string[];
   private readonly redisUrl: string | undefined;
   private readonly redisClients: Redis[] = [];
+  private recovery: RedisRecovery | undefined;
 
   constructor(app: INestApplicationContext) {
     super(app);
@@ -46,12 +50,14 @@ export class RealtimeIoAdapter extends IoAdapter {
     }) as Server;
     if (this.redisUrl) {
       server.adapter(this.createRedisAdapter(this.redisUrl));
+      this.recovery = new RedisRecovery(this.redisClients, () => reconnectClients(server));
     }
     return server;
   }
 
   /** Nest calls it after every Socket.IO server was closed. */
   override async dispose(): Promise<void> {
+    this.recovery?.stop();
     await super.dispose();
     for (const client of this.redisClients.splice(0)) {
       client.disconnect();
@@ -72,6 +78,16 @@ export class RealtimeIoAdapter extends IoAdapter {
     ignoreRejections(publisher, ['publish']);
     ignoreRejections(subscriber, ['subscribe', 'psubscribe', 'unsubscribe', 'punsubscribe']);
     return createAdapter(publisher, subscriber, { requestsTimeout: PEER_ANSWER_TIMEOUT_MS });
+  }
+}
+
+/**
+ * Closes the transport, not the Socket.IO session: after `disconnectSockets()` a client does not
+ * reconnect on its own. The clients spread their reconnects with a random delay.
+ */
+function reconnectClients(server: Server): void {
+  for (const socket of server.of('/').sockets.values()) {
+    socket.conn.close();
   }
 }
 

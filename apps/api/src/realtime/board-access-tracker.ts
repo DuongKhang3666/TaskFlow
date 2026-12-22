@@ -89,6 +89,10 @@ export class BoardAccessTracker {
     this.workspaceOfBoard.set(boardId, workspaceId);
   }
 
+  workspaceOf(boardId: string): string | undefined {
+    return this.workspaceOfBoard.get(boardId);
+  }
+
   /** Union of `knownBoardIds` and the boards of `workspaceId` joined through this instance. */
   boardsOf(workspaceId: string, knownBoardIds: readonly string[] = []): string[] {
     const boardIds = new Set(knownBoardIds);

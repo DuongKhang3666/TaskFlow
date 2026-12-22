@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { type BoardDetailDto, boardDetailDtoSchema, type NotificationDto } from '@taskflow/shared';
-import type { Redis } from 'ioredis';
-import { BoardCache, CACHE_REDIS } from '../src/cache/board-cache';
-import { DOMAIN_EVENTS } from '../src/events/domain-events';
-import { baseEvent, DomainEvents } from '../src/events/domain-events.service';
+import { Redis } from 'ioredis';
+import { CACHE_REDIS } from '../src/cache/board-cache';
+import { REDIS_RECOVERY } from '../src/realtime/redis-recovery';
+import { RoomSweeper } from '../src/realtime/room-sweeper';
 import { RealtimeGateway } from '../src/realtime/realtime.gateway';
 import {
   type Actor,
@@ -12,6 +12,7 @@ import {
   apiCreateCard,
   apiCreateLabel,
   apiCreateList,
+  clearEvents,
   closeAllSockets,
   connectSocket,
   createActor,
@@ -166,6 +167,31 @@ describeWithRedis('two API instances sharing Redis (e2e, needs REDIS_URL_TEST)',
       await waitForViewers(onA, [fx.owner.id]);
     });
 
+    it('no access token travels through Redis when the instances ask each other for viewers', async () => {
+      const spy = new Redis(REDIS_URL!);
+      const messages: string[] = [];
+      spy.on('pmessageBuffer', (_pattern: unknown, _channel: unknown, message: Buffer) =>
+        messages.push(message.toString('latin1')),
+      );
+      await spy.psubscribe('socket.io*');
+      try {
+        const onA = await viewer(urlA, fx.owner);
+        await viewer(urlB, bob);
+        await waitForViewers(onA, [fx.owner.id, bob.id]);
+        await eventually(
+          () => Promise.resolve(messages),
+          (all) => all.some((message) => message.includes('"handshake"')),
+        );
+        // The answers that used to carry the token are among the messages.
+        expect(messages.some((message) => message.includes('"handshake"'))).toBe(true);
+        for (const { token } of [fx.owner, bob]) {
+          expect(messages.filter((message) => message.includes(token))).toEqual([]);
+        }
+      } finally {
+        spy.disconnect();
+      }
+    });
+
     it('a member removed through A is cut off on both instances', async () => {
       const onA = await viewer(urlA, fx.owner);
       const bobOnA = await viewer(urlA, bob);
@@ -240,6 +266,7 @@ describeWithRedis('two API instances sharing Redis (e2e, needs REDIS_URL_TEST)',
       const label = await apiCreateLabel(a, token, boardId);
       const carol = fx.members[1]!;
       let comment = '';
+      let item = '';
       const invitee = await createActor(a);
       const steps: Array<[string, () => Promise<unknown>]> = [
         ['board.updated', () => a.patch(`/boards/${boardId}`, { title: 'T2' }, { token })],
@@ -280,6 +307,19 @@ describeWithRedis('two API instances sharing Redis (e2e, needs REDIS_URL_TEST)',
           },
         ],
         ['comment.deleted', () => a.delete(`/comments/${comment}`, { token })],
+        [
+          'checklist.changed (added)',
+          async () => {
+            const res = await a.post(`/cards/${cardId}/checklist`, { title: 'Step' }, { token });
+            item = (res.body as { id: string }).id;
+            return res;
+          },
+        ],
+        [
+          'checklist.changed (done)',
+          () => a.patch(`/checklist-items/${item}`, { done: true }, { token }),
+        ],
+        ['checklist.changed (deleted)', () => a.delete(`/checklist-items/${item}`, { token })],
         ['card.deleted', () => a.delete(`/cards/${cardId}`, { token })],
         ['list.deleted', () => a.delete(`/lists/${other.id}`, { token })],
         [
@@ -328,27 +368,6 @@ describeWithRedis('two API instances sharing Redis (e2e, needs REDIS_URL_TEST)',
       }
     });
 
-    it('checklist.changed refreshes the card counters, although cards.updated_at stays the same', async () => {
-      const { token, id } = fx.owner;
-      expect((await readBoard(b, token, boardId)).cards[0]).toMatchObject({ checklistTotal: 0 });
-      await a.prisma.checklistItem.create({
-        data: { cardId, title: 'Step', done: true, position: 'a0' },
-      });
-      a.app.get(DomainEvents).emit(DOMAIN_EVENTS.CHECKLIST_CHANGED, {
-        ...baseEvent(
-          { actorId: id, clientMutationId: null },
-          { workspaceId: fx.workspace.id, boardId },
-        ),
-        cardId,
-        items: [],
-      });
-      await a.app.get(BoardCache).settled();
-      expect((await readBoard(b, token, boardId)).cards[0]).toMatchObject({
-        checklistTotal: 1,
-        checklistDone: 1,
-      });
-    });
-
     it('stays correct while many writers and readers use both instances', async () => {
       const token = fx.owner.token;
       await Promise.all(
@@ -369,6 +388,7 @@ describeWithRedis('two API instances sharing Redis (e2e, needs REDIS_URL_TEST)',
   describe('Redis fails while the API is running', () => {
     let proxy: TcpProxy;
     let c: TestApp;
+    let urlC: string;
 
     beforeEach(async () => {
       const target = new URL(REDIS_URL!);
@@ -377,11 +397,77 @@ describeWithRedis('two API instances sharing Redis (e2e, needs REDIS_URL_TEST)',
       url.hostname = '127.0.0.1';
       url.port = String(proxy.port);
       c = await createTestApp({ env: { REDIS_URL: url.toString() } });
+      urlC = await listen(c);
       await cacheReady(c);
+      await instances(3);
     });
     afterEach(async () => {
+      jest.restoreAllMocks();
+      closeAllSockets();
       await c.close();
       await proxy.close();
+    });
+
+    /** Until A sees this many instances: C has (or has no longer) its subscriptions. */
+    async function instances(expected: number): Promise<void> {
+      const { adapter } = a.app.get(RealtimeGateway).server.of('/');
+      const count = await eventually(
+        () => adapter.serverCount(),
+        (n) => n === expected,
+        10_000,
+      );
+      expect(count).toBe(expected);
+    }
+
+    it('a revocation lost in an outage is made up for by the next sweep', async () => {
+      // Keep the sockets of C connected after the recovery: this test is about the sweep.
+      jest.replaceProperty(REDIS_RECOVERY, 'graceMs', 600_000);
+      const { token } = fx.owner;
+      const ownerOnC = await viewer(urlC, fx.owner);
+      const bobOnA = await viewer(urlA, bob);
+      const bobOnC = await viewer(urlC, bob);
+      await waitForViewers(ownerOnC, [fx.owner.id, bob.id]);
+
+      proxy.cut();
+      await instances(2);
+      await a.delete(`/workspaces/${fx.workspace.id}/members/${bob.id}`, { token }).expect(204);
+      await waitForEvent(bobOnA, 'workspace:access_revoked');
+      proxy.restore();
+      await instances(3);
+
+      // The gap: C never heard of the removal.
+      await apiCreateCard(a, token, listId, { title: 'Before the sweep' });
+      await waitForEvent(bobOnC, 'card:created');
+
+      await c.app.get(RoomSweeper).runOnce();
+      await waitForViewers(ownerOnC, [fx.owner.id]);
+      clearEvents(bobOnC);
+      clearEvents(ownerOnC);
+      await apiCreateCard(a, token, listId, { title: 'Secret 1' });
+      await apiCreateCard(c, token, listId, { title: 'Secret 2' });
+      await waitForEvent(ownerOnC, 'card:created');
+      await waitForEvent(ownerOnC, 'card:created');
+      await expectNoEvent(bobOnC, 200);
+      await expectNoEvent(bobOnC, 0, 'presence:updated');
+      expect(bobOnC.connected).toBe(true);
+      expect(await joinBoard(bobOnC, boardId)).toMatchObject({
+        ok: false,
+        error: { code: 'NOT_FOUND' },
+      });
+    });
+
+    it('after the recovery clients are made to reconnect, so they refetch what they missed', async () => {
+      jest.replaceProperty(REDIS_RECOVERY, 'graceMs', 300);
+      const onA = await viewer(urlA, fx.owner);
+      const onC = await viewer(urlC, bob);
+      const reason = new Promise<string>((resolve) => onC.once('disconnect', resolve));
+      proxy.cut();
+      await instances(2);
+      expect(onC.connected).toBe(true);
+      proxy.restore();
+      // For this reason, unlike 'io server disconnect', socket.io-client reconnects by itself.
+      expect(await reason).toBe('transport close');
+      expect(onA.connected).toBe(true);
     });
 
     it('a change made during an outage is not hidden by the old entry afterwards', async () => {

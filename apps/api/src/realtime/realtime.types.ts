@@ -16,6 +16,12 @@ export interface WorkspaceBoards {
   boardIds: readonly string[];
 }
 
+/** A user of this instance with at least one board of the workspace open. */
+export interface LocalViewer {
+  userId: string;
+  workspaceId: string;
+}
+
 export interface MemberRevocation extends WorkspaceBoards {
   userId: string;
 }
