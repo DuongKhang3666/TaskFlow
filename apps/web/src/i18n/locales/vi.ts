@@ -562,11 +562,11 @@ export const vi = {
     cardGone: 'Card không còn tồn tại',
     cardGoneToast: 'Card không còn tồn tại.',
     text: {
-      CARD_ASSIGNED: '{actor} đã gán bạn vào card "{card}" trong bảng {board}',
-      COMMENT_ADDED: '{actor} đã bình luận về card "{card}" trong bảng {board}',
+      CARD_ASSIGNED: '{actor} đã gán bạn vào card "{card}" trong board {board}',
+      COMMENT_ADDED: '{actor} đã bình luận về card "{card}" trong board {board}',
       WORKSPACE_INVITED: '{actor} đã mời bạn tham gia workspace "{workspace}" với vai trò {role}',
-      MENTIONED: '{actor} đã nhắc đến bạn trong card "{card}" ở bảng {board}',
-      CARD_DUE_SOON: 'Card "{card}" trong bảng {board} sắp đến hạn ({due})',
+      MENTIONED: '{actor} đã nhắc đến bạn ở card "{card}" trong board {board}',
+      CARD_DUE_SOON: 'Card "{card}" trong board {board} sắp đến hạn ({due})',
     },
   },
   realtime: {

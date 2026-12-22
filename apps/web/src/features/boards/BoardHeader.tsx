@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button';
 import { ColorPicker } from '../../components/ui/ColorPicker';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Dropdown, type DropdownItem } from '../../components/ui/Dropdown';
+import { PlusIcon } from '../../components/ui/icons';
 import { Modal } from '../../components/ui/Modal';
 import { useT } from '../../i18n/I18nProvider';
 import { cn } from '../../lib/cn';
@@ -204,8 +205,15 @@ export function BoardHeader({
           />
         </div>
         {onAddCard ? (
-          <Button onClick={onAddCard} aria-keyshortcuts="n" className="h-11 rounded-[10px] px-5">
-            {t('card.add')}
+          // Phones: the plus sign alone, so that the header keeps to two rows.
+          <Button
+            onClick={onAddCard}
+            aria-keyshortcuts="n"
+            title={t('card.add')}
+            className="h-11 rounded-[10px] max-sm:w-11 max-sm:px-0! sm:px-5"
+          >
+            <PlusIcon width={20} height={20} className="sm:hidden" />
+            <span className="max-sm:sr-only">{t('card.add')}</span>
           </Button>
         ) : null}
       </div>

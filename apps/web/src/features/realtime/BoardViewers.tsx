@@ -46,7 +46,7 @@ export function BoardViewers({
     return null;
   }
   return (
-    <ul aria-label={t('presence.label')} className="flex items-center gap-1">
+    <ul aria-label={t('presence.label')} className="flex items-center max-sm:-space-x-2 sm:gap-1">
       {shown.map((member) => {
         const isMe = member.userId === currentUserId;
         const title = isMe ? t('presence.you', { name: member.name }) : member.name;
@@ -54,7 +54,7 @@ export function BoardViewers({
           <li
             key={member.userId}
             title={title}
-            className="flex motion-safe:animate-[tf-pop-in_220ms_var(--ease-out-soft)]"
+            className="flex rounded-full bg-surface max-sm:ring-2 max-sm:ring-surface motion-safe:animate-[tf-pop-in_220ms_var(--ease-out-soft)]"
           >
             <Avatar name={member.name} src={member.avatarUrl} size="sm" />
             <span className="sr-only">{title}</span>
@@ -62,7 +62,7 @@ export function BoardViewers({
         );
       })}
       {extra > 0 ? (
-        <li className="px-1 text-sm font-semibold text-muted">
+        <li className="pl-1 text-sm max-sm:pl-3 font-semibold text-muted">
           {t('presence.more', { count: extra })}
         </li>
       ) : null}

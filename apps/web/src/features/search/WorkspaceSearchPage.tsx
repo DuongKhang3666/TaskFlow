@@ -209,11 +209,10 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
           autoComplete="off"
           aria-controls={resultsId}
         />
-        <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <fieldset className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <legend className="sr-only">{t('search.filters')}</legend>
           <Select
             label={t('search.board')}
-            dense
             value={search.boardId ?? ANY}
             onChange={(event) =>
               setSearch({ ...search, boardId: event.target.value || null, labelId: null })
@@ -228,7 +227,6 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
           </Select>
           <Select
             label={t('search.assignee')}
-            dense
             value={search.assigneeId ?? ANY}
             onChange={(event) => setSearch({ ...search, assigneeId: event.target.value || null })}
           >
@@ -244,7 +242,6 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
           </Select>
           <Select
             label={t('search.label')}
-            dense
             hint={search.boardId === null ? t('search.labelNeedsBoard') : undefined}
             disabled={search.boardId === null}
             value={search.labelId ?? ANY}
@@ -259,7 +256,6 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
           </Select>
           <Select
             label={t('search.due')}
-            dense
             value={search.due ?? ANY}
             onChange={(event) =>
               setSearch({
@@ -279,7 +275,6 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
           </Select>
           <Select
             label={t('search.completed')}
-            dense
             value={search.completed === null ? ANY : String(search.completed)}
             onChange={(event) => {
               const { value } = event.target;
@@ -296,6 +291,7 @@ function WorkspaceSearch({ workspace }: { workspace: WorkspaceDto }) {
             <Button
               variant="ghost"
               size="sm"
+              className="-ml-3"
               onClick={() => {
                 setKeyword('');
                 setSearch(EMPTY_WORKSPACE_SEARCH);
