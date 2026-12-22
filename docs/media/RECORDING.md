@@ -1,53 +1,40 @@
 # Recording the README media
 
-The README shows three GIFs (scenarios R2, R5 and R13 of the real-time checklist, spec section 11.4) and five
-screenshots, all stored here. The current files were captured from the local dev stack (`pnpm dev`, seeded demo) in two
-browser sessions on different origins (`localhost` and `[::1]`, so each keeps its own login) and assembled side by side
-into GIFs. To re-record them by hand, follow the script below.
+All pictures of the app in this folder are produced by a Playwright script from the production build and the demo seed,
+so they can be redone after any UI change. No personal data: only the seeded `@taskflow.test` accounts.
 
-## Setup (all recordings)
+## Record
 
-1. Start the demo stack and seed it (see the README, "Run the demo"). The seed creates the workspace
-   "TaskFlow Demo" with the board "Sprint 12 - Web" and these accounts (password: `SEED_DEMO_PASSWORD`, `Demo12345`
-   in `.env.demo`):
-   - window 1: `an@taskflow.test` (OWNER), normal Chrome window;
-   - window 2: `binh@taskflow.test` (MEMBER), Chrome incognito window (or Firefox).
-2. Open https://localhost in both, accept the Caddy certificate warning once, log in, open "Sprint 12 - Web" in both.
-3. Put the windows side by side on one 1920x1080 screen, each 950 px wide, browser zoom 100 %, bookmarks bar and
-   extensions hidden, notifications and other apps closed. Window 1 on the left.
-4. Tooling: ScreenToGif (Windows) or Kap (macOS). Capture region 1900x800, 15 fps, no cursor trail, highlight clicks.
-   Export as optimised GIF, width 1280, at most 4 MB (re-export at 12 fps or crop if larger). Re-run the seed before
-   each take so the board starts from the same state.
+Requirements: Python 3 with Pillow (`pip install pillow`), Chromium of Playwright
+(`pnpm --filter @taskflow/e2e exec playwright install chromium`), a throw-away database.
 
-## R2 - drag a card, other window follows (`docs/media/r2-drag-sync.gif`, 8-10 s)
+```bash
+pnpm build
+docker compose exec postgres createdb -U taskflow taskflow_e2e_media   # once
+E2E_DATABASE_URL=postgresql://taskflow:taskflow@localhost:5432/taskflow_e2e_media \
+  pnpm --filter @taskflow/e2e media
+python apps/e2e/media/assemble.py
+```
 
-1. Both windows show "Sprint 12 - Web"; the board is not scrolled.
-2. Window 1: drag the card "Login page" from "Todo" and drop it between two cards of "Doing" (slow, about 1 s).
-3. Hold 2 s. Window 2 shows the card moving to the same position without any flicker; window 1 does not jump back.
+The seed runs at every start, so each take begins from the same board. `E2E_API_PORT` and `E2E_WEB_PORT` move the two
+servers when the default ports are taken. Look at every file before committing it.
 
-## R5 - live comment and notification (`docs/media/r5-comment-notification.gif`, 10-12 s)
+| File                          | Content                                            |
+| ----------------------------- | -------------------------------------------------- |
+| `r2-drag-sync.gif`            | An drags a card, Binh's board follows              |
+| `r5-comment-notification.gif` | Checklist tick and mention, seen and notified live |
+| `drag-and-drop.gif`           | A card and a list dragged                          |
+| `r13-language-switch.gif`     | An switches to English, Binh stays in Vietnamese   |
+| `board.png`, `board-dark.png` | Board "Sprint 12 - Web" in both themes             |
+| `card-modal.png`              | Card dialog with checklist                         |
+| `notifications.png`           | Notification panel                                 |
+| `login.png`                   | Sign-in page                                       |
+| `phone.png`                   | Board and card at 390 px                           |
 
-1. Both windows open the same card modal (any card assigned to Binh).
-2. Window 1: type a comment (for example "Ready for review") and press Send.
-3. Hold 2 s. The comment appears in window 2, the comment counter on the card increases and the bell of Binh shows
-   +1; open the bell in window 2 for 1 s.
+The pointer in the GIFs is drawn by the script (headless screenshots have none). The script is
+[`apps/e2e/media/readme.media.ts`](../../apps/e2e/media/readme.media.ts).
 
-## R13 - language switch (`docs/media/r13-language-switch.gif`, 8 s)
+## Taken by hand
 
-1. Window 1 has a card modal open, UI in Vietnamese; window 2 shows the same board in Vietnamese.
-2. Window 1: close the modal (the header is behind its overlay), choose English in the header, reopen the card. All
-   labels, dates and relative times are now in English.
-3. Window 2 keeps its own language (Vietnamese). Show both for 2 s at the end.
-
-## Screenshots (PNG, 1600 px wide, light theme, demo data)
-
-| File                            | Content                                                          |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `docs/media/board.png`          | Board "Sprint 12 - Web" with labels, due-date badges and avatars |
-| `docs/media/card-modal.png`     | Card modal: description, labels, comments, attachments           |
-| `docs/media/notifications.png`  | Bell dropdown with unread notifications                          |
-| `docs/media/swagger.png`        | Swagger UI at `/api/docs` with one expanded endpoint             |
-| `docs/media/ci-cd-pipeline.png` | GitHub Actions: green CI followed by the CD rehearsal            |
-
-Keep personal data out of every capture: use only the seeded `@taskflow.test` accounts, and crop the browser
-address bar if it shows anything but `https://localhost`.
+`swagger.png` (Swagger UI at `/api/docs` with one endpoint expanded) and `ci-cd-pipeline.png` (GitHub Actions: CI
+followed by the CD rehearsal) are not made by the script.
