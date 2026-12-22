@@ -1,5 +1,4 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { Button } from '../../components/ui/Button';
 import { CloseIcon } from '../../components/ui/icons';
 import { translateMessage } from '../../i18n/error-messages';
 import { useFormat, useT } from '../../i18n/I18nProvider';
@@ -61,31 +60,32 @@ export function AttachmentDropzone({
           onFiles(Array.from(event.dataTransfer.files));
         }}
         className={cn(
-          'flex flex-col items-center gap-1 rounded-md border-2 border-dashed px-4 py-4 text-center text-sm',
-          dragging ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line-strong text-muted',
+          'flex items-center gap-4 rounded-[10px] border border-dashed px-4 py-3 text-[15px] transition-colors',
+          dragging ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line-strong text-ink',
         )}
       >
-        <UploadIcon width={20} height={20} />
-        <p>
-          {dragging ? (
-            t('attachment.dropActive')
-          ) : (
-            <>
-              {t('attachment.dropHint')}{' '}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="align-baseline text-brand-ink underline"
-                onClick={() => inputRef.current?.click()}
-              >
-                {t('attachment.choose')}
-              </Button>
-            </>
-          )}
-        </p>
-        <p className="text-xs text-muted">
-          {t('attachment.limits', { size: format.fileSize(maxBytes) })}
-        </p>
+        <UploadIcon width={22} height={22} className="shrink-0 text-brand-ink" />
+        <div className="min-w-0">
+          <p>
+            {dragging ? (
+              t('attachment.dropActive')
+            ) : (
+              <>
+                {t('attachment.dropHint')}{' '}
+                <button
+                  type="button"
+                  className="rounded font-semibold text-brand-ink lowercase underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  {t('attachment.choose')}
+                </button>
+              </>
+            )}
+          </p>
+          <p className="text-sm text-muted">
+            {t('attachment.limits', { size: format.fileSize(maxBytes) })}
+          </p>
+        </div>
         <input
           ref={inputRef}
           type="file"
@@ -105,10 +105,8 @@ export function AttachmentDropzone({
             <li
               key={item.id}
               className={cn(
-                'rounded-md border px-3 py-2 text-sm',
-                item.status === 'failed'
-                  ? 'border-danger bg-danger-soft text-danger-ink'
-                  : 'border-line bg-raised text-ink',
+                'rounded-[10px] px-3.5 py-2.5 text-[15px]',
+                item.status === 'failed' ? 'bg-danger-soft text-danger-ink' : 'bg-sunken text-ink',
               )}
             >
               <div className="flex items-center justify-between gap-2">
@@ -139,7 +137,7 @@ export function AttachmentDropzone({
                   aria-valuemax={100}
                   aria-valuenow={Math.round(item.ratio * 100)}
                   aria-label={t('attachment.uploading', { name: item.name })}
-                  className="mt-1 h-1.5 overflow-hidden rounded bg-sunken"
+                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-line"
                 >
                   <div
                     className="h-full bg-brand transition-[width]"

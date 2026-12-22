@@ -132,7 +132,10 @@ export function restoreMembership<T extends CardLike>(
   return setMembership(card, field, id, snapshot[field].includes(id));
 }
 
-/** Server version of a card wins when it is not older than the cached detail (spec 5.6 rule 3). */
+/**
+ * Server version of a card wins when it is not older than the cached detail (spec 5.6 rule 3).
+ * Except its checklist, for the reason given at `replaceCard` in board-cache.ts.
+ */
 export function mergeServerCard(
   detail: CardDetailDto,
   server: CardDetailDto | CardSummaryDto,
@@ -140,5 +143,6 @@ export function mergeServerCard(
   if (detail.id !== server.id || server.updatedAt < detail.updatedAt) {
     return detail;
   }
-  return { ...detail, ...server };
+  const { checklist, checklistTotal, checklistDone } = detail;
+  return { ...detail, ...server, checklist, checklistTotal, checklistDone };
 }

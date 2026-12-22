@@ -23,13 +23,13 @@ function realtimeStatus(
 }
 
 const STYLES: Record<RealtimeStatus, { box: string; dot: string }> = {
-  connected: { box: 'text-muted', dot: 'bg-success' },
-  connecting: { box: 'bg-sunken text-ink', dot: 'bg-tone motion-safe:animate-pulse' },
+  connected: { box: '', dot: 'bg-success' },
+  connecting: { box: 'bg-sunken text-ink', dot: 'bg-muted motion-safe:animate-pulse' },
   reconnecting: {
-    box: 'bg-warning-soft text-warning-ink ring-1 ring-warning',
+    box: 'bg-warning-soft text-warning-ink',
     dot: 'bg-warning motion-safe:animate-pulse',
   },
-  offline: { box: 'bg-danger-soft text-danger-ink ring-1 ring-danger', dot: 'bg-danger' },
+  offline: { box: 'bg-danger-soft text-danger-ink', dot: 'bg-danger' },
 };
 
 /** Offline still reads "Reconnecting…" (US-RT-03 AC2, §11.4 R6); only the style and hint differ. */
@@ -73,20 +73,21 @@ export function ConnectionIndicator({ joinState }: { joinState: BoardJoinState }
   }
   const label = t(LABEL_KEY[status]);
   const hint = t(HINT_KEY[status]);
+  const live = status === 'connected';
   const { box, dot } = STYLES[status];
+  // While everything works there is nothing to look at: only assistive tech gets the state.
   return (
     <div
       title={hint}
       className={cn(
-        'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium',
+        live
+          ? 'sr-only'
+          : 'inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-medium',
         box,
       )}
     >
       <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', dot)} />
-      <span aria-hidden="true" className={cn(status === 'connected' && 'hidden sm:inline')}>
-        {label}
-      </span>
-      <span className="sr-only">{label}</span>
+      <span>{label}</span>
       <span className="sr-only">{hint}</span>
       <span role="status" aria-live="polite" className="sr-only">
         {phase === 'live' ? label : null}

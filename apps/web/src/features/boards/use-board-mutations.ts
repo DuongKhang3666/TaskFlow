@@ -1,4 +1,10 @@
-import type { BoardDetailDto, BoardDto, ListDto, UpdateBoardInput } from '@taskflow/shared';
+import type {
+  BoardDetailDto,
+  BoardDto,
+  ListDto,
+  UpdateBoardInput,
+  UpdateListInput,
+} from '@taskflow/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createMutationId } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
@@ -99,22 +105,27 @@ export function useCreateList(boardId: string) {
   });
 }
 
-interface RenameListVars extends BoardMutationVars {
+interface UpdateListVars extends BoardMutationVars {
   listId: string;
-  title: string;
+  input: UpdateListInput;
 }
 
-/** PATCH /lists/:listId. */
-export function useRenameList(boardId: string) {
-  return useBoardMutation<RenameListVars, ListDto>({
+/** PATCH /lists/:listId `{ title?, color? }`, optimistic (US-LIST-02 AC2). */
+export function useUpdateList(boardId: string) {
+  return useBoardMutation<UpdateListVars, ListDto>({
     boardId,
     kind: 'update',
     entityId: ({ listId }) => listId,
-    request: ({ listId, title, mutationId }) => boardApi.updateList(listId, { title }, mutationId),
-    optimistic: (board, { listId, title }) => patchList(board, listId, { title }),
-    rollback: (board, snapshot, { listId }) => {
+    request: ({ listId, input, mutationId }) => boardApi.updateList(listId, input, mutationId),
+    optimistic: (board, { listId, input }) => patchList(board, listId, input),
+    rollback: (board, snapshot, { listId, input }) => {
       const previous = findList(snapshot, listId);
-      return previous ? patchList(board, listId, { title: previous.title }) : board;
+      return previous
+        ? patchList(board, listId, {
+            ...(input.title !== undefined ? { title: previous.title } : {}),
+            ...(input.color !== undefined ? { color: previous.color } : {}),
+          })
+        : board;
     },
     commit: (board, list) => replaceList(board, list),
   });

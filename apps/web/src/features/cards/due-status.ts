@@ -13,3 +13,16 @@ export function dueStatus(dueAt: string, completedAt: string | null, now: number
   }
   return due - now <= DAY_MS ? 'soon' : 'later';
 }
+
+function startOfLocalDay(time: number): number {
+  const date = new Date(time);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+/** "Today" / "tomorrow" in the browser time zone, else `null`. */
+export function dueDay(dueAt: string, now: number): 'today' | 'tomorrow' | null {
+  // Rounded: a day is 23 or 25 hours long when the clocks change.
+  const days = Math.round((startOfLocalDay(Date.parse(dueAt)) - startOfLocalDay(now)) / DAY_MS);
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : null;
+}

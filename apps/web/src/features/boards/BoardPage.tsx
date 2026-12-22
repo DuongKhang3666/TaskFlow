@@ -15,8 +15,10 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useToast } from '../../components/ui/Toaster';
 import { translateApiError } from '../../i18n/error-messages';
@@ -24,12 +26,14 @@ import { useT } from '../../i18n/I18nProvider';
 import { isApiError } from '../../lib/api-error';
 import { createMutationId } from '../../lib/mutation-registry';
 import { queryKeys } from '../../lib/query-keys';
-import { cn } from '../../lib/cn';
+import { useDocumentTitle } from '../../lib/use-document-title';
 import { BoardActivityPanel } from '../activities/BoardActivityPanel';
 import { useCurrentUser } from '../auth/AuthProvider';
 import type { BoardJoinState } from '../realtime/board-rooms';
+import { BoardViewers } from '../realtime/BoardViewers';
 import { useBoardRealtime } from '../realtime/use-board-realtime';
 import {
+  activeGroupCount,
   type BoardFilter,
   boardFilterKey,
   createCardMatcher,
@@ -50,19 +54,20 @@ import { boardApi } from './api';
 import { type BoardView, buildBoardView } from './board-view';
 import { BoardHeader } from './BoardHeader';
 import { BoardSkeleton } from './BoardSkeleton';
-import { BOARD_COLOR_CLASSES } from './colors';
 import { withoutDeleted } from './deleted-entities';
 import { DndBoard } from './dnd/DndBoard';
+import { focusAfterCardRemoval } from './focus';
 import { NowProvider, useNow } from './now-context';
 import { useBoardShortcuts } from './shortcuts';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import type { BoardActions, BoardLookups, BoardOutletContext, BoardPermissions } from './types';
 import {
   useCreateList,
   useDeleteBoard,
   useDeleteList,
   useMoveList,
-  useRenameList,
   useUpdateBoard,
+  useUpdateList,
 } from './use-board-mutations';
 
 function BoardNotFound() {
@@ -75,7 +80,7 @@ function BoardNotFound() {
         action={
           <Link
             to="/w"
-            className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-sm font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="inline-flex h-11 items-center rounded-[10px] bg-brand px-5 text-[15px] font-semibold text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             {t('board.notFound.action')}
           </Link>
@@ -111,6 +116,9 @@ interface BoardCanvasProps {
   pinnedIds: ReadonlySet<string>;
   onFilterChange: (filter: BoardFilter) => void;
   onFilterClear: () => void;
+  filterOpen: boolean;
+  filterBarId: string;
+  addCardRequest: { listId: string; count: number } | null;
   moveCard: (cardId: string, listId: string, afterCardId: string | null) => void;
   moveList: (listId: string, afterListId: string | null) => void;
   trailing: ReactNode;
@@ -132,6 +140,9 @@ function BoardCanvas({
   pinnedIds,
   onFilterChange,
   onFilterClear,
+  filterOpen,
+  filterBarId,
+  addCardRequest,
   moveCard,
   moveList,
   trailing,
@@ -139,6 +150,7 @@ function BoardCanvas({
 }: BoardCanvasProps) {
   const t = useT();
   const now = useNow();
+  const canvasRef = useRef<HTMLElement>(null);
   const active = isBoardFilterActive(filter);
   // The clock only matters to the due groups: other filters do not recompute every minute.
   const clock = filter.due.length > 0 ? now : 0;
@@ -154,6 +166,8 @@ function BoardCanvas({
   return (
     <>
       <BoardFilterBar
+        id={filterBarId}
+        expanded={filterOpen}
         filter={filter}
         onChange={onFilterChange}
         onClear={onFilterClear}
@@ -166,15 +180,16 @@ function BoardCanvas({
         keywordRef={filterInputRef}
       />
       <section
+        ref={canvasRef}
         aria-label={t('board.canvasLabel')}
         data-board-canvas=""
         tabIndex={-1}
-        className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overscroll-x-contain p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+        className="flex min-h-0 flex-1 items-start gap-5 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:px-8"
       >
         {view.lists.length === 0 ? (
-          <div className="flex w-64 shrink-0 flex-col gap-1 rounded-xl border border-dashed border-line-strong/60 bg-raised/70 p-4">
-            <p className="text-sm font-semibold text-ink">{t('board.empty')}</p>
-            <p className="text-sm text-ink">
+          <div className="flex w-80 max-w-full shrink-0 flex-col gap-1.5 py-1">
+            <p className="text-lg font-bold text-ink">{t('board.empty')}</p>
+            <p className="text-[15px] text-muted">
               {permissions.canWriteList ? t('board.emptyHintWriter') : t('board.emptyHintReader')}
             </p>
           </div>
@@ -188,6 +203,8 @@ function BoardCanvas({
           moveCard={moveCard}
           moveList={moveList}
           visibleCards={filtered?.cardsByList ?? null}
+          rootRef={canvasRef}
+          addCardRequest={addCardRequest}
           trailing={trailing}
         />
       </section>
@@ -205,6 +222,7 @@ function BoardScreen({
   data: BoardDetailDto;
   joinState: BoardJoinState;
 }) {
+  const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -262,7 +280,7 @@ function BoardScreen({
   const { mutate: updateBoard } = useUpdateBoard(boardId);
   const { mutateAsync: deleteBoard } = useDeleteBoard(boardId);
   const { mutate: createList } = useCreateList(boardId);
-  const { mutate: renameList } = useRenameList(boardId);
+  const { mutate: updateList } = useUpdateList(boardId);
   const { mutate: moveList } = useMoveList(boardId);
   const { mutate: deleteList } = useDeleteList(boardId);
   const { mutate: createCard } = useCreateCard(boardId);
@@ -270,10 +288,13 @@ function BoardScreen({
   const { mutate: moveCard } = useMoveCard(boardId);
   const { mutate: deleteCard } = useDeleteCard(boardId);
 
+  const [deletingCardId, setDeletingCardId] = useState<string | null>(null);
+  const deletingCard = deletingCardId === null ? undefined : view.cardById.get(deletingCardId);
+
   const userId = user.id;
   const actions = useMemo<BoardActions>(
     () => ({
-      renameList: (listId, title) => renameList({ mutationId: createMutationId(), listId, title }),
+      updateList: (listId, input) => updateList({ mutationId: createMutationId(), listId, input }),
       deleteList: (listId) => deleteList({ mutationId: createMutationId(), listId }),
       createCard: (listId, title, onFailed) => {
         const id = crypto.randomUUID();
@@ -296,14 +317,14 @@ function BoardScreen({
           input: { title },
           requestedAt: new Date().toISOString(),
         }),
-      deleteCard: (cardId) => deleteCard({ mutationId: createMutationId(), cardId }),
+      askDeleteCard: setDeletingCardId,
       openCard: (cardId) =>
         void navigate({
           pathname: `/b/${boardId}/c/${cardId}`,
           search: window.location.search,
         }),
     }),
-    [renameList, deleteList, createCard, updateCard, deleteCard, userId, navigate, boardId],
+    [updateList, deleteList, createCard, updateCard, userId, navigate, boardId],
   );
 
   const outletContext = useMemo<BoardOutletContext>(
@@ -336,10 +357,33 @@ function BoardScreen({
     activityToggleRef.current?.focus();
   }, []);
 
+  // A shared link with a filter in it shows the controls that explain the missing cards.
+  const activeFilters = activeGroupCount(filter);
+  const [filterOpen, setFilterOpen] = useState(activeFilters > 0);
+  const filterBarId = useId();
   const filterInputRef = useRef<HTMLInputElement>(null);
-  useBoardShortcuts({ focusFilter: () => filterInputRef.current?.focus() });
+  const openFilter = () => {
+    flushSync(() => setFilterOpen(true)); // the input must exist before it can take the focus
+    filterInputRef.current?.focus();
+  };
+
+  const [addCardRequest, setAddCardRequest] = useState<{ listId: string; count: number } | null>(
+    null,
+  );
+  const canAddCard = permissions.canWriteCard && view.lists.length > 0;
+  /** Into the list that has the focus, else into the first one. */
+  const addCard = () => {
+    const focused = document.activeElement?.closest<HTMLElement>('[data-list-id]')?.dataset.listId;
+    const listId = view.lists.find((list) => list.id === focused)?.id ?? view.lists[0]?.id;
+    if (canAddCard && listId !== undefined) {
+      setAddCardRequest((current) => ({ listId, count: (current?.count ?? 0) + 1 }));
+    }
+  };
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  useBoardShortcuts({ focusFilter: openFilter, addCard, showHelp: () => setShortcutsOpen(true) });
 
   const { board } = data;
+  useDocumentTitle(board.title);
   const onDeleteBoard = async () => {
     try {
       await deleteBoard();
@@ -354,11 +398,14 @@ function BoardScreen({
   };
 
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col', BOARD_COLOR_CLASSES[board.color].canvas)}>
+    <div className="flex min-h-0 flex-1 flex-col">
       <BoardHeader
         board={board}
         permissions={permissions}
         joinState={joinState}
+        viewers={
+          <BoardViewers boardId={boardId} members={lookups.members} currentUserId={userId} />
+        }
         onRename={(title) => updateBoard({ mutationId: createMutationId(), input: { title } })}
         onChangeColor={(color: BoardColor) =>
           updateBoard({ mutationId: createMutationId(), input: { color } })
@@ -368,6 +415,12 @@ function BoardScreen({
         activityPanelId={activityPanelId}
         onToggleActivity={() => (activityOpen ? closeActivity() : setActivityOpen(true))}
         activityToggleRef={activityToggleRef}
+        filterOpen={filterOpen}
+        filterBarId={filterBarId}
+        activeFilters={activeFilters}
+        onToggleFilter={() => (filterOpen ? setFilterOpen(false) : openFilter())}
+        onShowShortcuts={() => setShortcutsOpen(true)}
+        onAddCard={canAddCard ? addCard : null}
       />
       {/* One clock for the due badges, due filters and activity times of the board and modal. */}
       <NowProvider>
@@ -383,6 +436,9 @@ function BoardScreen({
               pinnedIds={pinnedIds}
               onFilterChange={setFilter}
               onFilterClear={clearFilter}
+              filterOpen={filterOpen}
+              filterBarId={filterBarId}
+              addCardRequest={addCardRequest}
               moveCard={onMoveCard}
               moveList={onMoveList}
               trailing={permissions.canWriteList ? <AddListForm onCreate={onCreateList} /> : null}
@@ -402,6 +458,21 @@ function BoardScreen({
         {/* `/b/:boardId/c/:cardId`: the lazy-loaded card modal (WP 2.2). */}
         <Outlet context={outletContext} />
       </NowProvider>
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ConfirmDialog
+        open={deletingCard !== undefined}
+        onClose={() => setDeletingCardId(null)}
+        onConfirm={() => {
+          if (deletingCard) {
+            focusAfterCardRemoval(deletingCard.id);
+            deleteCard({ mutationId: createMutationId(), cardId: deletingCard.id });
+          }
+          setDeletingCardId(null);
+        }}
+        title={t('card.deleteTitle', { title: deletingCard?.title ?? '' })}
+        message={t('card.deleteMessage')}
+        confirmLabel={t('card.deleteConfirm')}
+      />
     </div>
   );
 }
@@ -432,7 +503,7 @@ export function BoardPage() {
     !valid || joinState === 'not-found' || (isApiError(query.error) && query.error.status === 404);
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
+    <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col">
       {notFound ? (
         <BoardNotFound />
       ) : query.data ? (

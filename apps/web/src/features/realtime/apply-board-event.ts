@@ -9,6 +9,7 @@ import type {
 import {
   findCard,
   findList,
+  mapCard,
   removeCard,
   removeLabel,
   removeList,
@@ -19,6 +20,13 @@ import {
   upsertLabel,
   upsertList,
 } from '../boards/board-cache';
+import {
+  acceptsChecklistEvent,
+  type ChecklistEventContext,
+  checklistCounts,
+  withChecklist,
+  withChecklistCounts,
+} from '../cards/checklist-cache';
 
 /**
  * Pure, React-free reducer of the board room events (spec 9.4) over the `['board', boardId]`
@@ -55,6 +63,7 @@ export const BOARD_ROOM_EVENTS = [
   'comment:deleted',
   'attachment:created',
   'attachment:deleted',
+  'checklist:changed',
   'activity:created',
 ] as const satisfies readonly ServerToClientEventName[];
 
@@ -65,7 +74,7 @@ export type BoardRoomEvent = {
   [K in BoardRoomEventName]: { name: K; envelope: SocketEnvelope<ServerToClientPayloads[K]> };
 }[BoardRoomEventName];
 
-export interface ApplyContext {
+export interface ApplyContext extends ChecklistEventContext {
   /** This tab has an optimistic mutation of this entity in flight. */
   isInFlight: (id: string) => boolean;
   /** The server reported this entity as deleted (tombstone). */
@@ -257,6 +266,21 @@ export function applyBoardEvent(
     case 'attachment:deleted':
       return bumpCounter(board, event.envelope.data.cardId, 'attachmentCount', -1, ctx);
 
+    case 'checklist:changed': {
+      // The counters are absolute (whole checklist in the payload), hence idempotent.
+      const { data, occurredAt } = event.envelope;
+      const { cardId, items } = data;
+      if (ctx.isDeleted(cardId)) {
+        return keep(board);
+      }
+      if (!findCard(board, cardId) || !acceptsChecklistEvent(data, occurredAt, ctx)) {
+        return resync(board);
+      }
+      return changed(
+        mapCard(board, cardId, (card) => withChecklistCounts(card, checklistCounts(items))),
+      );
+    }
+
     case 'comment:updated':
     case 'activity:created':
       // Nothing on the board itself (comment threads / activity feeds own their caches).
@@ -276,6 +300,7 @@ export function cardIdOfEvent(event: BoardRoomEvent): string | null {
     case 'card:deleted':
     case 'comment:deleted':
     case 'attachment:deleted':
+    case 'checklist:changed':
       return event.envelope.data.cardId;
     case 'comment:created':
     case 'comment:updated':
@@ -311,7 +336,9 @@ export function applyCardDetailEvent(
     case 'card:created':
     case 'card:updated':
     case 'card:moved': {
-      const { card } = event.envelope.data;
+      // The checklist has its own event (see `replaceCard` in board-cache.ts).
+      const { checklistTotal, checklistDone } = detail;
+      const card = { ...event.envelope.data.card, checklistTotal, checklistDone };
       if (ctx.isInFlight(card.id)) {
         return { detail, refetch: true };
       }
@@ -344,6 +371,12 @@ export function applyCardDetailEvent(
     case 'attachment:deleted':
       // The attachment list and its order belong to the attachments feature: refetch the detail.
       return { detail, refetch: true };
+    case 'checklist:changed': {
+      const { data, occurredAt } = event.envelope;
+      return acceptsChecklistEvent(data, occurredAt, ctx, detail.checklist)
+        ? { detail: withChecklist(detail, data.items), refetch: false }
+        : { detail, refetch: true };
+    }
     default:
       return same;
   }

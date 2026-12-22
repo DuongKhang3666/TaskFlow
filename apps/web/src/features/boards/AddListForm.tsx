@@ -2,11 +2,11 @@ import { LIMITS, listTitleSchema } from '@taskflow/shared';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button, IconButton } from '../../components/ui/Button';
-import { CloseIcon } from '../../components/ui/icons';
+import { CloseIcon, PlusIcon } from '../../components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import { useT } from '../../i18n/I18nProvider';
+import { cn } from '../../lib/cn';
 import { zodFormResolver } from '../../lib/form';
-import { PlusIcon } from './icons';
 
 interface AddListValues {
   title: string;
@@ -37,7 +37,7 @@ export function AddListForm({ onCreate }: { onCreate: (title: string) => void })
   };
 
   return (
-    <div className="w-72 shrink-0">
+    <div className={cn('shrink-0', open ? 'w-64' : 'pr-4 sm:pr-8')}>
       {open ? (
         <form
           noValidate
@@ -49,7 +49,7 @@ export function AddListForm({ onCreate }: { onCreate: (title: string) => void })
               close();
             }
           }}
-          className="flex flex-col gap-2 rounded-xl bg-sunken p-2 shadow-sm"
+          className="flex flex-col gap-2 rounded-[10px] bg-sunken p-2"
         >
           <Input
             label={t('list.titleLabel')}
@@ -71,15 +71,15 @@ export function AddListForm({ onCreate }: { onCreate: (title: string) => void })
           </div>
         </form>
       ) : (
-        <Button
-          variant="secondary"
-          fullWidth
-          className="justify-start bg-raised/80"
+        <button
+          type="button"
+          data-add-list=""
           onClick={() => setOpen(true)}
+          className="flex h-[42px] items-center gap-2.5 rounded-[10px] px-3 text-[15px] font-semibold whitespace-nowrap text-muted transition-colors hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
-          <PlusIcon />
+          <PlusIcon width={18} height={18} />
           {t('list.add')}
-        </Button>
+        </button>
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { useMatch, useNavigate } from 'react-router';
 import { useSocket } from '../../app/SocketProvider';
 import { useToast } from '../../components/ui/Toaster';
 import { queryKeys } from '../../lib/query-keys';
+import { noteCardMoved } from '../boards/motion/recent-moves';
 import { type BoardJoinState, getBoardRoomState, subscribeBoardRooms } from './board-rooms';
 import { startBoardSync } from './board-sync';
 import { removeBoardQueries } from './cache-cleanup';
@@ -102,6 +103,7 @@ export function useBoardRealtime(boardId: string | null): BoardJoinState {
       isCardOpen: (cardId) => isCardOpen(cardId),
       onOpenCardDeleted: (cardId, actorId) => void onOpenCardDeleted(cardId, actorId),
       onBoardDeleted: (actorId, board) => void onBoardDeleted(actorId, board),
+      onCardMoved: (cardId, actorId, board) => noteCardMoved(cardId, actorName(board, actorId)),
       warn: (message) => warn(message),
     });
   }, [socket, queryClient, boardId]);
