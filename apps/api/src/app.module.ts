@@ -8,6 +8,7 @@ import { AttachmentsModule } from './attachments/attachments.module';
 import { AuthModule } from './auth/auth.module';
 import { BoardsModule } from './boards/boards.module';
 import { CardsModule } from './cards/cards.module';
+import { ChecklistModule } from './checklist/checklist.module';
 import { CommentsModule } from './comments/comments.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ConfigModule } from './config/config.module';
@@ -41,6 +42,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     BoardsModule,
     ListsModule,
     CardsModule,
+    ChecklistModule,
     LabelsModule,
     CommentsModule,
     AttachmentsModule,

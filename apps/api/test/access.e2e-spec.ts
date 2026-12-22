@@ -74,6 +74,8 @@ interface Scenario {
   memberCommentId: string;
   ownerAttachmentId: string;
   memberAttachmentId: string;
+  /** A checklist item of the card. */
+  checklistItemId: string;
 }
 
 interface WorkspaceRoute {
@@ -224,7 +226,8 @@ interface ChildIdRoute {
     | 'ownerCommentId'
     | 'memberCommentId'
     | 'ownerAttachmentId'
-    | 'memberAttachmentId';
+    | 'memberAttachmentId'
+    | 'checklistItemId';
   body?: (s: Scenario) => object;
   expected: Record<Actors, Outcome>;
 }
@@ -375,6 +378,38 @@ const CHILD_ID_ROUTES: ChildIdRoute[] = [
     method: 'DELETE',
     resource: 'cardId',
     path: (id, s) => `/cards/${id}/labels/${s.labelId}`,
+    expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
+  },
+  // ---- checklist of a card (card:write) ----
+  {
+    name: 'POST /cards/:cardId/checklist',
+    method: 'POST',
+    resource: 'cardId',
+    path: (id) => `/cards/${id}/checklist`,
+    body: () => ({ title: 'New item' }),
+    expected: { OWNER: ok(201), ADMIN: ok(201), MEMBER: ok(201) },
+  },
+  {
+    name: 'PATCH /checklist-items/:itemId',
+    method: 'PATCH',
+    resource: 'checklistItemId',
+    path: (id) => `/checklist-items/${id}`,
+    body: () => ({ done: true }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'POST /checklist-items/:itemId/move',
+    method: 'POST',
+    resource: 'checklistItemId',
+    path: (id) => `/checklist-items/${id}/move`,
+    body: () => ({ afterItemId: null }),
+    expected: { OWNER: ok(200), ADMIN: ok(200), MEMBER: ok(200) },
+  },
+  {
+    name: 'DELETE /checklist-items/:itemId',
+    method: 'DELETE',
+    resource: 'checklistItemId',
+    path: (id) => `/checklist-items/${id}`,
     expected: { OWNER: ok(204), ADMIN: ok(204), MEMBER: ok(204) },
   },
   // ---- labels (label:write open, label:delete OWNER/ADMIN) ----
@@ -615,7 +650,12 @@ describe('access control matrix (e2e)', () => {
       attachment(owner.id),
       attachment(member.id),
     ]);
+    const checklistItem = await t.prisma.checklistItem.create({
+      data: { cardId, title: 'Step', position: 'a0' },
+      select: { id: true },
+    });
     return {
+      checklistItemId: checklistItem.id,
       workspaceId: workspace.id,
       ownerId: owner.id,
       adminId: admin.id,

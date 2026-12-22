@@ -782,6 +782,12 @@ describe('cards (e2e)', () => {
       await t.prisma.comment.create({
         data: { cardId: card.id, authorId: fx.owner.id, body: 'x' },
       });
+      await t.prisma.checklistItem.createMany({
+        data: [
+          { cardId: card.id, title: 'done', done: true, position: 'a0' },
+          { cardId: card.id, title: 'open', position: 'a1' },
+        ],
+      });
       await t
         .patch(
           `/cards/${card.id}`,
@@ -794,9 +800,13 @@ describe('cards (e2e)', () => {
         (item) => item.id === card.id,
       )!;
       const detailRes = await t.get(`/cards/${card.id}`, { token: owner() }).expect(200);
-      const { description, attachments, ...summary } = cardDetailDtoSchema.parse(detailRes.body);
+      const { description, attachments, checklist, ...summary } = cardDetailDtoSchema.parse(
+        detailRes.body,
+      );
       expect(description).toBe('d');
       expect(attachments).toEqual([]);
+      expect(checklist.map((item) => item.title)).toEqual(['done', 'open']);
+      expect(summary).toMatchObject({ checklistTotal: 2, checklistDone: 1 });
       expect(summary).toEqual(fromBoard);
     });
 

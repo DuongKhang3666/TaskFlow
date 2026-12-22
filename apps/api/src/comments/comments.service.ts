@@ -108,6 +108,8 @@ export class CommentsService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // Concurrent edits run one after the other, so a new mention is reported only once.
+      await tx.$queryRaw`SELECT id FROM comments WHERE id = ${commentId}::uuid FOR NO KEY UPDATE`;
       const current = await tx.comment.findUnique({
         where: { id: commentId },
         select: COMMENT_SELECT,
@@ -117,10 +119,13 @@ export class CommentsService {
       }
       const before = new Set(current.mentions.map(({ user }) => user.id));
       const next =
-        input.mentionedUserIds === undefined
-          ? [...before]
-          : await this.checkMentions(tx, access.workspaceId, input.mentionedUserIds);
-      const addedMentionIds = next.filter((id) => !before.has(id));
+        input.mentionedUserIds === undefined ? [...before] : [...new Set(input.mentionedUserIds)];
+      // Someone mentioned earlier may have left since: that must not block editing the text.
+      const addedMentionIds = await this.checkMentions(
+        tx,
+        access.workspaceId,
+        next.filter((id) => !before.has(id)),
+      );
       const mentionsChanged = addedMentionIds.length > 0 || next.length !== before.size;
       if (current.body === input.body && !mentionsChanged) {
         return { row: current, event: null };

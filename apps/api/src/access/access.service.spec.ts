@@ -109,6 +109,19 @@ describe.each([
     table: 'FROM cards c',
   },
   {
+    name: 'forChecklistItem',
+    call: (s: AccessService, id: string, user = USER) => s.forChecklistItem(user, id),
+    row: {
+      workspaceId: WORKSPACE,
+      boardId: BOARD,
+      itemId: RESOURCE,
+      cardId: OTHER,
+      role: 'MEMBER',
+    },
+    expected: { boardId: BOARD, itemId: RESOURCE, cardId: OTHER },
+    table: 'FROM checklist_items ci',
+  },
+  {
     name: 'forLabel',
     call: (s: AccessService, id: string, user = USER) => s.forLabel(user, id),
     row: { workspaceId: WORKSPACE, boardId: BOARD, role: 'MEMBER' },
