@@ -36,13 +36,22 @@
 | 4         | 4.1 Checklist, mention, màu list, seed                                           | backend-core                               | done                          |
 | 4         | 4.2 Presence, mail, Redis                                                        | realtime-notifications                     | done                          |
 | 4         | 4.3 Giao diện khung, auth, workspace, dark mode                                  | frontend-shell                             | done                          |
-| 4         | 4.4 Giao diện board, card, checklist, animation                                  | frontend-board                             | in progress                   |
+| 4         | 4.4 Giao diện board, card, checklist, animation                                  | frontend-board                             | done                          |
 | 4         | 4.5 Quét bảo mật, sao lưu, compose                                               | files-devops                               | done                          |
-| 4         | 4.6 Playwright, p95, README                                                      | qa-docs                                    | in progress                   |
+| 4         | 4.6 Playwright, p95, README                                                      | qa-docs                                    | done                          |
 
 Trạng thái hợp lệ: `todo` · `in progress` · `review` · `done`.
 
 ## Nhật ký
+
+### 2026-12-22 — Giai đoạn 4 (v1.1), đợt 2: 4.2, 4.4, 4.6 (Lead)
+
+- **4.2 (realtime-notifications, merge 16c2224):** `checklist:changed`, `presence:updated`, thông báo MENTIONED, email tuỳ chọn, Redis tuỳ chọn (Socket.IO adapter, cache board, quét phòng 45 s, client tự kết nối lại sau sự cố). Review đã sửa: access token bị phát qua Redis pub/sub; người bị xoá vẫn nhận sự kiện sau khi Redis hồi phục.
+- **4.4 (frontend-board, merge 23b74a4):** board và cửa sổ card theo mẫu đã duyệt (sáng/tối, 390 px), checklist, nhắc tên, người đang xem, chuyển động, phím tắt, màu list. Review đã sửa: checklist không kéo được bằng cảm ứng; trùng tên thì báo nhầm người; cùng 9 điểm nhỏ. Web 257 test.
+- **4.6 (qa-docs):** `apps/e2e` (35 test Playwright: hai người dùng, mất mạng rồi có lại, bàn phím, vai trò, dark mode, reduced motion, 390 px, axe), `scripts/bench.mjs`, `docs/PERFORMANCE.md`, README + ảnh/GIF mới.
+- **Lead:** nút tài khoản lấy tên từ nội dung (WCAG 2.5.3); CI build web ở chế độ production cho Playwright; thêm test R1, R6.
+- **Kiểm tra trên main sau 4.2:** API 1042, shared 109, e2e 865 (có Redis).
+- **Follow-up:** thử trên điện thoại thật, Firefox, Safari, trình đọc màn hình; `pg` cảnh báo truy vấn chồng nhau phát ra từ bên trong Prisma (chỉ cần xử lý khi lên pg 9); chưa đo hiệu năng trên máy 2 vCPU.
 
 ### 2026-12-22 — Giai đoạn 4 (v1.1), đợt 1: 4.0, 4.1, 4.3, 4.5 (Lead)
 

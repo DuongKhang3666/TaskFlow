@@ -43,7 +43,7 @@ Throughput of the board read with 8 concurrent requests: about 257 requests/s wi
 
 - Every operation is far inside its target on this machine.
 - The Redis board cache (ADR-31) pays off for repeated reads: about twice the throughput. A read right after a change
-  has to rebuild the cache and costs about 1 ms more than without Redis, and writes cost 1 to 3 ms more (cache
+  has to rebuild the cache and costs about 1 ms more than without Redis, and writes cost roughly 0.5 to 4 ms more (cache
   invalidation and publishing events through the adapter). With one API instance, Redis is worth it only for boards that
   are read much more often than they are written.
 - Not measured: a constrained 2 vCPU host, network latency between client and server, and longer sustained load.

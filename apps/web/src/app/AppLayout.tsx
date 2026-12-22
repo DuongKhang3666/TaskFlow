@@ -25,7 +25,8 @@ function UserMenu() {
   ];
   return (
     <Dropdown
-      label={t('layout.userMenu', { name: user.name })}
+      label={t('layout.userMenu')}
+      labelInTrigger
       items={items}
       header={
         <div className="min-w-0">
@@ -44,9 +45,10 @@ function UserMenu() {
       trigger={
         <>
           <Avatar name={user.name} src={user.avatarUrl} size="sm" />
-          <span className="hidden max-w-32 truncate text-[15px] font-medium sm:inline">
+          <span className="max-w-32 truncate text-[15px] font-medium max-sm:sr-only">
             {user.name}
           </span>
+          <span className="sr-only">{t('layout.userMenu')}</span>
         </>
       }
     />

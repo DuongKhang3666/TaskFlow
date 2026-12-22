@@ -19,8 +19,10 @@ export interface DropdownItem {
 }
 
 export interface DropdownProps {
-  /** Accessible name of the trigger button (already translated). */
+  /** Accessible name of the menu and, unless `labelInTrigger`, of its button (already translated). */
   label: string;
+  /** The trigger holds text that names the button itself, e.g. the signed-in user (WCAG 2.5.3). */
+  labelInTrigger?: boolean;
   trigger: ReactNode;
   items: readonly DropdownItem[];
   align?: 'start' | 'end';
@@ -38,6 +40,7 @@ export interface DropdownProps {
 /** Menu button (WAI-ARIA menu pattern): arrow keys, Home/End, Esc, click outside, focus return. */
 export function Dropdown({
   label,
+  labelInTrigger = false,
   trigger,
   items,
   align = 'end',
@@ -142,8 +145,8 @@ export function Dropdown({
       <button
         ref={triggerRef}
         type="button"
-        aria-label={label}
-        title={label}
+        aria-label={labelInTrigger ? undefined : label}
+        title={labelInTrigger ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

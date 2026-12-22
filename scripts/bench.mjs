@@ -242,6 +242,7 @@ async function measure(concurrency, operation) {
   const at = (p) => samples[Math.max(0, Math.ceil((p / 100) * samples.length) - 1)];
   return {
     n: samples.length,
+    // Measured requests only: rows with an extra call per sample (cleanup, a write before a read) look slower.
     rate: samples.length / elapsed,
     p50: at(50),
     p95: at(95),
@@ -249,7 +250,6 @@ async function measure(concurrency, operation) {
   };
 }
 
-// Every title is new: saving the title a card already has changes nothing and emits no event.
 /** Time from sending a change until a second client has the socket event. */
 async function measureRealtime({ token, boardId, cardIds }) {
   const socket = io(BASE, {
@@ -281,6 +281,7 @@ async function measureRealtime({ token, boardId, cardIds }) {
       const start = performance.now();
       const [end] = await Promise.all([
         received,
+        // Every title is new: saving the title a card already has changes nothing and emits no event.
         call('PATCH', `/cards/${cardIds[i % CARDS]}`, {
           token,
           mutationId,
@@ -357,7 +358,9 @@ async function run(data) {
 
 function report(label, { rows, size }) {
   print(`\n### ${label} (board response ${(size / 1024).toFixed(0)} KiB)\n`);
-  print('| Operation | Concurrency | Samples | req/s | p50 ms | p95 ms | p99 ms | Target p95 ms |');
+  print(
+    '| Operation | Concurrency | Samples | measured/s | p50 ms | p95 ms | p99 ms | Target p95 ms |',
+  );
   print('|---|---|---|---|---|---|---|---|');
   for (const row of rows) {
     const ms = [row.p50, row.p95, row.p99].map((value) => value.toFixed(1)).join(' | ');

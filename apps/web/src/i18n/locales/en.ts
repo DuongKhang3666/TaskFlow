@@ -23,7 +23,7 @@ export const en: Messages = {
   layout: {
     skipToContent: 'Skip to main content',
     homeLink: 'Go to TaskFlow home',
-    userMenu: '{name}, account menu',
+    userMenu: 'Account menu',
     account: 'Account',
     myInvitations: 'My invitations',
     logout: 'Log out',

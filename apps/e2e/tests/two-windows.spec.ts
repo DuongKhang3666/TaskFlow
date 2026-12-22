@@ -1,6 +1,6 @@
 /**
- * Spec 11.4, the rows that are not already in collaboration.spec.ts (R2, R5, presence) or
- * access.spec.ts (R10). R9 ("removed while the board is open") is in collaboration.spec.ts.
+ * Spec 11.4, the rows that are not already in collaboration.spec.ts (R2, R5, R9, presence) or
+ * access.spec.ts (R10). R12 needs Cloudinary: covered by the API tests.
  */
 import { makeBoard } from '../support/api';
 import {
@@ -26,6 +26,27 @@ async function pair(signUp: (name: string) => Promise<Actor>, lists: Record<stri
   await openBoard(binh.page, board.boardId);
   return { an, binh, board };
 }
+
+test('R1: a list added by one person appears for the other', async ({ signUp }) => {
+  const { an, binh, board } = await pair(signUp, { Todo: ['Alpha'] });
+  await an.api.list(board.boardId, 'Ideas');
+  await expect(listTitles(binh.page)).toHaveText(['Todo', 'Ideas']);
+  await expect(listTitles(an.page)).toHaveText(['Todo', 'Ideas']);
+});
+
+test('R6: a board that was offline catches up once the network is back', async ({ signUp }) => {
+  const { an, binh, board } = await pair(signUp, { Todo: ['Alpha'], Doing: [] });
+  await binh.page.context().setOffline(true);
+  await expect(binh.page.getByText('Reconnecting…', { exact: true }).first()).toBeAttached();
+
+  await an.api.card(board.listIds['Doing'] ?? '', 'Added meanwhile');
+  await expectCards(an.page, 'Doing', ['Added meanwhile']);
+  await expectCards(binh.page, 'Doing', []);
+
+  await binh.page.context().setOffline(false);
+  await expect(binh.page.getByText('Live', { exact: true }).first()).toBeAttached();
+  await expectCards(binh.page, 'Doing', ['Added meanwhile']);
+});
 
 test('R3: a list dragged to the front moves for the other person', async ({ signUp }) => {
   const { an, binh } = await pair(signUp, { Todo: ['Alpha'], Doing: [], Done: ['Omega'] });

@@ -158,6 +158,8 @@ jobs:
       - run: pnpm build:shared
       - run: pnpm --filter @taskflow/api build
       - run: pnpm --filter @taskflow/web build
+        env:
+          NODE_ENV: production # with the job's `test`, Vite would bundle the development build of React
       - run: pnpm --filter @taskflow/api prisma migrate deploy
       - run: pnpm --filter @taskflow/api db:seed
       - name: Cache Playwright browsers

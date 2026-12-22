@@ -35,7 +35,7 @@ integration tests on a real PostgreSQL, browser tests with Playwright, and a CI/
 
 ## Demo media
 
-Two browsers on the seeded demo: An (OWNER) on the left, Binh (MEMBER) on the right. All captures are recorded by a
+Two browsers on the seeded demo: An (OWNER) on the left, Binh (MEMBER) on the right. The app captures are recorded by a
 script from the production build: [docs/media/RECORDING.md](docs/media/RECORDING.md).
 
 **One drags a card, the other sees it move and who moved it**
@@ -301,7 +301,7 @@ scripts/backup-db.sh --env-file .env.demo
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Authentication            | Short-lived JWT, opaque refresh token in an httpOnly cookie with rotation and **reuse detection**, Google OAuth 2.0 with account linking by email | [`auth.service.ts`](apps/api/src/auth/auth.service.ts), [`refresh-token.service.ts`](apps/api/src/auth/refresh-token.service.ts), [`google.strategy.ts`](apps/api/src/auth/google/google.strategy.ts), [`auth.e2e-spec.ts`](apps/api/test/auth.e2e-spec.ts)                           |
 | Authorization             | Role per workspace plus ownership rules (card creator, comment author); `404` for outsiders                                                       | [`access.service.ts`](apps/api/src/access/access.service.ts), [`permissions.ts`](packages/shared/src/permissions.ts), [`access.e2e-spec.ts`](apps/api/test/access.e2e-spec.ts) (table-driven route matrix: a route missing from the table fails the suite)                            |
-| CRUD and relational data  | 16 Prisma models: 1-n, n-n, cascades, deliberate indexes                                                                                          | [`schema.prisma`](apps/api/prisma/schema.prisma), [`migrations/`](apps/api/prisma/migrations), [`cards.service.ts`](apps/api/src/cards/cards.service.ts)                                                                                                                              |
+| CRUD and relational data  | 18 Prisma models: 1-n, n-n, cascades, deliberate indexes                                                                                          | [`schema.prisma`](apps/api/prisma/schema.prisma), [`migrations/`](apps/api/prisma/migrations), [`cards.service.ts`](apps/api/src/cards/cards.service.ts)                                                                                                                              |
 | API design                | Versioned REST, one error format, zod shared by web and API, Swagger                                                                              | [`packages/shared/src/schemas`](packages/shared/src/schemas), [`errors.ts`](packages/shared/src/errors.ts), [`swagger.e2e-spec.ts`](apps/api/test/swagger.e2e-spec.ts)                                                                                                                |
 | Real time                 | Socket.IO handshake auth, board and user rooms, events after commit, `clientMutationId` echo suppression, refetch on reconnect                    | [`realtime.gateway.ts`](apps/api/src/realtime/realtime.gateway.ts), [`realtime.listener.ts`](apps/api/src/realtime/realtime.listener.ts), [`realtime.e2e-spec.ts`](apps/api/test/realtime.e2e-spec.ts), [`apply-board-event.ts`](apps/web/src/features/realtime/apply-board-event.ts) |
 | Event-driven architecture | Domain events decouple Core from Realtime, Notifications and Activities                                                                           | [`domain-events.ts`](apps/api/src/events/domain-events.ts), [`notifications.listener.ts`](apps/api/src/notifications/notifications.listener.ts), [`activities.listener.ts`](apps/api/src/activities/activities.listener.ts)                                                           |
@@ -363,7 +363,7 @@ main pages in both themes. Set `E2E_DATABASE_URL` to use another database (its n
 ## Performance
 
 On a developer laptop (not the 2 vCPU server the targets are written for), with 20 lists and 300 cards, the 95th
-percentile with 8 concurrent requests was 37 ms for loading the board (target 200 ms) and at most 33 ms for create, move
+percentile with 8 concurrent requests and no Redis was 37 ms for loading the board (target 200 ms) and at most 33 ms for create, move
 and update (target 150 ms); a change reaches a second client in about 13 ms (target 500 ms). Method, full table and the
 Redis comparison: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
