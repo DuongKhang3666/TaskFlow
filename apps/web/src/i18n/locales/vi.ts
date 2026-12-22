@@ -10,6 +10,8 @@ export const vi = {
     backHome: 'Về trang chủ',
     language: 'Ngôn ngữ',
     languages: { vi: 'Tiếng Việt', en: 'English' },
+    theme: 'Giao diện',
+    themes: { light: 'Sáng', dark: 'Tối', system: 'Theo hệ thống' },
     cancel: 'Huỷ',
     confirm: 'Xác nhận',
     save: 'Lưu',
@@ -19,12 +21,12 @@ export const vi = {
     edit: 'Sửa',
     back: 'Quay lại',
     continue: 'Tiếp tục',
-    or: 'hoặc',
   },
   layout: {
     skipToContent: 'Bỏ qua tới nội dung chính',
     homeLink: 'Về trang chủ TaskFlow',
     userMenu: 'Menu tài khoản',
+    account: 'Tài khoản',
     myInvitations: 'Lời mời của tôi',
     logout: 'Đăng xuất',
   },
@@ -58,15 +60,56 @@ export const vi = {
     },
     google: 'Tiếp tục với Google',
     demoLogin: 'Dùng thử với tài khoản demo',
+    board: {
+      lists: { todo: 'Sẽ làm', doing: 'Đang làm', review: 'Duyệt' },
+      labels: { design: 'Thiết kế', feature: 'Tính năng', docs: 'Tài liệu', debt: 'Nợ kỹ thuật' },
+      cards: {
+        login: 'Trang đăng nhập',
+        empty: 'Màn hình trống cho board',
+        rateLimit: 'Báo giới hạn số lần đăng nhập',
+        shortcuts: 'Bảng tra phím tắt',
+        export: 'Xuất board ra CSV',
+        detail: 'Cửa sổ chi tiết card',
+        drag: 'Kéo thả card giữa các list',
+        offline: 'Thông báo khi mất kết nối',
+        upload: 'Tải tệp lên Cloudinary có chữ ký',
+        unread: 'Số chưa đọc trên chuông',
+        invite: 'Lời mời vào workspace',
+        readme: 'Bản nháp README',
+      },
+      today: 'Hôm nay',
+      tomorrow: 'Ngày mai',
+    },
     callback: {
       title: 'Đang hoàn tất đăng nhập…',
       noticeTitle: 'Đã liên kết tài khoản Google',
       passwordDisabled:
-        'Tài khoản đã liên kết Google. Mật khẩu cũ đã bị vô hiệu vì email chưa được xác minh — hãy đăng nhập bằng Google.',
+        'Tài khoản đã liên kết Google. Mật khẩu cũ đã bị vô hiệu vì email chưa được xác minh. Hãy đăng nhập bằng Google.',
     },
     sessionExpired: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
     sessionRevoked: 'Phiên đăng nhập đã bị thu hồi vì lý do bảo mật. Vui lòng đăng nhập lại.',
     localeSaveFailed: 'Không lưu được ngôn ngữ vào tài khoản của bạn.',
+  },
+  account: {
+    title: 'Tài khoản',
+    profile: 'Hồ sơ',
+    profileHint: 'Đồng đội thấy tên này trên card, bình luận và thông báo.',
+    nameLabel: 'Tên hiển thị',
+    nameSaved: 'Đã đổi tên hiển thị.',
+    signIn: 'Đăng nhập',
+    email: 'Email',
+    method: 'Cách đăng nhập',
+    methods: {
+      password: 'Email và mật khẩu',
+      google: 'Google',
+      both: 'Google hoặc email và mật khẩu',
+    },
+    display: 'Hiển thị',
+    displayHint: 'Giao diện được lưu trên trình duyệt này, ngôn ngữ được lưu vào tài khoản.',
+    notifications: 'Email thông báo',
+    emailSwitch: 'Gửi thông báo qua email',
+    emailSwitchHint:
+      'Khi bạn được giao card, được nhắc tên hoặc card sắp tới hạn. Lời mời vào workspace luôn được gửi.',
   },
   errors: {
     VALIDATION_ERROR: 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.',
@@ -141,6 +184,7 @@ export const vi = {
     },
     list: {
       title: 'Workspace của bạn',
+      joined: 'Workspace đã tham gia',
       create: 'Tạo workspace',
       loadFailed: 'Không tải được danh sách workspace.',
       memberCount: { one: '{count} thành viên', other: '{count} thành viên' },
@@ -182,12 +226,11 @@ export const vi = {
     },
     settings: {
       general: 'Thông tin chung',
+      generalHint: 'Tên và mô tả hiện với mọi thành viên của workspace.',
       readOnly: 'Chỉ chủ sở hữu và quản trị viên mới sửa được thông tin workspace.',
       saved: 'Đã lưu thay đổi.',
     },
     danger: {
-      title: 'Khu vực nguy hiểm',
-      leaveTitle: 'Rời workspace',
       leaveDescription: 'Bạn sẽ mất quyền truy cập vào mọi board của workspace này.',
       leave: 'Rời workspace',
       leaveConfirmTitle: 'Rời workspace "{name}"?',
@@ -196,7 +239,6 @@ export const vi = {
       left: 'Bạn đã rời workspace "{name}".',
       ownerCannotLeave:
         'Chủ sở hữu không thể rời workspace. Hãy chuyển quyền sở hữu hoặc xoá workspace.',
-      deleteTitle: 'Xoá workspace',
       deleteDescription:
         'Xoá vĩnh viễn workspace cùng toàn bộ board, list, card, bình luận, tệp đính kèm và lời mời.',
       delete: 'Xoá workspace',
@@ -209,6 +251,8 @@ export const vi = {
   },
   member: {
     title: 'Thành viên',
+    hint: 'Mọi thành viên đều làm việc được trên các board của workspace.',
+    actions: 'Tác vụ với {name}',
     loadFailed: 'Không tải được danh sách thành viên.',
     roles: { OWNER: 'Chủ sở hữu', ADMIN: 'Quản trị viên', MEMBER: 'Thành viên' },
     you: '(Bạn)',
@@ -218,15 +262,12 @@ export const vi = {
     roleConfirmMessage: 'Quyền của người này trong workspace sẽ thay đổi ngay.',
     roleConfirm: 'Đổi vai trò',
     roleChanged: 'Đã đổi vai trò của {name} thành {role}.',
-    remove: 'Xoá',
-    removeLabel: 'Xoá {name} khỏi workspace',
     removeConfirmTitle: 'Xoá {name} khỏi workspace?',
     removeConfirmMessage:
       'Người này sẽ mất quyền truy cập và bị gỡ khỏi mọi card được giao trong workspace.',
     removeConfirm: 'Xoá thành viên',
     removed: 'Đã xoá {name} khỏi workspace.',
     transfer: 'Chuyển quyền chủ sở hữu',
-    transferLabel: 'Chuyển quyền chủ sở hữu cho {name}',
     transferConfirmTitle: 'Chuyển quyền chủ sở hữu cho {name}?',
     transferConfirmMessage:
       'Bạn sẽ trở thành Quản trị viên và mất quyền xoá workspace hay chuyển quyền chủ sở hữu. Chỉ chủ sở hữu mới có thể hoàn tác.',
@@ -242,6 +283,7 @@ export const vi = {
     expiresOn: 'Hết hạn ngày {date}',
     panel: {
       title: 'Lời mời đang chờ',
+      hint: 'Mỗi liên kết mời có hiệu lực 7 ngày và chỉ dùng được với đúng email được mời.',
       invite: 'Mời thành viên',
       loadFailed: 'Không tải được danh sách lời mời.',
       empty: {
@@ -261,6 +303,8 @@ export const vi = {
       resultTitle: 'Lời mời đã sẵn sàng',
       resultDescription:
         'Gửi liên kết này cho {email}. Liên kết có hiệu lực 7 ngày và chỉ hiển thị một lần.',
+      resultDescriptionEmailed:
+        'TaskFlow sẽ gửi email lời mời tới {email}. Bạn cũng có thể tự gửi liên kết này. Liên kết có hiệu lực 7 ngày và chỉ hiển thị một lần.',
       link: 'Liên kết mời',
       copy: 'Sao chép',
       copied: 'Đã sao chép liên kết.',
@@ -282,8 +326,6 @@ export const vi = {
     page: {
       title: 'Lời mời tham gia workspace',
       loadFailed: 'Không tải được lời mời.',
-      invitedBy: '{name} mời bạn tham gia workspace "{workspace}".',
-      invitedByUnknown: 'Bạn được mời tham gia workspace "{workspace}".',
       role: 'Vai trò',
       sentTo: 'Gửi tới',
       expires: 'Hết hạn lúc',

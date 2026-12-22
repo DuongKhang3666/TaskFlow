@@ -1,18 +1,7 @@
 import type { BoardColor } from '@taskflow/shared';
 import type { MessageKey } from '../i18n/messages';
 
-/** Full class names (Tailwind scans the source); `-700` shades keep white text above AA contrast. */
-export const BOARD_COLOR_CLASSES = {
-  BLUE: 'bg-blue-700',
-  GREEN: 'bg-green-700',
-  ORANGE: 'bg-orange-700',
-  RED: 'bg-red-700',
-  PURPLE: 'bg-purple-700',
-  PINK: 'bg-pink-700',
-  TEAL: 'bg-teal-700',
-  GRAY: 'bg-slate-600',
-} as const satisfies Record<BoardColor, string>;
-
+/** Names of the board colors; the colors themselves come from `data-tone` (styles/index.css). */
 export const BOARD_COLOR_LABEL_KEYS = {
   BLUE: 'workspace.boards.colors.BLUE',
   GREEN: 'workspace.boards.colors.GREEN',

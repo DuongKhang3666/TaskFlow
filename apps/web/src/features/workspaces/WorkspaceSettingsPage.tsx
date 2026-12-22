@@ -6,7 +6,7 @@ import {
   type WorkspaceDto,
 } from '@taskflow/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import type { z } from 'zod';
@@ -14,6 +14,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input, TextArea } from '../../components/ui/Input';
+import { SettingsSection } from '../../components/ui/Page';
 import { useToast } from '../../components/ui/Toaster';
 import { useT } from '../../i18n/I18nProvider';
 import { applyApiErrorOrToast, zodFormResolver } from '../../lib/form';
@@ -30,40 +31,18 @@ import { WorkspaceShell } from './WorkspaceShell';
 
 const FIELDS = ['name', 'description'] as const;
 
-function Section({
-  titleId,
-  title,
-  children,
-}: {
-  titleId: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      aria-labelledby={titleId}
-      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4 shadow-sm sm:p-6"
-    >
-      <h2 id={titleId} className="text-lg font-semibold text-ink">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-/** `/w/:workspaceId/settings`: info, members, invitations and the danger zone (US-WS-03..06). */
+/** `/w/:workspaceId/settings`: info, members, invitations, leaving or deleting (US-WS-03..06). */
 export function WorkspaceSettingsPage() {
   return (
     <WorkspaceShell>
       {(workspace) => (
-        <div className="flex flex-col gap-6">
+        <div>
           <GeneralSection workspace={workspace} />
           <MembersPanel workspace={workspace} />
           {can(workspace.myRole, 'invitation:manage') ? (
             <InvitationsPanel workspace={workspace} />
           ) : null}
-          <DangerZone workspace={workspace} />
+          <LeaveOrDeleteSection workspace={workspace} />
         </div>
       )}
     </WorkspaceShell>
@@ -104,13 +83,17 @@ function GeneralSection({ workspace }: { workspace: WorkspaceDto }) {
   });
 
   return (
-    <Section titleId="general-heading" title={t('workspace.settings.general')}>
-      {editable ? null : <Alert tone="info">{t('workspace.settings.readOnly')}</Alert>}
-      <form
-        onSubmit={(event) => void onSubmit(event)}
-        noValidate
-        className="flex max-w-xl flex-col gap-4"
-      >
+    <SettingsSection
+      id="general-heading"
+      title={t('workspace.settings.general')}
+      description={t('workspace.settings.generalHint')}
+    >
+      {editable ? null : (
+        <Alert tone="info" className="mb-5">
+          {t('workspace.settings.readOnly')}
+        </Alert>
+      )}
+      <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-5">
         <Input
           label={t('workspace.fields.name')}
           maxLength={LIMITS.workspaceName}
@@ -134,11 +117,31 @@ function GeneralSection({ workspace }: { workspace: WorkspaceDto }) {
           </div>
         ) : null}
       </form>
-    </Section>
+    </SettingsSection>
   );
 }
 
-function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
+function DangerAction({
+  description,
+  label,
+  onClick,
+}: {
+  description: string;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <p className="text-[15px] leading-relaxed text-ink">{description}</p>
+      <Button variant="danger" onClick={onClick}>
+        {label}
+      </Button>
+    </div>
+  );
+}
+
+/** Leaving (admins, members) or deleting (owner) the workspace. */
+function LeaveOrDeleteSection({ workspace }: { workspace: WorkspaceDto }) {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
@@ -179,33 +182,25 @@ function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
   };
 
   return (
-    <Section titleId="danger-heading" title={t('workspace.danger.title')}>
-      <div className="flex flex-col gap-4 divide-y divide-line">
-        {canLeave ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="font-medium text-ink">{t('workspace.danger.leaveTitle')}</h3>
-              <p className="text-sm text-ink">{t('workspace.danger.leaveDescription')}</p>
-            </div>
-            <Button variant="danger" onClick={() => setDialog('leave')}>
-              {t('workspace.danger.leave')}
-            </Button>
-          </div>
-        ) : (
-          <p className="text-sm text-ink">{t('workspace.danger.ownerCannotLeave')}</p>
-        )}
-        {canDelete ? (
-          <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="font-medium text-ink">{t('workspace.danger.deleteTitle')}</h3>
-              <p className="text-sm text-ink">{t('workspace.danger.deleteDescription')}</p>
-            </div>
-            <Button variant="danger" onClick={() => setDialog('delete')}>
-              {t('workspace.danger.delete')}
-            </Button>
-          </div>
-        ) : null}
-      </div>
+    <SettingsSection
+      id="danger-heading"
+      title={t(canDelete ? 'workspace.danger.delete' : 'workspace.danger.leave')}
+      description={canLeave ? undefined : t('workspace.danger.ownerCannotLeave')}
+    >
+      {canLeave ? (
+        <DangerAction
+          description={t('workspace.danger.leaveDescription')}
+          label={t('workspace.danger.leave')}
+          onClick={() => setDialog('leave')}
+        />
+      ) : null}
+      {canDelete ? (
+        <DangerAction
+          description={t('workspace.danger.deleteDescription')}
+          label={t('workspace.danger.delete')}
+          onClick={() => setDialog('delete')}
+        />
+      ) : null}
       <ConfirmDialog
         open={dialog === 'leave'}
         onClose={() => setDialog(null)}
@@ -223,6 +218,6 @@ function DangerZone({ workspace }: { workspace: WorkspaceDto }) {
         confirmLabel={t('workspace.danger.deleteConfirm')}
         confirmText={workspace.name}
       />
-    </Section>
+    </SettingsSection>
   );
 }

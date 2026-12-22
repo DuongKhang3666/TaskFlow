@@ -17,6 +17,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { useToast } from '../../components/ui/Toaster';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -55,6 +56,10 @@ export interface AuthContextValue {
   logout: (next?: string | null) => Promise<void>;
   /** True after the user pressed "log out": the guard then goes to a plain `/login`. */
   loggedOutByUser: boolean;
+  /** Where the guest-only guard sends the user after a demo login; `null` for the usual target. */
+  landing: string | null;
+  /** Forgets `landing`; called when the user leaves the guest-only pages. */
+  clearLanding: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -74,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // `loading` until the boot refresh settles; a session that appears earlier also ends it.
   const [booted, setBooted] = useState(() => getSession() !== null);
   const [loggedOutByUser, setLoggedOutByUser] = useState(false);
+  const [landing, setLanding] = useState<string | null>(null);
+  const clearLanding = useCallback(() => setLanding(null), []);
   const localeRequestRef = useRef(0);
 
   const user = session?.user ?? null;
@@ -88,11 +95,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoggedOutByUser(false);
         if (lastUserId !== null && lastUserId !== auth.user.id) {
           queryClient.clear(); // another account took over this browser: drop its data
+          setLanding(null);
         }
         lastUserId = auth.user.id;
         queryClient.setQueryData(queryKeys.me(), auth.user);
       } else {
         lastUserId = null;
+        setLanding(null);
         queryClient.clear();
         clearMutations();
       }
@@ -165,10 +174,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (next?: string | null): Promise<UserDto> => {
       const auth = await api.post<AuthResponse>('/auth/demo-login', undefined, { auth: false });
       // Land on the demo workspace (US-DEMO-01 AC1) unless the visitor came for a specific page.
-      // The workspaces are read with the fresh token before the session is committed, and the
-      // navigation happens in the same tick so the guest-only guard cannot redirect to /w first.
-      let landing = safeNextPath(next);
-      if (!landing) {
+      // The workspaces are read with the fresh token before the session is committed. The guard must
+      // know the target too: its own redirect would cancel ours while the lazy page is loading.
+      let target = safeNextPath(next);
+      if (!target) {
         try {
           const workspaces = await api.get<WorkspaceDto[]>('/workspaces', {
             auth: false,
@@ -178,14 +187,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const oldest = [...workspaces].sort((a, b) =>
             a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
           )[0];
-          landing = oldest ? `/w/${oldest.id}` : null;
+          target = oldest ? `/w/${oldest.id}` : null;
         } catch {
-          landing = null; // the list page at /w will load and report the problem itself
+          target = null; // the list page at /w will load and report the problem itself
         }
       }
+      flushSync(() => setLanding(target));
       commitSession(auth);
-      if (landing) {
-        void navigate(landing, { replace: true });
+      if (target) {
+        void navigate(target, { replace: true });
       }
       return auth.user;
     },
@@ -211,8 +221,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, login, register, demoLogin, logout, loggedOutByUser }),
-    [status, user, login, register, demoLogin, logout, loggedOutByUser],
+    () => ({
+      status,
+      user,
+      login,
+      register,
+      demoLogin,
+      logout,
+      loggedOutByUser,
+      landing,
+      clearLanding,
+    }),
+    [status, user, login, register, demoLogin, logout, loggedOutByUser, landing, clearLanding],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,4 +1,5 @@
 import { isRouteErrorResponse, useRouteError } from 'react-router';
+import { BrokenBoardIllustration } from '../components/ui/illustrations';
 import { useT } from '../i18n/I18nProvider';
 import { ErrorPage, HomeLink, ReloadButton } from './ErrorPage';
 import { NotFoundPage } from './NotFoundPage';
@@ -10,16 +11,15 @@ export function RouteErrorPage() {
   if (isRouteErrorResponse(error) && error.status === 404) {
     return <NotFoundPage />;
   }
-  const serverError = isRouteErrorResponse(error) && error.status >= 500;
   return (
     <ErrorPage
-      code={serverError ? '500' : undefined}
+      illustration={<BrokenBoardIllustration />}
       title={t('errorPage.serverTitle')}
       description={t('errorPage.serverDescription')}
       actions={
         <>
           <ReloadButton />
-          <HomeLink />
+          <HomeLink secondary />
         </>
       }
     />

@@ -1,8 +1,10 @@
 import { can, type InvitableRole, type MemberDto, type WorkspaceDto } from '@taskflow/shared';
 import { useState } from 'react';
 import { Avatar } from '../../components/ui/Avatar';
-import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Dropdown, type DropdownItem } from '../../components/ui/Dropdown';
+import { MoreIcon } from '../../components/ui/icons';
+import { SettingsSection } from '../../components/ui/Page';
 import { ErrorState } from '../../components/ui/QueryStates';
 import { Select } from '../../components/ui/Select';
 import { RowsSkeleton } from '../../components/ui/Skeleton';
@@ -15,7 +17,7 @@ import {
   useTransferOwnership,
   useWorkspaceMembers,
 } from './queries';
-import { RoleBadge, ROLE_LABEL_KEYS } from './RoleBadge';
+import { RoleLabel, ROLE_LABEL_KEYS } from './RoleLabel';
 
 /** Members list with role change and removal, shown according to the permission matrix (3.2). */
 export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
@@ -34,7 +36,7 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
 
   const canRemove = (member: MemberDto) => {
     if (member.user.id === me.id || member.role === 'OWNER') {
-      return false; // leaving is in the danger zone; the owner can never be removed
+      return false; // leaving has its own section; the owner can never be removed
     }
     return can(myRole, member.role === 'ADMIN' ? 'member:remove_admin' : 'member:remove_member');
   };
@@ -101,28 +103,45 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
     );
   } else {
     content = (
-      <ul className="divide-y divide-line">
+      <ul className="flex flex-col gap-5">
         {members.data.map((member) => {
           const isMe = member.user.id === me.id;
           const roleEditable =
             can(myRole, 'member:change_role') && member.role !== 'OWNER' && !isMe;
+          const actions: DropdownItem[] = [];
+          if (can(myRole, 'workspace:transfer') && !isMe) {
+            actions.push({
+              key: 'transfer',
+              label: t('member.transfer'),
+              onSelect: () => setTransferring(member),
+            });
+          }
+          if (canRemove(member)) {
+            actions.push({
+              key: 'remove',
+              label: t('member.removeConfirm'),
+              tone: 'danger',
+              onSelect: () => setRemoving(member),
+            });
+          }
           return (
-            <li
-              key={member.user.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0"
-            >
+            <li key={member.user.id} className="flex items-start gap-3 sm:items-center">
               <Avatar name={member.user.name} src={member.user.avatarUrl} />
-              <div className="min-w-0 flex-1 basis-48">
-                <p className="break-words text-sm font-medium text-ink">
-                  {member.user.name}
-                  {isMe ? <span className="font-normal text-muted"> {t('member.you')}</span> : null}
-                </p>
-                <p className="break-all text-xs text-muted">{member.user.email}</p>
-                <p className="text-xs text-muted">
-                  {t('member.joinedAt', { date: format.date(member.joinedAt) })}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold break-words text-ink">
+                    {member.user.name}
+                    {isMe ? (
+                      <span className="font-normal text-muted"> {t('member.you')}</span>
+                    ) : null}
+                  </p>
+                  <p
+                    className="text-sm break-all text-muted"
+                    title={t('member.joinedAt', { date: format.date(member.joinedAt) })}
+                  >
+                    {member.user.email}
+                  </p>
+                </div>
                 {roleEditable ? (
                   <Select
                     dense
@@ -141,29 +160,27 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
                     <option value="MEMBER">{t(ROLE_LABEL_KEYS.MEMBER)}</option>
                   </Select>
                 ) : (
-                  <RoleBadge role={member.role} />
+                  <span className="text-[15px] text-ink">
+                    <RoleLabel role={member.role} />
+                  </span>
                 )}
-                {can(myRole, 'workspace:transfer') && !isMe ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setTransferring(member)}
-                    aria-label={t('member.transferLabel', { name: member.user.name })}
-                  >
-                    {t('member.transfer')}
-                  </Button>
-                ) : null}
-                {canRemove(member) ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setRemoving(member)}
-                    aria-label={t('member.removeLabel', { name: member.user.name })}
-                  >
-                    {t('member.remove')}
-                  </Button>
-                ) : null}
               </div>
+              {can(myRole, 'member:remove_member') ? (
+                <div className="flex size-10 shrink-0 items-center justify-center">
+                  {actions.length > 0 ? (
+                    <Dropdown
+                      label={t('member.actions', { name: member.user.name })}
+                      showChevron={false}
+                      trigger={
+                        <span className="inline-flex size-8 items-center justify-center">
+                          <MoreIcon width={20} height={20} />
+                        </span>
+                      }
+                      items={actions}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           );
         })}
@@ -172,16 +189,7 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
   }
 
   return (
-    <section
-      aria-labelledby="members-heading"
-      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4 shadow-sm sm:p-6"
-    >
-      <h2 id="members-heading" className="text-lg font-semibold text-ink">
-        {t('member.title')}
-        {members.data ? (
-          <span className="ml-2 text-sm font-normal text-muted">{members.data.length}</span>
-        ) : null}
-      </h2>
+    <SettingsSection id="members-heading" title={t('member.title')} description={t('member.hint')}>
       {content}
       <ConfirmDialog
         open={changing !== null}
@@ -211,6 +219,6 @@ export function MembersPanel({ workspace }: { workspace: WorkspaceDto }) {
         message={t('member.transferConfirmMessage')}
         confirmLabel={t('member.transferConfirm')}
       />
-    </section>
+    </SettingsSection>
   );
 }
