@@ -40,6 +40,8 @@ for (const key of [
   'CLOUDINARY_API_SECRET',
   'SEED_DEMO_PASSWORD',
   'REDIS_URL',
+  'SMTP_USER',
+  'SMTP_PASS',
   'APP_VERSION',
 ]) {
   delete process.env[key];

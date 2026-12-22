@@ -70,6 +70,8 @@ export class BoardJoinHandler {
     private readonly tracker: BoardAccessTracker,
     private readonly logger: Pick<Logger, 'warn' | 'error'>,
     private readonly now: () => number = Date.now,
+    /** Called for every successful join, also when the socket was in the room already. */
+    private readonly onJoined: (boardId: string) => void = () => undefined,
   ) {}
 
   async join(
@@ -95,6 +97,7 @@ export class BoardJoinHandler {
     const room = boardRoom(boardId);
     // Already in the room: still a member, otherwise the revocation would have removed it.
     if (socket.rooms.has(room)) {
+      this.onJoined(boardId);
       return { ok: true };
     }
     const busy = this.checkCapacity(socket, guard);
@@ -117,6 +120,7 @@ export class BoardJoinHandler {
           if (!this.tracker.isStale(check)) {
             this.tracker.rememberBoard(boardId, access.workspaceId);
             void socket.join(room);
+            this.onJoined(boardId);
             return { ok: true };
           }
           // This user (or a board / workspace) lost access while the query ran: check again.

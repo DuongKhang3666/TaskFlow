@@ -127,15 +127,16 @@ export async function waitForEvent<T = unknown>(
 }
 
 /**
- * Socket events derived from other mutations. Only the activity feed is hidden by default:
+ * Socket events derived from other mutations. Only the activity feed and presence (debounced, so
+ * it arrives between any two other events) are hidden by default:
  * `notification:created` goes to user rooms, so it never clutters board-room asserts and
  * isolation checks on it must stay active.
  */
-const DERIVED_SOCKET_EVENTS = new Set(['activity:created']);
+const DERIVED_SOCKET_EVENTS = new Set(['activity:created', 'presence:updated']);
 
 /**
  * Names of the events received and not consumed yet (does not consume them). Derived events
- * (`activity:created`) are left out unless `{ includeDerived: true }`.
+ * (`activity:created`, `presence:updated`) are left out unless `{ includeDerived: true }`.
  */
 export function pendingEvents(
   socket: TestSocket,

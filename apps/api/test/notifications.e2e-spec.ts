@@ -234,6 +234,109 @@ describe('notifications (e2e)', () => {
     });
   });
 
+  describe('MENTIONED (US-CARD-07 AC3)', () => {
+    /** `[type, userId]` of every notification, once `count` exist and nothing more arrives. */
+    async function notified(count: number): Promise<string[][]> {
+      await eventually(
+        () => t.prisma.notification.count(),
+        (n) => n >= count,
+      );
+      await settle();
+      const rows = await t.prisma.notification.findMany();
+      return rows.map((row) => [row.type, row.userId]).sort();
+    }
+
+    it('the mentioned member gets MENTIONED instead of COMMENT_ADDED; the author never', async () => {
+      const { fx, boardId, cardId } = await fixture();
+      const [m1, m2] = fx.members as [Actor, Actor];
+      // The owner created the card, so without the mention they would get COMMENT_ADDED.
+      await t
+        .post(
+          `/cards/${cardId}/comments`,
+          { body: '@Owner @Member 2 look', mentionedUserIds: [fx.owner.id, m2.id, m1.id] },
+          { token: m1.token },
+        )
+        .expect(201);
+      expect(await notified(2)).toEqual(
+        [
+          ['MENTIONED', fx.owner.id],
+          ['MENTIONED', m2.id],
+        ].sort(),
+      );
+      const [notification] = (await listOf(m2.token)).items;
+      expect(notificationDtoSchema.parse(notification)).toMatchObject({
+        type: 'MENTIONED',
+        actor: { id: m1.id },
+        boardId,
+        cardId,
+        data: {
+          cardTitle: 'Ship it',
+          boardTitle: 'Roadmap',
+          commentExcerpt: '@Owner @Member 2 look',
+        },
+      });
+    });
+
+    it('the others still get COMMENT_ADDED', async () => {
+      const { fx, cardId } = await fixture();
+      const [m1, m2] = fx.members as [Actor, Actor];
+      await t
+        .post(
+          `/cards/${cardId}/comments`,
+          { body: '@Member 2', mentionedUserIds: [m2.id] },
+          { token: m1.token },
+        )
+        .expect(201);
+      expect(await notified(2)).toEqual([
+        ['COMMENT_ADDED', fx.owner.id],
+        ['MENTIONED', m2.id],
+      ]);
+    });
+
+    it('an edit notifies only the members it mentions for the first time', async () => {
+      const { fx, cardId } = await fixture();
+      const [m1, m2] = fx.members as [Actor, Actor];
+      const created = await t
+        .post(
+          `/cards/${cardId}/comments`,
+          { body: '@Member 1', mentionedUserIds: [m1.id] },
+          { token: fx.owner.token },
+        )
+        .expect(201);
+      expect(await notified(1)).toEqual([['MENTIONED', m1.id]]);
+
+      const commentId = (created.body as { id: string }).id;
+      await t
+        .patch(
+          `/comments/${commentId}`,
+          { body: '@Member 1 @Member 2', mentionedUserIds: [m1.id, m2.id] },
+          { token: fx.owner.token },
+        )
+        .expect(200);
+      expect(await notified(2)).toEqual(
+        [
+          ['MENTIONED', m1.id],
+          ['MENTIONED', m2.id],
+        ].sort(),
+      );
+    });
+
+    it('mentioning a non-member is refused and notifies nobody', async () => {
+      const { fx, cardId } = await fixture();
+      expectError(
+        await t.post(
+          `/cards/${cardId}/comments`,
+          { body: '@Outsider', mentionedUserIds: [fx.outsider.id] },
+          { token: fx.owner.token },
+        ),
+        422,
+        ErrorCode.TARGET_NOT_MEMBER,
+      );
+      await settle();
+      expect(await t.prisma.notification.count()).toBe(0);
+    });
+  });
+
   describe('WORKSPACE_INVITED (US-NOTI-01, US-WS-04)', () => {
     it('inviting an existing account notifies it once', async () => {
       const { fx } = await fixture();

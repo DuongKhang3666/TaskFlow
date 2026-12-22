@@ -564,6 +564,55 @@ describe('realtime (e2e)', () => {
       });
     });
 
+    describe('presence:updated (US-RT-05)', () => {
+      async function expectViewers(socket: TestSocket, userIds: string[]): Promise<void> {
+        const expected = [...userIds].sort();
+        for (;;) {
+          const envelope = await waitForEvent<{ boardId: string; userIds: string[] }>(
+            socket,
+            'presence:updated',
+          );
+          expect(envelope).toMatchObject({
+            eventId: expect.stringMatching(UUID_V4),
+            actorId: null,
+            clientMutationId: null,
+            boardId,
+            data: { boardId },
+          });
+          if (JSON.stringify(envelope.data.userIds) === JSON.stringify(expected)) {
+            return;
+          }
+        }
+      }
+
+      it('lists each viewer once, then follows leave, disconnect and removal', async () => {
+        const memberId = fx.members[0]!.id;
+        await expectViewers(ownerTab1, [fx.owner.id, memberId]);
+        await expectViewers(member, [fx.owner.id, memberId]);
+
+        ownerTab2.close(); // the owner still has another tab
+        await expectViewers(ownerTab1, [fx.owner.id, memberId]);
+
+        expect(await joinBoard(idleAdmin, boardId)).toEqual({ ok: true });
+        await expectViewers(idleAdmin, [fx.owner.id, memberId, fx.admins[0]!.id]);
+        await leaveBoard(idleAdmin, boardId);
+        await expectViewers(ownerTab1, [fx.owner.id, memberId]);
+
+        clearEvents(member);
+        await t
+          .delete(`/workspaces/${fx.workspace.id}/members/${memberId}`, { token: owner() })
+          .expect(204);
+        await expectViewers(ownerTab1, [fx.owner.id]);
+        await expectNoEvent(member, 150, 'presence:updated');
+      });
+
+      it('is not sent to a non-member or to a member who did not open the board', async () => {
+        await expectViewers(ownerTab1, [fx.owner.id, fx.members[0]!.id]);
+        await expectNoEvent(outsider, 150, 'presence:updated');
+        await expectNoEvent(idleAdmin, 0, 'presence:updated');
+      });
+    });
+
     describe('access revoked (US-RT-04, R9)', () => {
       const memberUrl = () => `/workspaces/${fx.workspace.id}/members/${fx.members[0]!.id}`;
 

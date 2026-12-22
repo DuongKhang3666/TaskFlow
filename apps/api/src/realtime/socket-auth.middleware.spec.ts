@@ -19,7 +19,16 @@ function setup(result: AccessTokenVerification | Error) {
   async function handshake(
     auth: unknown,
   ): Promise<{ socket: HandshakeSocket; err?: ExtendedError }> {
-    const socket: HandshakeSocket = { id: 'socket-1', handshake: { auth }, data: {} };
+    const socket: HandshakeSocket = {
+      id: 'socket-1',
+      handshake: {
+        auth,
+        headers: { cookie: 'tf_refresh=secret-cookie', authorization: 'Bearer secret-header' },
+        query: { token: 'secret-query' },
+        url: '/socket.io/?token=secret-query',
+      },
+      data: {},
+    };
     const err = await new Promise<ExtendedError | undefined>((resolve) => {
       middleware(socket, resolve);
     });
@@ -58,6 +67,15 @@ describe('createSocketAuthMiddleware', () => {
     expect(err).toBeUndefined();
     expect(socket.data).toEqual({ userId: USER_ID });
     expect(verify).toHaveBeenCalledWith('valid');
+  });
+
+  it('erases every credential from the handshake: the Redis adapter publishes it', async () => {
+    const { handshake } = setup({ ok: true, user: { id: USER_ID, email: 'a@x.test' } });
+
+    const { socket } = await handshake({ token: 'secret-token' });
+
+    expect(socket.handshake.auth).toEqual({});
+    expect(JSON.stringify(socket)).not.toContain('secret');
   });
 
   it('answers AUTH_TOKEN_EXPIRED for an expired token', async () => {

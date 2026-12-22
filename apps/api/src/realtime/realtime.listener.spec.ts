@@ -387,6 +387,32 @@ describe('RealtimeListener: card details, labels, comments, attachments (spec 9.
     );
   });
 
+  it('checklist.changed -> checklist:changed { cardId, items } (whole checklist)', () => {
+    const { broadcaster, listener } = setup();
+    const items = [
+      {
+        id: IDS.label,
+        cardId: IDS.card,
+        title: 'Write tests',
+        done: true,
+        position: 'a0',
+        createdAt: AT,
+        updatedAt: AT,
+      },
+    ];
+
+    listener.onChecklistChanged({ ...base(), cardId: IDS.card, items });
+
+    expect(broadcaster.calls).toEqual([
+      {
+        kind: 'board',
+        target: IDS.board,
+        event: 'checklist:changed',
+        envelope: envelope({ cardId: IDS.card, items }),
+      },
+    ]);
+  });
+
   it('label.created / label.updated -> label:* { label }; label.deleted -> { labelId }', () => {
     const { broadcaster, listener } = setup();
 

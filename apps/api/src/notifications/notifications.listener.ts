@@ -12,6 +12,8 @@ import {
   commentAddedRecipients,
   commentExcerpt,
   dueSoonRecipients,
+  mentionedRecipients,
+  type RecipientFilter,
 } from './notification-recipients';
 import { type NewNotification, NotificationsService } from './notifications.service';
 
@@ -20,6 +22,28 @@ const LISTENER = { async: true, promisify: true } as const;
 
 function isInvitableRole(role: string): role is InvitableRole {
   return INVITABLE_ROLES.some((candidate) => candidate === role);
+}
+
+/** Both comment notifications carry the same snapshot (spec 5.7). */
+function commentNotification(
+  type: 'MENTIONED' | 'COMMENT_ADDED',
+  userId: string,
+  event: DomainEventPayloads['comment.created'] | DomainEventPayloads['comment.updated'],
+): NewNotification {
+  return {
+    userId,
+    type,
+    actorId: event.actorId,
+    workspaceId: event.workspaceId,
+    boardId: event.board.id,
+    cardId: event.card.id,
+    data: {
+      cardTitle: event.card.title,
+      boardTitle: event.board.title,
+      commentId: event.comment.id,
+      commentExcerpt: commentExcerpt(event.comment.body),
+    },
+  };
 }
 
 /**
@@ -66,35 +90,47 @@ export class NotificationsListener {
     });
   }
 
-  /** COMMENT_ADDED to assignees + card creator, minus the author (US-CARD-05 AC1). */
+  /**
+   * MENTIONED to the mentioned members, COMMENT_ADDED to the other assignees + card creator; the
+   * author gets neither (US-CARD-05 AC1, US-CARD-07 AC3). One insert, so nobody can get both.
+   */
   @OnEvent(DOMAIN_EVENTS.COMMENT_CREATED, LISTENER)
   onCommentCreated(event: DomainEventPayloads['comment.created']): Promise<void> {
     return this.run(DOMAIN_EVENTS.COMMENT_CREATED, event, async () => {
-      const candidates = [...event.card.assigneeIds, event.card.createdById].filter(
-        (id): id is string => id !== null && id !== event.actorId,
-      );
-      if (candidates.length === 0) {
+      const { card } = event;
+      const mentionedIds = event.comment.mentions.map((user) => user.id);
+      const filter = await this.commentFilter(event, [
+        ...mentionedIds,
+        ...card.assigneeIds,
+        card.createdById,
+      ]);
+      if (!filter) {
         return;
       }
-      const memberIds = await this.notifications.currentMemberIds(event.workspaceId, candidates);
-      const recipients = commentAddedRecipients(event.card, { actorId: event.actorId, memberIds });
-      const data = {
-        cardTitle: event.card.title,
-        boardTitle: event.board.title,
-        commentId: event.comment.id,
-        commentExcerpt: commentExcerpt(event.comment.body),
-      };
+      await this.notifications.createMany(event, [
+        ...mentionedRecipients(mentionedIds, filter).map((userId) =>
+          commentNotification('MENTIONED', userId, event),
+        ),
+        ...commentAddedRecipients(card, mentionedIds, filter).map((userId) =>
+          commentNotification('COMMENT_ADDED', userId, event),
+        ),
+      ]);
+    });
+  }
+
+  /** An edit only notifies the people it mentions for the first time (US-CARD-07 AC3). */
+  @OnEvent(DOMAIN_EVENTS.COMMENT_UPDATED, LISTENER)
+  onCommentUpdated(event: DomainEventPayloads['comment.updated']): Promise<void> {
+    return this.run(DOMAIN_EVENTS.COMMENT_UPDATED, event, async () => {
+      const filter = await this.commentFilter(event, event.addedMentionIds);
+      if (!filter) {
+        return;
+      }
       await this.notifications.createMany(
         event,
-        recipients.map((userId) => ({
-          userId,
-          type: 'COMMENT_ADDED',
-          actorId: event.actorId,
-          workspaceId: event.workspaceId,
-          boardId: event.board.id,
-          cardId: event.card.id,
-          data,
-        })),
+        mentionedRecipients(event.addedMentionIds, filter).map((userId) =>
+          commentNotification('MENTIONED', userId, event),
+        ),
       );
     });
   }
@@ -207,6 +243,19 @@ export class NotificationsListener {
         })),
       );
     });
+  }
+
+  /** Current members among `candidates`, or null (no query) when only the author is left. */
+  private async commentFilter(
+    event: { actorId: string | null; workspaceId: string },
+    candidates: ReadonlyArray<string | null>,
+  ): Promise<RecipientFilter | null> {
+    const others = candidates.filter((id): id is string => id !== null && id !== event.actorId);
+    if (others.length === 0) {
+      return null;
+    }
+    const memberIds = await this.notifications.currentMemberIds(event.workspaceId, others);
+    return { actorId: event.actorId, memberIds };
   }
 
   /**

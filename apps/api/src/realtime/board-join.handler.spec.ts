@@ -56,13 +56,15 @@ function setup(forBoard?: BoardAccessChecker['forBoard']) {
   };
   const logger = { warn: jest.fn(), error: jest.fn() };
   let now = 1_000_000;
-  const handler = new BoardJoinHandler(access, tracker, logger, () => now);
+  const onJoined = jest.fn();
+  const handler = new BoardJoinHandler(access, tracker, logger, () => now, onJoined);
   const socket = fakeSocket();
   const guard = createJoinGuard(now);
   return {
     tracker,
     access,
     logger,
+    onJoined,
     handler,
     socket,
     guard,
@@ -104,12 +106,15 @@ describe('BoardJoinHandler.join', () => {
   });
 
   it('answers NOT_FOUND for a non-member or unknown board and does not join', async () => {
-    const { handler, socket, guard, logger } = setup(() => Promise.reject(AppError.notFound()));
+    const { handler, socket, guard, logger, onJoined } = setup(() =>
+      Promise.reject(AppError.notFound()),
+    );
 
     const ack = await handler.join(socket, guard, { boardId: BOARD_ID });
 
     expect(ack).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'Board not found' } });
     expect(socket.join).not.toHaveBeenCalled();
+    expect(onJoined).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('code=NOT_FOUND'));
     expect(logger.error).not.toHaveBeenCalled();
     expect(guard.pending).toBe(0);
@@ -146,12 +151,14 @@ describe('BoardJoinHandler.join', () => {
   });
 
   it('acks ok without a query when the socket is already in the room', async () => {
-    const { handler, socket, guard, access } = setup();
+    const { handler, socket, guard, access, onJoined } = setup();
     await handler.join(socket, guard, { boardId: BOARD_ID });
 
     await expect(handler.join(socket, guard, { boardId: BOARD_ID })).resolves.toEqual({ ok: true });
 
     expect(access.forBoard).toHaveBeenCalledTimes(1);
+    // Presence is announced again: the client asking twice may have lost its list.
+    expect(onJoined.mock.calls).toEqual([[BOARD_ID], [BOARD_ID]]);
   });
 
   it('re-checks access when this user was removed during the query', async () => {

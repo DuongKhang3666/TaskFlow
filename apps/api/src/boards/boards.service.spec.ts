@@ -1,6 +1,7 @@
 import { ErrorCode, type Role } from '@taskflow/shared';
 import { AccessService } from '../access/access.service';
 import type { BoardAccess } from '../access/access.types';
+import type { BoardCache } from '../cache/board-cache';
 import type { MutationContext } from '../common/decorators/mutation-context';
 import { AppError } from '../common/errors/app-error';
 import type { DomainEvents } from '../events/domain-events.service';
@@ -69,6 +70,7 @@ function setup(role: Role, createdById: string | null = ACTOR) {
     prisma as unknown as PrismaService,
     access,
     events as unknown as DomainEvents,
+    { getBoard: (_scope, load) => load() } as BoardCache,
   );
   return { service, prisma, events, order, access };
 }
